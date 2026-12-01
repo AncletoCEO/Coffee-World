@@ -333,7 +333,7 @@ export const THURSDAY_EVENTS: ThursdayEventDef[] = [
 ];
 
 // ── Constantes de juego ───────────────────────────────────────────────
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;   // v5: estado de la run roguelike (§3.1, §6)
 export const MAIL_COOLDOWN_MS = 120000;
 export const WORK_COOLDOWN_MS = 5000;
 export const DONATE_COOLDOWN_MS = 300000;
@@ -370,6 +370,139 @@ export const EMERGENCY_COST_FO = 20;
 export const BLESSING_DURATION_S = 600;           // 600 ticks de 1 s real = 10 min
 export const BLESSING_MAX_ACTIVE = 1;
 export const EMERGENCY_COOLDOWN_MS = 300000;      // 5 min
+
+// ── Roguelike (design §3 y §6) ────────────────────────────────────────
+export const ROGUE_EVENTS = 5;
+export const ROGUE_START_RESERVE = 80;
+export const ROGUE_HIGH_SCORE = 70;
+export const ROGUE_WIN_BONUS = 0.02;
+export const ROGUE_HIGH_SCORE_BONUS = 0.02;
+export const ROGUE_BONUS_CAP = 0.4;
+export const ROGUE_RETIRE_COOLDOWN_MS = 600000;   // 10 min
+export const ROGUE_DEFEAT_COOLDOWN_MS = 300000;   // 5 min
+
+// Un resultado de evento: deltas de Reserva (RR) y puntuación (PTS) más el copy de §3.2.
+export interface RogueOutcomeDef {
+  reserve: number;
+  points: number;
+  message: string;
+}
+
+// Opción de un evento. `risk` trae `chance` + `good`/`bad`; `safe` trae `outcome` fijo.
+export interface RogueOptionDef {
+  label: string;
+  chance?: number;
+  good?: RogueOutcomeDef;
+  bad?: RogueOutcomeDef;
+  outcome?: RogueOutcomeDef;
+}
+
+export interface RogueEventDef {
+  name: string;
+  intro: string;
+  risk: RogueOptionDef;
+  safe: RogueOptionDef;
+}
+
+// Los 5 eventos fijos, en orden, con sus números y su copy exactos (§3.2).
+export const ROGUE_EVENT_DEFS: RogueEventDef[] = [
+  {
+    name: 'Reunión Urgente',
+    intro: 'Ancleto convoca una reunión que pudo ser un mail. La sala huele a café recalentado.',
+    risk: {
+      label: 'Colgar y seguir produciendo',
+      chance: 0.55,
+      good: { reserve: 0, points: 25, message: 'Colgaste. El café siguió saliendo: +25 puntos.' },
+      bad: { reserve: -20, points: 0, message: 'Ancleto lo notó. −20 de Reserva.' }
+    },
+    safe: {
+      label: 'Asistir y cubrirte',
+      outcome: { reserve: -15, points: 10, message: 'Fuiste, asentiste y volviste. −15 de Reserva, +10 puntos.' }
+    }
+  },
+  {
+    name: 'Correo del Jefe',
+    intro: "Un mail con 47 destinatarios y un 'urgente' en el asunto. Nadie sabe qué pide.",
+    risk: {
+      label: 'Responder con copia a todos',
+      chance: 0.6,
+      good: { reserve: 10, points: 20, message: 'Quedaste como el que resuelve: +10 de Reserva, +20 puntos.' },
+      bad: { reserve: -25, points: 0, message: 'Respondiste a todos y a nadie: −25 de Reserva.' }
+    },
+    safe: {
+      label: 'Archivar',
+      outcome: { reserve: -10, points: 5, message: 'Archivado. −10 de Reserva, +5 puntos.' }
+    }
+  },
+  {
+    name: 'Falla de Maquinaria',
+    intro: 'La Máquina Verde escupe vapor y un ruido que no está en el manual.',
+    risk: {
+      label: 'Arreglarla a mano',
+      chance: 0.5,
+      good: { reserve: 0, points: 30, message: 'La máquina ronronea otra vez: +30 puntos.' },
+      bad: { reserve: -30, points: 0, message: 'Te llevaste un susto y una quemadura: −30 de Reserva.' }
+    },
+    safe: {
+      label: 'Llamar al técnico',
+      outcome: { reserve: -20, points: 15, message: 'El técnico vino, cobró y la dejó andando: −20 de Reserva, +15 puntos.' }
+    }
+  },
+  {
+    name: 'Oportunidad de Boost',
+    intro: 'Matías ofrece duplicar el turno de la máquina. Suena a trampa y a café gratis.',
+    risk: {
+      label: 'Doble turno',
+      chance: 0.65,
+      good: { reserve: 20, points: 20, message: 'El turno rindió: +20 de Reserva, +20 puntos.' },
+      bad: { reserve: -15, points: 0, message: 'La máquina pidió auxilio: −15 de Reserva.' }
+    },
+    safe: {
+      label: 'Cobrar el favor',
+      outcome: { reserve: 10, points: 0, message: 'Matías te debe una: +10 de Reserva.' }
+    }
+  },
+  {
+    name: 'Jefe Sorpresa',
+    intro: 'La puerta se abre sin golpear. Es tu jefe, con una sonrisa que ya viste en el Acto 4.',
+    risk: {
+      label: 'Enfrentarlo',
+      chance: 0.5,
+      good: { reserve: 0, points: 50, message: 'Se fue sin decir nada: +50 puntos.' },
+      bad: { reserve: -35, points: 0, message: 'Te dejó hablando solo: −35 de Reserva.' }
+    },
+    safe: {
+      label: 'Negociar',
+      outcome: { reserve: -25, points: 25, message: 'Negociaste un aplazamiento: −25 de Reserva, +25 puntos.' }
+    }
+  }
+];
+
+// Copy de §3.2 y §4.5. Los placeholders `{...}` los interpola el motor.
+// `victory[1]`: `{bonus}` es 2 o 4 según `runScore >= 70`; `{total}` es el acumulado con tope 40%.
+export const ROGUE_MESSAGES = {
+  locked: '🎮 El roguelike se abre al completar el Feliz Jueves (nivel 5 de Finde).',
+  active: '🎮 Ya hay una partida en curso. Terminála o retirate con "endrun".',
+  noRun: '🎮 No hay partida roguelike activa. Escribí "rogue" para empezar.',
+  cooldown: '⏳ La próxima partida está disponible en {segundos}s.',
+  opening: [
+    '🎮 PARTIDA ROGUELIKE #{n} — 5 eventos, 80 de Reserva.',
+    'Cada evento tiene dos opciones: arriesgar (puede salir mal) o cubrirte (gasta Reserva).',
+    'Escribí "risk" para arriesgar o "safe" para cubrirte.'
+  ],
+  victory: [
+    '🏁 PARTIDA GANADA: sobreviviste los 5 eventos con {rr} de Reserva y {pts} puntos.',
+    'Bonus permanente: +{bonus}% CPS. Bonus acumulado: +{total}%.'
+  ],
+  defeat: [
+    '💀 PARTIDA PERDIDA en "{evento}": la Reserva llegó a 0.',
+    'Sin bonus esta vez. Próximo intento en 5 minutos.'
+  ],
+  retire: [
+    '🚪 Te retiraste. Sin recompensa.',
+    'Próximo intento disponible en 10 minutos.'
+  ]
+};
 
 export const DEV_SECRET = 'ancletomejorceodelmundotestcafetero';
 

@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   buyUpgrade,
+  calculateEffectiveCPS,
   checkAchievements,
   checkThursdayUnlock,
-  completeRoguelikeRun,
   completeThursday,
   createInitialState,
   deserializeState,
@@ -28,6 +28,7 @@ import {
   isThursdayActive,
   movePlayer,
   processRoguelikeEvent,
+  retireRoguelikeRun,
   sendMail,
   serializeState,
   tickThursday,
@@ -51,6 +52,13 @@ import {
   FO_PER_THURSDAY,
   INITIAL_BOSSES,
   POST_GAME_COMPLETION_FRIDAY_LEVEL,
+  ROGUE_BONUS_CAP,
+  ROGUE_DEFEAT_COOLDOWN_MS,
+  ROGUE_EVENT_DEFS,
+  ROGUE_EVENTS,
+  ROGUE_HIGH_SCORE,
+  ROGUE_RETIRE_COOLDOWN_MS,
+  ROGUE_START_RESERVE,
   SAVE_VERSION,
   THURSDAY_END,
   THURSDAY_EVENT_CHECK_INTERVAL,
@@ -619,20 +627,170 @@ describe('Panel del jueves', () => {
   });
 });
 
-describe('Roguelike (Fase 3)', () => {
+describe('Roguelike (design §3)', () => {
+  // Resuelve los 5 eventos con la misma opción y devuelve todos los mensajes.
+  function playRun(state: GameState, risk: boolean, random: () => number, now = 0): string[] {
+    const messages: string[] = [];
+    for (let i = 0; i < ROGUE_EVENTS; i++) {
+      messages.push(...processRoguelikeEvent(state, risk, random, now).messages);
+    }
+    return messages;
+  }
+
   it('bloquea la entrada sin completar el post-game', () => {
     const state = createInitialState();
-    expect(enterRoguelikeMode(state).ok).toBe(false);
+    const result = enterRoguelikeMode(state, 0);
+    expect(result.ok).toBe(false);
+    expect(result.messages).toEqual(['🎮 El roguelike se abre al completar el Feliz Jueves (nivel 5 de Finde).']);
+    expect(state.roguelikeModeActive).toBe(false);
   });
 
-  it('aplica bonus persistentes al entrar', () => {
+  it('camino seguro completo: victoria con Reserva 20 y +2% CPS', () => {
     const state = createInitialState();
     state.postGameCompleted = true;
-    const result = enterRoguelikeMode(state);
-    expect(result.ok).toBe(true);
-    expect(state.roguelikeRuns).toBe(1);
-    expect(state.persistentBonuses.cps).toBeCloseTo(1.1, 5);
-    expect(getCpsMultiplier(state)).toBeCloseTo(1.1, 5);
+    const opening = enterRoguelikeMode(state, 0);
+    expect(opening.ok).toBe(true);
+    expect(opening.messages[0]).toBe('🎮 PARTIDA ROGUELIKE #1 — 5 eventos, 80 de Reserva.');
+    expect(state.roguelikeResource).toBe(ROGUE_START_RESERVE);
+    expect(state.roguelikeEventIndex).toBe(0);
+
+    playRun(state, false, () => 0);
+
+    expect(state.roguelikeResource).toBe(20);      // 80 −15 −10 −20 +10 −25
+    expect(state.roguelikeScore).toBe(55);         // 10 +5 +15 +0 +25
+    expect(state.roguelikeWins).toBe(1);
+    expect(state.roguelikeDefeats).toBe(0);
+    expect(state.roguelikeModeActive).toBe(false);
+    expect(state.persistentBonuses.cps).toBeCloseTo(1.02, 10);
+    // La Reserva es un recurso propio: no toca café ni total.
+    expect(state.coffee).toBe(0);
+    expect(state.totalCoffee).toBe(0);
+  });
+
+  it('la victoria imprime el cierre con Reserva, puntos y bonus acumulado', () => {
+    const state = createInitialState();
+    state.postGameCompleted = true;
+    enterRoguelikeMode(state, 0);
+    const messages = playRun(state, false, () => 0);
+    expect(messages.join('\n')).toContain('🏁 PARTIDA GANADA: sobreviviste los 5 eventos con 20 de Reserva y 55 puntos.');
+    expect(messages.join('\n')).toContain('Bonus permanente: +2% CPS. Bonus acumulado: +2%.');
+  });
+
+  it('el bonus de victoria se aplica en calculateEffectiveCPS', () => {
+    const state = createInitialState();
+    state.postGameCompleted = true;
+    state.cps = 100;
+    enterRoguelikeMode(state, 0);
+    playRun(state, false, () => 0);
+    expect(calculateEffectiveCPS(state, 0)).toBeCloseTo(102, 6);
+  });
+
+  it('derrota en los eventos 1-2-3-4: corta la run, no paga bonus y marca cooldown de 5 min', () => {
+    const state = createInitialState();
+    state.postGameCompleted = true;
+    enterRoguelikeMode(state, 0);
+    const messages: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      messages.push(...processRoguelikeEvent(state, true, () => 0.99, 1000).messages);
+      if (!state.roguelikeModeActive) break;
+    }
+
+    expect(state.roguelikeResource).toBe(-10);    // 80 −20 −25 −30 −15
+    expect(state.roguelikeEventIndex).toBe(ROGUE_EVENTS); // run cerrada, sin evento pendiente
+    expect(state.roguelikeModeActive).toBe(false);
+    expect(state.roguelikeWins).toBe(0);
+    expect(state.roguelikeDefeats).toBe(1);
+    expect(state.persistentBonuses.cps).toBe(1);
+    expect(messages.join('\n')).toContain('💀 PARTIDA PERDIDA en "Oportunidad de Boost": la Reserva llegó a 0.');
+    expect(messages.join('\n')).not.toContain('PARTIDA GANADA');
+    expect(state.roguelikeCooldownUntil).toBe(1000 + ROGUE_DEFEAT_COOLDOWN_MS);
+    expect(processRoguelikeEvent(state, true, () => 0.99, 1000).ok).toBe(false);
+  });
+
+  it('el retiro no paga bonus y deja cooldown de 10 min (anti-farm)', () => {
+    const state = createInitialState();
+    state.postGameCompleted = true;
+    const now = 500000;
+    for (let i = 0; i < 10; i++) {
+      enterRoguelikeMode(state, now);
+      retireRoguelikeRun(state, now);
+    }
+
+    expect(state.roguelikeWins).toBe(0);
+    expect(state.roguelikeDefeats).toBe(0);
+    expect(state.persistentBonuses.cps).toBe(1);
+    expect(state.roguelikeRetired).toBe(1);      // solo la primera entrada prosperó
+    expect(state.roguelikeEventIndex).toBe(ROGUE_EVENTS); // run cerrada: sin evento pendiente
+
+    const blocked = enterRoguelikeMode(state, now + 1);
+    expect(blocked.ok).toBe(false);
+    expect(blocked.messages).toEqual(['⏳ La próxima partida está disponible en 600s.']);
+
+    expect(enterRoguelikeMode(state, now + ROGUE_RETIRE_COOLDOWN_MS).ok).toBe(true);
+  });
+
+  it('rechaza entrar con una run activa', () => {
+    const state = createInitialState();
+    state.postGameCompleted = true;
+    enterRoguelikeMode(state, 0);
+    const again = enterRoguelikeMode(state, 0);
+    expect(again.ok).toBe(false);
+    expect(again.messages).toEqual(['🎮 Ya hay una partida en curso. Terminála o retirate con "endrun".']);
+  });
+
+  it('sin run activa, risk/safe/endrun avisan que no hay partida', () => {
+    const state = createInitialState();
+    const expected = ['🎮 No hay partida roguelike activa. Escribí "rogue" para empezar.'];
+    expect(processRoguelikeEvent(state, true, () => 0).messages).toEqual(expected);
+    expect(processRoguelikeEvent(state, false, () => 0).messages).toEqual(expected);
+    expect(retireRoguelikeRun(state, 0).messages).toEqual(expected);
+  });
+
+  it('cierra la run automáticamente al resolver el quinto evento', () => {
+    const state = createInitialState();
+    state.postGameCompleted = true;
+    enterRoguelikeMode(state, 0);
+    for (let i = 0; i < ROGUE_EVENTS - 1; i++) {
+      processRoguelikeEvent(state, false, () => 0, 0);
+      expect(state.roguelikeModeActive).toBe(true);
+    }
+    processRoguelikeEvent(state, false, () => 0, 0);
+    expect(state.roguelikeModeActive).toBe(false);
+    expect(state.roguelikeEventIndex).toBe(5);
+  });
+
+  it('el bonus acumulado se topa en +40%', () => {
+    const state = createInitialState();
+    state.postGameCompleted = true;
+    for (let run = 0; run < 25; run++) {
+      enterRoguelikeMode(state, run * 1000);
+      playRun(state, false, () => 0);
+    }
+    expect(state.roguelikeWins).toBe(25);
+    expect(state.persistentBonuses.cps).toBeCloseTo(1 + ROGUE_BONUS_CAP, 10);
+    expect(state.persistentBonuses.cps).toBeLessThanOrEqual(1.4);
+  });
+
+  it('camino de riesgo esperado: Reserva 42,25 y score 78,75 → +4%', () => {
+    let reserve = ROGUE_START_RESERVE;
+    let points = 0;
+    for (const event of ROGUE_EVENT_DEFS) {
+      const chance = event.risk.chance ?? 0;
+      reserve += chance * (event.risk.good?.reserve ?? 0) + (1 - chance) * (event.risk.bad?.reserve ?? 0);
+      points += chance * (event.risk.good?.points ?? 0) + (1 - chance) * (event.risk.bad?.points ?? 0);
+    }
+    expect(reserve).toBeCloseTo(42.25, 10);
+    expect(points).toBeCloseTo(78.75, 10);
+    expect(points).toBeGreaterThanOrEqual(ROGUE_HIGH_SCORE);
+
+    // Los 5 `risk` acertados son el máximo teórico (145 puntos) y pagan +4%.
+    const state = createInitialState();
+    state.postGameCompleted = true;
+    enterRoguelikeMode(state, 0);
+    playRun(state, true, () => 0);
+    expect(state.roguelikeResource).toBe(110);
+    expect(state.roguelikeScore).toBe(145);
+    expect(state.persistentBonuses.cps).toBeCloseTo(1.04, 10);
   });
 });
 
@@ -753,18 +911,6 @@ describe('Acciones y combate', () => {
     expect(emergencyCoffee(state).ok).toBe(true);
     expect(state.favorOficina).toBe(0);
     expect(state.buenFindePoints).toBe(500);
-  });
-
-  it('eventos roguelike de riesgo y seguro', () => {
-    const state = createInitialState();
-    state.postGameCompleted = true;
-    state.roguelikeModeActive = true;
-    state.coffee = 1000;
-    expect(processRoguelikeEvent(state, true).ok).toBe(true);
-    expect(state.coffee).toBe(750);
-    expect(processRoguelikeEvent(state, false).ok).toBe(true);
-    expect(completeRoguelikeRun(state).ok).toBe(true);
-    expect(state.roguelikeModeActive).toBe(false);
   });
 
   it('endFriday vuelve al jueves', () => {
@@ -942,6 +1088,49 @@ describe('Persistencia (Fase 4)', () => {
     // `duration: 1800` de un save viejo se acota a los 180 ticks de Mail del Jefe.
     expect(state.activeThursdayEvents[0].duration).toBe(180);
     expect(state.activeThursdayEvents[0].points).toBe(90);
+    // v3 → v5: el estado de la run roguelike arranca con los defaults de §6.
+    expect(state.roguelikeWins).toBe(0);
+    expect(state.roguelikeDefeats).toBe(0);
+    expect(state.roguelikeRetired).toBe(0);
+    expect(state.roguelikeScore).toBe(0);
+    expect(state.roguelikeResource).toBe(ROGUE_START_RESERVE);
+    expect(state.roguelikeEventIndex).toBe(0);
+    expect(state.roguelikeCooldownUntil).toBe(0);
+    expect(state.nextRunMultiplier).toBe(1);
+    expect(Number.isNaN(state.roguelikeResource)).toBe(false);
+  });
+
+  it('migra un save v4 (sin estado de run) al shape v5 sin NaN ni pérdida de progreso', () => {
+    const v4 = {
+      saveVersion: 4,
+      coffee: 1234,
+      totalCoffee: 47000,
+      cps: 25,
+      charisma: 3,
+      coffeeStrength: 9,
+      defeatedBosses: ['Damián Rebelde', 'Crisis de Arganaraz'],
+      bosses: INITIAL_BOSSES,
+      postGameCompleted: true,
+      roguelikeRuns: 2,
+      nextRunMultiplier: 1.2
+    };
+    const state = deserializeState(JSON.stringify(v4));
+    expect(state.saveVersion).toBe(SAVE_VERSION);
+    expect(state.coffee).toBe(1234);
+    expect(state.totalCoffee).toBe(47000);
+    expect(state.cps).toBe(25);
+    expect(state.defeatedBosses).toHaveLength(2);
+    expect(state.bosses).toHaveLength(INITIAL_BOSSES.length);
+    expect(state.roguelikeWins).toBe(0);
+    expect(state.roguelikeDefeats).toBe(0);
+    expect(state.roguelikeRetired).toBe(0);
+    expect(state.roguelikeScore).toBe(0);
+    expect(state.roguelikeResource).toBe(ROGUE_START_RESERVE);
+    expect(state.roguelikeEventIndex).toBe(0);
+    expect(state.roguelikeCooldownUntil).toBe(0);
+    expect(state.nextRunMultiplier).toBe(1);         // deprecado en 1.0 (§3.3)
+    expect(state.roguelikeModeActive).toBe(false);
+    expect(Number.isNaN(state.roguelikeResource)).toBe(false);
   });
 
   it('migra los logros legacy de boss al cargar', () => {

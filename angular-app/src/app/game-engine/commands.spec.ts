@@ -218,7 +218,44 @@ describe('CLI commands (Fase 5)', () => {
 
   it('roguelike bloqueado sin post-game', () => {
     const out = runCommand(createInitialState(), 'rogue', ctx());
-    expect(out.messages.join(' ')).toContain('completar el post-game');
+    expect(out.messages.join(' ')).toContain('El roguelike se abre al completar el Feliz Jueves');
+  });
+
+  it('devhelp lista tickthursday y setpostgame', () => {
+    const text = runCommand(createInitialState(), 'devhelp', ctx(true)).messages.join('\n');
+    expect(text).toContain('tickthursday');
+    expect(text).toContain('setpostgame');
+  });
+
+  it('setpostgame habilita el roguelike y endrun aplica cooldown de 10 min', () => {
+    const state = createInitialState();
+    const dev = runCommand(state, 'setpostgame', ctx(true));
+    expect(dev.messages.join(' ')).toContain('🔧');
+    expect(state.postGameCompleted).toBe(true);
+
+    const started = runCommand(state, 'rogue', ctx(true));
+    expect(started.messages.join('\n')).toContain('🎮 PARTIDA ROGUELIKE #1 — 5 eventos, 80 de Reserva.');
+    expect(state.roguelikeModeActive).toBe(true);
+
+    const retired = runCommand(state, 'endrun', ctx(true));
+    expect(retired.messages).toEqual(['🚪 Te retiraste. Sin recompensa.', 'Próximo intento disponible en 10 minutos.']);
+    expect(state.roguelikeWins).toBe(0);
+
+    const blocked = runCommand(state, 'rogue', ctx(true));
+    expect(blocked.messages.join(' ')).toContain('⏳ La próxima partida está disponible en');
+    expect(state.roguelikeModeActive).toBe(false);
+  });
+
+  it('rogue + safe ×5 cierra la partida con victoria', () => {
+    const state = createInitialState();
+    runCommand(state, 'setpostgame', ctx(true));
+    runCommand(state, 'rogue', ctx(true));
+    for (let i = 0; i < 5; i++) {
+      expect(runCommand(state, 'safe', ctx(true)).messages.length).toBeGreaterThan(0);
+    }
+    expect(state.roguelikeWins).toBe(1);
+    expect(state.roguelikeModeActive).toBe(false);
+    expect(state.persistentBonuses.cps).toBeCloseTo(1.02, 10);
   });
 
   it('bendición y emergencia requieren modo jueves', () => {

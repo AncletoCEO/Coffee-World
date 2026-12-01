@@ -3,6 +3,7 @@ import {
   DIALOGUES,
   DUNGEON_ALIASES,
   INITIAL_UPGRADES,
+  POST_GAME_COMPLETION_FRIDAY_LEVEL,
   UPGRADE_ALIASES,
   DEV_SECRET,
   actByNumber
@@ -13,7 +14,6 @@ import {
   buyUpgrade,
   checkAchievements,
   checkThursdayUnlock,
-  completeRoguelikeRun,
   donate,
   emergencyCoffee,
   enterDungeon,
@@ -35,6 +35,7 @@ import {
   movePlayer,
   processRoguelikeEvent,
   renderMap,
+  retireRoguelikeRun,
   sendMail,
   tickThursday,
   toggleThursday,
@@ -115,10 +116,10 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     case 'blessing': return merge(useBlessing(state), { save: true });
     case 'emergency': return merge(emergencyCoffee(state, ctx.now), { save: true });
     case 'rogue':
-    case 'buenf': return merge(enterRoguelikeMode(state), { save: true });
-    case 'risk': return merge(processRoguelikeEvent(state, true), { save: true });
-    case 'safe': return merge(processRoguelikeEvent(state, false), { save: true });
-    case 'endrun': return merge(completeRoguelikeRun(state), { save: true });
+    case 'buenf': return merge(enterRoguelikeMode(state, ctx.now), { save: true });
+    case 'risk': return merge(processRoguelikeEvent(state, true, ctx.random, ctx.now), { save: true });
+    case 'safe': return merge(processRoguelikeEvent(state, false, ctx.random, ctx.now), { save: true });
+    case 'endrun': return merge(retireRoguelikeRun(state, ctx.now), { save: true });
     case 'fixnan': {
       const fixed = validateGameValues(state);
       return {
@@ -301,7 +302,8 @@ function runDevCommand(state: GameState, action: string, target: string, ctx: Co
         '🔧 setcoffee|settotal|setcps|setcharisma|setstrength [n]',
         '🔧 unlockall | listbosses | spawnboss [n] | defeatboss [n] | resetbosses',
         '🔧 jumpact [1-6] | forcedialogue [i] | nextdialogue',
-        '🔧 addachievement [n] | clearachievements | godmode | devinfo'
+        '🔧 addachievement [n] | clearachievements | godmode | devinfo',
+        '🔧 tickthursday | setpostgame'
       ] };
     case 'devinfo':
       return { messages: [
@@ -367,6 +369,12 @@ function runDevCommand(state: GameState, action: string, target: string, ctx: Co
       return { messages: ['🔧 Logros limpiados.'], save: true };
     case 'tickthursday':
       return { messages: tickThursday(state, ctx.random), save: true };
+    case 'setpostgame':
+      // Deja el post-game listo para probar el roguelike sin jugar los 5 jueves.
+      state.postGameCompleted = true;
+      state.thursdayModeUnlocked = true;
+      state.fridayLevel = Math.max(state.fridayLevel, POST_GAME_COMPLETION_FRIDAY_LEVEL);
+      return { messages: ['🔧 Post-game activado: "rogue" ya inicia una partida.'], save: true };
     default:
       return null;
   }
