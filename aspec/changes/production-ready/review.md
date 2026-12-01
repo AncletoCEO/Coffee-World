@@ -30,7 +30,7 @@
 | #43 | `feat/cli-es-credits-polish` | abierto (00e76d3) | **APROBADO** - sin hallazgos |
 | #45 | `docs/readme-and-postgame-docs` | abierto (0c25783) | **APROBADO** - 3 menores |
 | #46 | `test/qa-final-signoff` | abierto (a8ca915) | **APROBADO** - 1 menor |
-| #48 | `fix/voseo-help-and-story-alias` | abierto (d539c67) | **CAMBIOS PEDIDOS** - 1 importante |
+| #48 | `fix/voseo-help-and-story-alias` | abierto (2ff155d) | **APROBADO** - sin hallazgos |
 
 Los seis PRs de la iteración 1 quedan aprobados y mergeados. #33 es la deuda de #24 (iteración 2).
 
@@ -870,25 +870,18 @@ créditos, logro, save/load, historial, reset) más el chequeo de `NaN`/`Infinit
 
 ## #48 — `fix(cli): voseo en help y alias historia para story`
 
-**Veredicto: CAMBIOS PEDIDOS** (`d539c67`, base `b3be557`) — 1 importante.
+**Veredicto: APROBADO** (`2ff155d`, base `b3be557`) — sin hallazgos.
+
+Re-review exprés en `2ff155d`: los tres textos ahora coinciden **carácter por carácter** con §9.3
+(comparé extrayendo cada fila del doc y buscando el string en `commands.ts`: `comprar`, `historia`
+y la línea de `HELP_LINES` dan IGUAL), y las aserciones de `commands.spec.ts` quedaron alineadas.
 
 Verifiqué corriendo todo: **motor 157/157**, **Angular 61/61**, **E2E 25/25**, build OK y CI del PR
-verde (`Tests` y `Build` SUCCESS, `Deploy` SKIPPED). El alias `historia` está bien resuelto
-(`COMMAND_ALIASES`, `HELP_LINES`, `HELP_ENTRIES`, autocompletado y tests `historia` ≡ `story`,
-`ayuda historia` ≡ `ayuda story`, `complete('his')` con los tres), y el placeholder de la terminal
-quedó en "escribí un comando (help)".
+verde (`Tests` y `Build` SUCCESS, `Deploy` SKIPPED). El alias `historia` está completo
+(`COMMAND_ALIASES`, `HELP_LINES`, `HELP_ENTRIES`, autocompletado con los tres de `his`, `historia` ≡
+`story`, `ayuda historia` ≡ `ayuda story`) y el placeholder quedó en "escribí un comando (help)".
 
-### Importante: tres textos no son los de §9.3
+### Importante (de la pasada anterior, ya resuelto)
 
-El PR existe para que Design firme el DoD de textos, y §9.3 (mergeada en #45) los fija literales.
-Tres quedaron parafraseados o con un error de concordancia:
-
-| Archivo | En el PR | En §9.3 (texto cerrado) |
-|---|---|---|
-| `commands.ts` — `HELP_ENTRIES` `comprar` | `... "lista mejoras" **mostrá** el catálogo.` | `... "lista mejoras" **muestra** el catálogo.` (acá el sujeto es "lista mejoras": "mostrá" es un error de concordancia) |
-| `commands.ts` — `HELP_ENTRIES` `historia` | `**Mostrá los capítulos desbloqueados de la historia (o un capítulo N).**` | `**Listá o releé los diálogos desbloqueados: "historia" o "historia N".**` |
-| `commands.ts` — `HELP_LINES` | `**historia / story [N]              - Guion y capítulos**` | `**historia (story) [N]             - Diálogos desbloqueados**` |
-
-Hay que corregir los tres strings en `commands.ts` y actualizar las dos aserciones de
-`commands.spec.ts` que hoy codifican la variante del PR (el test del bloque `HELP_LINES` y el de
-`ayuda comprar`), más la de `ayuda story` si se toca el texto de `historia`.
+Los tres strings parafraseados (`comprar`, `historia` y la línea de `HELP_LINES`) se corrigieron a la
+copia literal de §9.3 y los tests se actualizaron junto con ellos.
