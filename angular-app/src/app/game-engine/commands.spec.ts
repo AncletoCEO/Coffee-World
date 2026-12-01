@@ -237,4 +237,52 @@ describe('CLI commands (Fase 5)', () => {
   it('map sin dungeon no rompe', () => {
     expect(() => runCommand(createInitialState(), 'map', ctx())).not.toThrow();
   });
+
+  it('jueves activo muestra el Favor de Oficina en el panel', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 36000;
+    state.favorOficina = 45;
+    const out = runCommand(state, 'jueves', ctx());
+    expect(out.messages.join('\n')).toContain('Favor de Oficina: 45/200');
+  });
+
+  it('jueves en Finde muestra solo el panel de Finde con FO, sin eventos', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.fridayUnlocked = true;
+    state.fridayLevel = 2;
+    state.favorOficina = 30;
+    const now = 1000000;
+    state.fridayEndTime = now + 599000;
+    const out = runCommand(state, 'jueves', { devMode: false, now, random: () => 1 });
+    expect(out.messages).toEqual([
+      '🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan 09:59',
+      'Favor de Oficina: 30/200 | Nivel 2 de Finde',
+      'Al terminar volvés al jueves a las 09:00 con 0 puntos. El nivel 2 se conserva.'
+    ]);
+    expect(out.messages.join('\n')).not.toContain('Eventos activos:');
+  });
+
+  it('bendición se paga con FO y reporta el saldo restante', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.favorOficina = 30;
+    const out = runCommand(state, 'blessing', ctx());
+    expect(out.messages).toEqual(['🙏 Bendición usada: ×2 CPS por 10 minutos. Favor de Oficina: 0/200.']);
+  });
+
+  it('emergencia en enfriamiento informa los segundos restantes', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.favorOficina = 40;
+    const now = 2000000;
+    state.emergencyCooldownUntil = now + 240000;
+    const out = runCommand(state, 'emergency', { devMode: false, now, random: () => 1 });
+    expect(out.messages).toEqual(['⏳ El café de emergencia está en enfriamiento: 240s.']);
+    expect(state.favorOficina).toBe(40);
+  });
 });

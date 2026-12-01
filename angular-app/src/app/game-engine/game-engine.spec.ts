@@ -25,6 +25,7 @@ import {
   getUpgradeCost,
   isBossAvailable,
   isDungeonUnlocked,
+  isThursdayActive,
   movePlayer,
   processRoguelikeEvent,
   sendMail,
@@ -34,9 +35,32 @@ import {
   triggerThursdayEvent,
   useBlessing,
   validateGameValues,
-  work
+  work,
+  type GameState
 } from './game-engine';
-import { ACHIEVEMENTS, DIALOGUES, INITIAL_BOSSES, THURSDAY_TICK_SECONDS } from './content';
+import * as content from './content';
+import {
+  ACHIEVEMENTS,
+  BLESSING_COST_FO,
+  DIALOGUES,
+  EMERGENCY_COOLDOWN_MS,
+  EMERGENCY_COST_FO,
+  FO_MAX,
+  FO_PER_CURSE,
+  FO_PER_FRIDAY,
+  FO_PER_THURSDAY,
+  INITIAL_BOSSES,
+  POST_GAME_COMPLETION_FRIDAY_LEVEL,
+  SAVE_VERSION,
+  THURSDAY_END,
+  THURSDAY_EVENT_CHECK_INTERVAL,
+  THURSDAY_EVENTS,
+  THURSDAY_HOUR_POINTS,
+  THURSDAY_START,
+  THURSDAY_TICK_SECONDS,
+  THURSDAY_UPGRADE_POINTS,
+  THURSDAY_UPGRADE_POINTS_CAP
+} from './content';
 
 describe('Progresión (Fase 1)', () => {
   it('el acto depende de los bosses derrotados', () => {
@@ -108,19 +132,47 @@ describe('Progresión (Fase 1)', () => {
 });
 
 describe('Feliz Jueves (Fase 2)', () => {
-  it('un tick incrementa el reloj exactamente una vez', () => {
+  function activeThursday(): GameState {
     const state = createInitialState();
     state.thursdayModeUnlocked = true;
-    state.thursdayTime = 32400;
+    state.thursdayTime = THURSDAY_START;
+    return state;
+  }
+
+  function eventPoints(name: string): number {
+    const template = THURSDAY_EVENTS.find(event => event.name === name);
+    if (!template) throw new Error(`Evento desconocido: ${name}`);
+    return template.points;
+  }
+
+  function seedEvent(state: GameState, name: string, duration?: number): void {
+    const template = THURSDAY_EVENTS.find(event => event.name === name);
+    if (!template) throw new Error(`Evento desconocido: ${name}`);
+    state.activeThursdayEvents.push({
+      name: template.name,
+      type: template.type,
+      duration: duration ?? template.duration,
+      factor: template.factor,
+      cooldownFactor: template.cooldownFactor,
+      points: template.points
+    });
+  }
+
+  // Cierra el jueves desde las 23:59: un solo tick acredita las 15 horas de supervivencia.
+  function closeThursday(state: GameState, random: () => number = () => 1): string[] {
+    state.thursdayTime = THURSDAY_END - THURSDAY_TICK_SECONDS;
+    return tickThursday(state, random);
+  }
+
+  it('un tick avanza el reloj 30 segundos de juego y cuenta un tick real', () => {
+    const state = activeThursday();
     tickThursday(state, () => 1);
-    expect(state.thursdayTime).toBe(32400 + THURSDAY_TICK_SECONDS);
-    expect(state.thursdayStats.totalThursdayTime).toBe(THURSDAY_TICK_SECONDS);
+    expect(state.thursdayTime).toBe(THURSDAY_START + THURSDAY_TICK_SECONDS);
+    expect(state.thursdayStats.totalThursdayTime).toBe(1);
   });
 
-  it('un jueves completo dura 1800 ticks (30 min reales)', () => {
-    const state = createInitialState();
-    state.thursdayModeUnlocked = true;
-    state.thursdayTime = 32400;
+  it('1.800 ticks completan el jueves (23:59 en el tick 1.799)', () => {
+    const state = activeThursday();
     expect(THURSDAY_TICK_SECONDS).toBe(30);
 
     let ticks = 0;
@@ -135,36 +187,37 @@ describe('Feliz Jueves (Fase 2)', () => {
 
     expect(ticks).toBe(1800);
     expect(state.thursdayStats.thursdaysSurvived).toBe(1);
+    expect(state.thursdayStats.totalThursdayTime).toBe(1800);
     // 09:00→24:00 = 54.000 s de juego, y 1800 ticks × 1 s real = 1800 s = 30 min.
-    expect(32400 + ticks * THURSDAY_TICK_SECONDS).toBe(86400);
+    expect(THURSDAY_START + ticks * THURSDAY_TICK_SECONDS).toBe(THURSDAY_END);
     expect(ticks / 60).toBe(30);
+    // Sin eventos ni compras solo queda el piso de supervivencia: 15 h × 250 = 3.750.
+    expect(state.fridayUnlocked).toBe(true);
+    expect(state.fridayLevel).toBe(1);
+    // §2.1: el reloj queda pausado en el cierre; el reset a las 09:00 lo hace endFriday.
+    expect(state.thursdayTime).toBe(THURSDAY_END);
   });
 
   it('el reloj se pausa durante el Buen Finde', () => {
-    const state = createInitialState();
-    state.thursdayModeUnlocked = true;
+    const state = activeThursday();
     state.thursdayTime = 40000;
     state.fridayUnlocked = true;
-    state.activeThursdayEvents = [{ name: 'Hora Feliz', type: 'blessing', duration: 120, factor: 2 }];
+    seedEvent(state, 'Hora Feliz');
     const messages = tickThursday(state, () => 1);
     expect(messages).toEqual([]);
     expect(state.thursdayTime).toBe(40000);
     expect(state.activeThursdayEvents[0].duration).toBe(120);
   });
 
-  it('los eventos descuentan un segundo real por tick', () => {
-    const state = createInitialState();
-    state.thursdayModeUnlocked = true;
-    state.thursdayTime = 32400;
-    state.activeThursdayEvents = [{ name: 'Hora Feliz', type: 'blessing', duration: 3600, factor: 2 }];
+  it('los eventos descuentan un tick real por tick, no 30', () => {
+    const state = activeThursday();
+    seedEvent(state, 'Reunión Improvisada');
     tickThursday(state, () => 1);
-    expect(state.activeThursdayEvents[0].duration).toBe(3599);
+    expect(state.activeThursdayEvents[0].duration).toBe(239);
   });
 
   it('una maldición de 240 s dura 240 ticks y expira dentro del jueves', () => {
-    const state = createInitialState();
-    state.thursdayModeUnlocked = true;
-    state.thursdayTime = 32400;
+    const state = activeThursday();
     triggerThursdayEvent(state, () => 0); // Reunión Improvisada: duration 240
     expect(state.activeThursdayEvents[0].duration).toBe(240);
 
@@ -180,90 +233,339 @@ describe('Feliz Jueves (Fase 2)', () => {
   });
 
   it('la duración baja 1 por tick, no 30', () => {
-    const state = createInitialState();
-    state.thursdayModeUnlocked = true;
-    state.thursdayTime = 32400;
+    const state = activeThursday();
     triggerThursdayEvent(state, () => 0); // duration 240
     for (let i = 0; i < 10; i++) tickThursday(state, () => 1);
     expect(state.activeThursdayEvents[0].duration).toBe(230);
   });
 
-  it('un jueves completo tiene exactamente 30 chequeos de evento', () => {
-    const state = createInitialState();
-    state.thursdayModeUnlocked = true;
-    state.thursdayTime = 32400;
+  it('un jueves completo hace exactamente 30 chequeos de evento (1 cada 60 ticks)', () => {
+    const state = activeThursday();
+    let checks = 0;
+    const neverTriggers = () => {
+      checks += 1;
+      return 1; // 1 ≥ 0,55: pasa el chequeo sin sortear evento
+    };
 
-    let ticks = 0;
-    while (state.thursdayStats.thursdaysSurvived === 0 && ticks <= 2000) {
-      tickThursday(state, () => 0); // 0 < 0.4: siempre entra al chequeo y siempre sortea un evento
-      ticks += 1;
-    }
+    for (let tick = 0; tick < 1800; tick++) tickThursday(state, neverTriggers);
 
-    const eventsTriggered = Object.values(state.thursdayStats.eventsEncountered)
-      .reduce((total, count) => total + count, 0);
-    expect(ticks).toBe(1800);
-    expect(eventsTriggered).toBe(30);
+    expect(checks).toBe(30);
+    expect(1800 / THURSDAY_EVENT_CHECK_INTERVAL).toBe(30);
+    expect(Object.values(state.thursdayStats.eventsEncountered).reduce((total, count) => total + count, 0)).toBe(0);
   });
 
   it('no re-desbloquea el viernes dentro del mismo ciclo', () => {
-    const state = createInitialState();
-    state.thursdayModeUnlocked = true;
-    state.thursdayTime = 86399;
+    const state = activeThursday();
+    state.thursdayTime = THURSDAY_END - THURSDAY_TICK_SECONDS;
     state.buenFindePoints = getRequiredFridayPoints(state) + 100;
     tickThursday(state, () => 1);
     expect(state.fridayLevel).toBe(1);
-    expect(state.thursdayTime).toBe(32400);
+    // §2.1: el reloj queda pausado en el cierre; el reset a las 09:00 lo hace endFriday.
+    expect(state.thursdayTime).toBe(THURSDAY_END);
     tickThursday(state, () => 1);
     tickThursday(state, () => 1);
     expect(state.fridayLevel).toBe(1);
   });
 
   it('los eventos del jueves se re-aplican al cargar', () => {
-    const state = createInitialState();
-    state.thursdayModeUnlocked = true;
-    state.activeThursdayEvents = [{ name: 'Café Agotado', type: 'curse', duration: 100, factor: 0.3 }];
+    const state = activeThursday();
+    // Shape v3: sin `points`, se recupera de la tabla de §2.4 al normalizar.
+    state.activeThursdayEvents = [{ name: 'Café Agotado', type: 'curse', duration: 100, factor: 0.3, points: 150 }];
     expect(getCpsMultiplier(state)).toBeCloseTo(0.3, 5);
     const restored = deserializeState(serializeState(state));
     expect(getCpsMultiplier(restored)).toBeCloseTo(0.3, 5);
+    expect(restored.activeThursdayEvents[0].points).toBe(150);
   });
 
   it('el mail del jefe duplica el cooldown de mail', () => {
-    const state = createInitialState();
-    state.thursdayModeUnlocked = true;
-    state.activeThursdayEvents = [{ name: 'Mail del Jefe', type: 'curse', duration: 100, cooldownFactor: 2 }];
+    const state = activeThursday();
+    state.activeThursdayEvents = [{ name: 'Mail del Jefe', type: 'curse', duration: 100, cooldownFactor: 2, points: 90 }];
     const restored = deserializeState(serializeState(state));
     expect(restored.activeThursdayEvents[0].cooldownFactor).toBe(2);
   });
 
-  it('otorga puntos según la tabla por acción', () => {
+  it('§2.6 test 4: la maldición no se duplica y paga al expirar, no al empezar', () => {
+    const state = activeThursday();
+    const started = triggerThursdayEvent(state, () => 0.1);
+    expect(started).toEqual(['⚠️ Reunión Improvisada: -50% CPS por 4 min.']);
+    expect(state.buenFindePoints).toBe(0);
+    expect(state.favorOficina).toBe(0);
+    expect(state.activeThursdayEvents).toHaveLength(1);
+
+    // Segundo sorteo del mismo tipo: se descarta el chequeo, no se reemplaza por otro.
+    expect(triggerThursdayEvent(state, () => 0.1)).toEqual([]);
+    expect(state.activeThursdayEvents).toHaveLength(1);
+
+    for (let tick = 0; tick < 240; tick++) tickThursday(state, () => 1);
+    expect(state.activeThursdayEvents).toHaveLength(0);
+    // 120 de la maldición + 2 horas de reloj × 250 (240 ticks × 30 s = 7.200 s de juego).
+    expect(state.buenFindePoints).toBe(eventPoints('Reunión Improvisada') + 2 * THURSDAY_HOUR_POINTS);
+    expect(state.favorOficina).toBe(FO_PER_CURSE);
+  });
+
+  it('§2.6 test 5: duraciones 240/180/120/120/180 y chequeo cada 60 ticks', () => {
+    expect(THURSDAY_EVENTS.map(event => event.duration)).toEqual([240, 180, 120, 120, 180]);
+    expect(THURSDAY_EVENT_CHECK_INTERVAL).toBe(60);
+    // 30 chequeos por jueves: 1.800 ticks / 60 = 30.
+    expect(1800 / THURSDAY_EVENT_CHECK_INTERVAL).toBe(30);
+  });
+
+  it('§2.6 test 2: 12 maldiciones (5/4/3) y 10 compras cierran en 5.460', () => {
+    const reunion = eventPoints('Reunión Improvisada');
+    const mail = eventPoints('Mail del Jefe');
+    const agotado = eventPoints('Café Agotado');
+    // Reparto representativo de Design: 5 Reunión + 4 Mail + 3 Café Agotado.
+    const events = 5 * reunion + 4 * mail + 3 * agotado;
+    expect(events).toBe(1410);
+    // El cuadro de §2.6 es una ESPERANZA (12,375 maldiciones × 118 = 1.460 → 5.510; con 12
+    // exactas el promedio daría 5.466). Como los puntos siempre son múltiplos de 30, ningún
+    // reparto entero de 12 maldiciones alcanza 1.416: el total entero representativo es 5.460.
+    expect(12 * 118 + 15 * THURSDAY_HOUR_POINTS + THURSDAY_UPGRADE_POINTS_CAP * THURSDAY_UPGRADE_POINTS).toBe(5466);
+    expect(events + 15 * THURSDAY_HOUR_POINTS + THURSDAY_UPGRADE_POINTS_CAP * THURSDAY_UPGRADE_POINTS).toBe(5460);
+
+    const state = activeThursday();
+    state.coffee = 1e9;
+    for (let purchase = 0; purchase < 12; purchase++) buyUpgrade(state, 'upgrade1');
+    expect(state.thursdayUpgradesScored).toBe(THURSDAY_UPGRADE_POINTS_CAP);
+    expect(state.buenFindePoints).toBe(THURSDAY_UPGRADE_POINTS_CAP * THURSDAY_UPGRADE_POINTS);
+
+    // Cada tick de la oleada expira sus eventos (duration 1): máx. 1 activo por tipo.
+    const waves = [
+      ['Reunión Improvisada', 'Mail del Jefe', 'Café Agotado'],
+      ['Reunión Improvisada', 'Mail del Jefe', 'Café Agotado'],
+      ['Reunión Improvisada', 'Mail del Jefe', 'Café Agotado'],
+      ['Reunión Improvisada', 'Mail del Jefe'],
+      ['Reunión Improvisada']
+    ];
+    for (const wave of waves) {
+      for (const name of wave) seedEvent(state, name, 1);
+      tickThursday(state, () => 1);
+    }
+    expect(state.buenFindePoints).toBe(THURSDAY_UPGRADE_POINTS_CAP * THURSDAY_UPGRADE_POINTS + 1410);
+
+    const closing = closeThursday(state);
+    expect(closing.join('\n')).toContain('Cerraste el jueves con 5460 puntos (umbral 1000). Nivel 1 de Finde.');
+    expect(state.fridayLevel).toBe(1);
+    expect(state.buenFindePoints).toBe(0);
+
+    // Un nivel por jueves; el umbral depende solo de fridayLevel y la puntuación vuelve a 0.
+    for (let level = 1; level < POST_GAME_COMPLETION_FRIDAY_LEVEL; level++) {
+      endFriday(state);
+      state.buenFindePoints = getRequiredFridayPoints(state);
+      closeThursday(state);
+      expect(state.fridayLevel).toBe(level + 1);
+      expect(state.buenFindePoints).toBe(0);
+    }
+    expect(state.fridayLevel).toBe(POST_GAME_COMPLETION_FRIDAY_LEVEL);
+    expect(state.postGameCompleted).toBe(true);
+  });
+
+  it('§2.6: la fórmula 3.750 + 300 + 30·(4a+3b+5c) siempre da múltiplo de 30', () => {
+    const base = 15 * THURSDAY_HOUR_POINTS + THURSDAY_UPGRADE_POINTS_CAP * THURSDAY_UPGRADE_POINTS;
+    expect(base).toBe(4050); // 3.750 + 300, ya múltiplo de 30
+
+    const distributions: Array<[number, number, number]> = [
+      [5, 4, 3],
+      [1, 6, 5],
+      [3, 4, 5],
+      [12, 0, 0],
+      [0, 0, 12]
+    ];
+    for (const [a, b, c] of distributions) {
+      expect(a + b + c).toBe(12);
+      const events =
+        a * eventPoints('Reunión Improvisada') +
+        b * eventPoints('Mail del Jefe') +
+        c * eventPoints('Café Agotado');
+      // Cada maldición paga 120/90/150 = 30 × (4 / 3 / 5).
+      expect(events).toBe(30 * (4 * a + 3 * b + 5 * c));
+      const total = base + events;
+      expect(total).toBe(base + 30 * (4 * a + 3 * b + 5 * c));
+      expect(total % 30).toBe(0);
+    }
+
+    expect(base + 30 * (4 * 5 + 3 * 4 + 5 * 3)).toBe(5460);
+    // Ningún reparto entero llega a 5.466 ni a 5.510: son promedios de Design, no alcanzables.
+    expect((5466 - base) % 30).not.toBe(0);
+    expect((5510 - base) % 30).not.toBe(0);
+  });
+
+  it('§2.6 caso conservador: 3 Reunión + 4 Mail + 3 Café deja 4.920 y supera el umbral 4.200', () => {
+    const events =
+      3 * eventPoints('Reunión Improvisada') +
+      4 * eventPoints('Mail del Jefe') +
+      3 * eventPoints('Café Agotado');
+    expect(events).toBe(1170);
+    const total = 15 * THURSDAY_HOUR_POINTS + events;
+    expect(total).toBe(4920);
+    expect(total).toBeGreaterThan(4200);
+  });
+
+  it('§2.6 test 3: sin eventos ni compras el piso es 3.750 y el nivel 5 falla una sola vez', () => {
+    const state = activeThursday();
+    state.fridayLevel = 4; // nivel 5 de Finde: umbral 4.200
+    const failed = closeThursday(state);
+    expect(failed.join('\n')).toContain('Juntaste 3750 de 4200 puntos');
+    expect(failed.join('\n')).toContain('Te quedan 1125 puntos de arrastre');
+    expect(state.buenFindePoints).toBe(1125);
+    expect(state.thursdayTime).toBe(THURSDAY_START);
+    expect(state.fridayLevel).toBe(4);
+    expect(state.activeThursdayEvents).toEqual([]);
+    expect(state.thursdayHoursScored).toBe(0);
+
+    const passed = closeThursday(state);
+    expect(passed.join('\n')).toContain('Cerraste el jueves con 4875 puntos (umbral 4200)');
+    expect(state.fridayLevel).toBe(5);
+    expect(state.buenFindePoints).toBe(0);
+  });
+
+  it('§2.6 test 6: FO 160 sin clamp, bendición única y emergencia con 300 s', () => {
+    const state = activeThursday();
+    for (let curse = 0; curse < 12; curse++) {
+      seedEvent(state, 'Café Agotado', 1);
+      tickThursday(state, () => 1);
+    }
+    expect(state.favorOficina).toBe(12 * FO_PER_CURSE);
+
+    state.buenFindePoints = 4200;
+    closeThursday(state);
+    // 120 de maldiciones + 15 del cierre + 25 del Finde = 160 < 200.
+    expect(state.favorOficina).toBe(12 * FO_PER_CURSE + FO_PER_THURSDAY + FO_PER_FRIDAY);
+    expect(state.favorOficina).toBe(160);
+    expect(state.favorOficina).toBeLessThan(FO_MAX);
+
+    state.fridayUnlocked = false;
+    state.thursdayTime = THURSDAY_START;
+    expect(useBlessing(state).ok).toBe(true);
+    expect(state.favorOficina).toBe(160 - BLESSING_COST_FO);
+    const secondBlessing = useBlessing(state);
+    expect(secondBlessing.ok).toBe(false);
+    expect(secondBlessing.messages).toEqual(['🙏 Ya hay una bendición activa. Esperá a que termine.']);
+    expect(state.favorOficina).toBe(160 - BLESSING_COST_FO);
+
+    state.favorOficina = FO_MAX;
+    const now = 5000000;
+    expect(emergencyCoffee(state, now).ok).toBe(true);
+    expect(state.emergencyCooldownUntil).toBe(now + EMERGENCY_COOLDOWN_MS);
+    const cooling = emergencyCoffee(state, now + 60000);
+    expect(cooling.ok).toBe(false);
+    expect(cooling.messages).toEqual(['⏳ El café de emergencia está en enfriamiento: 240s.']);
+    expect(emergencyCoffee(state, now + EMERGENCY_COOLDOWN_MS).ok).toBe(true);
+  });
+
+  it('el Favor de Oficina no pasa del tope 200 (aplicado después de los bonus de cierre)', () => {
+    const state = activeThursday();
+    state.favorOficina = 195;
+    seedEvent(state, 'Café Agotado', 1);
+    tickThursday(state, () => 1);
+    expect(state.favorOficina).toBe(FO_MAX); // 195 + 10 = 205 → 200
+  });
+
+  it('§2.5: el tope de 200 se aplica en cada suma de FO', () => {
+    const state = activeThursday();
+    state.favorOficina = 190;
+    state.buenFindePoints = 4200;
+    closeThursday(state);
+    expect(state.favorOficina).toBe(FO_MAX);
+    expect(190 + FO_PER_THURSDAY + FO_PER_FRIDAY - FO_MAX).toBe(30);
+  });
+
+  it('§2.3: al terminar el Finde se vuelve a las 09:00 con 0 puntos y el nivel se conserva', () => {
+    const state = activeThursday();
+    state.fridayUnlocked = true;
+    state.fridayLevel = 2;
+    state.buenFindePoints = 120; // no se retiene el 30% al cerrar el Finde
+    const messages = endFriday(state);
+    expect(state.buenFindePoints).toBe(0);
+    expect(state.thursdayTime).toBe(THURSDAY_START);
+    expect(state.fridayLevel).toBe(2);
+    expect(messages.join('\n')).toContain('Nivel 2 conservado');
+  });
+
+  it('el café de emergencia no suma a totalCoffee', () => {
+    const state = activeThursday();
+    state.favorOficina = EMERGENCY_COST_FO;
+    state.cps = 5;
+    expect(emergencyCoffee(state, 1000).ok).toBe(true);
+    expect(state.coffee).toBe(100 + 5 * 60);
+    expect(state.totalCoffee).toBe(0);
+    expect(state.favorOficina).toBe(0);
+  });
+
+  it('bendición y emergencia exigen jueves activo y FO suficiente', () => {
     const state = createInitialState();
-    state.thursdayModeUnlocked = true;
-    state.activeThursdayEvents = [];
-    state.buenFindePoints = 0;
-    triggerThursdayEvent(state, () => 0); // primer evento: maldición → +50
-    expect(state.buenFindePoints).toBe(50);
+    state.thursdayModeUnlocked = true; // desbloqueado, pero el reloj sigue en 0
+    state.favorOficina = FO_MAX;
+    expect(useBlessing(state).ok).toBe(false);
+    expect(emergencyCoffee(state).ok).toBe(false);
+
+    state.thursdayTime = THURSDAY_START;
+    state.favorOficina = 0;
+    expect(useBlessing(state).messages.join(' ')).toContain('Necesitás 30 de Favor de Oficina (tenés 0)');
+    expect(emergencyCoffee(state).messages.join(' ')).toContain('Necesitás 20 de Favor de Oficina (tenés 0)');
+  });
+
+  it('durante el Finde no se puede usar FO ni sumar puntos o cupo del jueves', () => {
+    const state = activeThursday();
+    state.fridayUnlocked = true;
+    state.fridayEndTime = 600000;
+    state.favorOficina = FO_MAX;
+    state.coffee = 1000;
+    state.totalCoffee = 0;
+
+    expect(isThursdayActive(state)).toBe(false);
+    expect(useBlessing(state).ok).toBe(false);
+    expect(emergencyCoffee(state).ok).toBe(false);
+    expect(state.activeThursdayEvents).toHaveLength(0);
+    expect(state.favorOficina).toBe(FO_MAX);
+
+    const result = buyUpgrade(state, 'upgrade1');
+    expect(result.ok).toBe(true);
+    expect(state.buenFindePoints).toBe(0);
+    expect(state.thursdayUpgradesScored).toBe(0);
+  });
+
+  it('derrotar jefes durante el jueves no otorga puntos de Buen Finde', () => {
+    const state = activeThursday();
+    state.charisma = 5000;
+    state.coffeeStrength = 5000;
+    state.inDungeon = true;
+    state.currentBoss = { ...state.bosses[0], health: 1 };
+    let now = 100000;
+    while (state.currentBoss) {
+      fightBoss(state, now);
+      now += 3000;
+    }
+    expect(state.defeatedBosses).toContain('Damián Rebelde');
+    expect(state.buenFindePoints).toBe(0);
+  });
+
+  it('no queda ninguna tabla de puntos por acción (THURSDAY_POINTS se eliminó)', () => {
+    expect('THURSDAY_POINTS' in content).toBe(false);
   });
 
   it('completeThursday desbloquea viernes sólo una vez', () => {
-    const state = createInitialState();
-    state.thursdayModeUnlocked = true;
+    const state = activeThursday();
     state.buenFindePoints = getRequiredFridayPoints(state) + 1;
     const messages = completeThursday(state);
     expect(messages.join(' ')).toContain('BUEN FINDE');
     expect(state.fridayLevel).toBe(1);
-    expect(state.thursdayTime).toBe(32400);
+    // Acá se llama completeThursday directo, sin avanzar el reloj: queda en 09:00.
+    expect(state.thursdayTime).toBe(THURSDAY_START);
   });
 });
 
 describe('Panel del jueves', () => {
-  it('reporta reloj, tiempo restante, puntos y próximo hito', () => {
+  it('reporta reloj, tiempo restante, puntos, FO y próximo hito', () => {
     const state = createInitialState();
     state.thursdayModeUnlocked = true;
     state.thursdayTime = 32400;
     state.buenFindePoints = 250;
+    state.favorOficina = 45;
     const report = getThursdayReport(state, 0);
     expect(report[0]).toBe('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m)');
     expect(report[1]).toBe('Buen Finde: 250/1000 puntos | Nivel 0');
+    expect(report[2]).toBe('Favor de Oficina: 45/200');
     expect(report).toContain('Eventos activos:');
     expect(report).toContain('Ninguno. Aprovechá para producir.');
     expect(report[report.length - 1]).toBe('Próximo hito: nivel 1 con 1000 puntos.');
@@ -274,24 +576,30 @@ describe('Panel del jueves', () => {
     state.thursdayModeUnlocked = true;
     state.thursdayTime = 32400;
     state.activeThursdayEvents = [
-      { name: 'Reunión Improvisada', type: 'curse', duration: 1800, factor: 0.5 },
-      { name: 'Mail del Jefe', type: 'curse', duration: 900, cooldownFactor: 2 }
+      { name: 'Reunión Improvisada', type: 'curse', duration: 240, factor: 0.5, points: 120 },
+      { name: 'Mail del Jefe', type: 'curse', duration: 180, cooldownFactor: 2, points: 90 }
     ];
     const report = getThursdayReport(state, 0).join('\n');
-    expect(report).toContain('• Reunión Improvisada (×0,5 CPS) — quedan 30 min 0 s');
-    expect(report).toContain('• Mail del Jefe (×2 cooldown de correo) — quedan 15 min 0 s');
+    expect(report).toContain('• Reunión Improvisada (×0,5 CPS) — quedan 4 min 0 s');
+    expect(report).toContain('• Mail del Jefe (×2 cooldown de correo) — quedan 3 min 0 s');
   });
 
-  it('informa el Finde activo y su tiempo restante', () => {
+  it('durante el Finde muestra solo el panel de Finde, sin sección de eventos', () => {
     const state = createInitialState();
     state.thursdayModeUnlocked = true;
     state.thursdayTime = 32400;
     state.fridayUnlocked = true;
     state.fridayLevel = 1;
+    state.favorOficina = 45;
     state.fridayEndTime = 600000; // 10 minutos desde now = 0
-    const report = getThursdayReport(state, 0).join('\n');
-    expect(report).toContain('🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan 10:00');
-    expect(report).toContain('El nivel 1 se conserva.');
+    const report = getThursdayReport(state, 0);
+    expect(report).toEqual([
+      '🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan 10:00',
+      'Favor de Oficina: 45/200 | Nivel 1 de Finde',
+      'Al terminar volvés al jueves a las 09:00 con 0 puntos. El nivel 1 se conserva.'
+    ]);
+    expect(report.join('\n')).not.toContain('Eventos activos:');
+    expect(report.join('\n')).not.toContain('/120');
   });
 
   it('usa el hito de nivel máximo después del nivel 5', () => {
@@ -434,14 +742,17 @@ describe('Acciones y combate', () => {
     expect(result.messages.join(' ')).toContain('LOGRO');
   });
 
-  it('bendición y café de emergencia consumen puntos', () => {
+  it('bendición y café de emergencia se pagan con Favor de Oficina', () => {
     const state = createInitialState();
     state.thursdayModeUnlocked = true;
+    state.thursdayTime = THURSDAY_START;
+    state.favorOficina = BLESSING_COST_FO + EMERGENCY_COST_FO;
     state.buenFindePoints = 500;
     expect(useBlessing(state).ok).toBe(true);
-    expect(state.buenFindePoints).toBe(400);
+    expect(state.favorOficina).toBe(EMERGENCY_COST_FO);
     expect(emergencyCoffee(state).ok).toBe(true);
-    expect(state.buenFindePoints).toBe(350);
+    expect(state.favorOficina).toBe(0);
+    expect(state.buenFindePoints).toBe(500);
   });
 
   it('eventos roguelike de riesgo y seguro', () => {
@@ -547,11 +858,90 @@ describe('Persistencia (Fase 4)', () => {
       currentDialogueIndex: 8
     });
     const state = deserializeState(legacy);
-    expect(state.saveVersion).toBe(3);
+    expect(state.saveVersion).toBe(SAVE_VERSION);
     expect(state.coffee).toBe(500);
     expect(state.totalCoffee).toBe(4000);
     expect(getCurrentAct(state)).toBe(2);
     expect(state.dungeonMonsterHealth).toEqual({});
+  });
+
+  it('migra un save v2 del jueves al shape v4 sin perder progreso', () => {
+    const v2 = {
+      saveVersion: 2,
+      coffee: 500,
+      totalCoffee: 100000,
+      cps: 10,
+      charisma: 4,
+      defeatedBosses: ['Damián Rebelde', 'Crisis de Arganaraz'],
+      thursdayModeUnlocked: true,
+      thursdayTime: 40000,
+      buenFindePoints: 700,
+      fridayLevel: 1,
+      fridayUnlocked: false,
+      activeThursdayEvents: [
+        { name: 'Reunión Improvisada', type: 'curse', duration: 1800, factor: 0.5 },
+        { name: 'Evento Fantasma', type: 'curse', duration: 60, factor: 0.5 }
+      ]
+    };
+    const state = deserializeState(JSON.stringify(v2));
+    expect(state.saveVersion).toBe(SAVE_VERSION);
+    expect(state.coffee).toBe(500);
+    expect(state.totalCoffee).toBe(100000);
+    expect(state.cps).toBe(10);
+    expect(state.defeatedBosses).toHaveLength(2);
+    expect(getCurrentAct(state)).toBe(3);
+    expect(state.buenFindePoints).toBe(700);
+    expect(state.favorOficina).toBe(0);
+    expect(state.thursdayHoursScored).toBe(0);
+    expect(state.thursdayUpgradesScored).toBe(0);
+    expect(state.emergencyCooldownUntil).toBe(0);
+    // El evento desconocido se descarta y la duración se acota a los 240 ticks del evento.
+    expect(state.activeThursdayEvents).toHaveLength(1);
+    expect(state.activeThursdayEvents[0].name).toBe('Reunión Improvisada');
+    expect(state.activeThursdayEvents[0].duration).toBe(240);
+    // El evento en curso recupera los puntos de §2.4 al cargar.
+    expect(state.activeThursdayEvents[0].points).toBe(120);
+  });
+
+  it('migra un save v3 (shape de #26) al shape v4 sin perder progreso', () => {
+    const v3 = {
+      saveVersion: 3,
+      coffee: 750,
+      totalCoffee: 120000,
+      cps: 42,
+      charisma: 12,
+      coffeeStrength: 8,
+      defeatedBosses: ['Damián Rebelde', 'Crisis de Arganaraz', 'Minion de Lucía', 'Sonrisa Inquebrantable'],
+      thursdayModeUnlocked: true,
+      thursdayTime: 50000,
+      buenFindePoints: 900,
+      fridayLevel: 2,
+      fridayUnlocked: false,
+      postGameCompleted: false,
+      roguelikeRuns: 3,
+      thursdayStats: {
+        thursdaysSurvived: 4,
+        totalThursdayTime: 7200,
+        eventsEncountered: { 'Mail del Jefe': 2 },
+        fridaysUnlocked: 2,
+        bestPointsRecord: 2400
+      },
+      activeThursdayEvents: [{ name: 'Mail del Jefe', type: 'curse', duration: 1800, cooldownFactor: 2 }]
+    };
+    const state = deserializeState(JSON.stringify(v3));
+    expect(state.saveVersion).toBe(SAVE_VERSION);
+    expect(state.coffee).toBe(750);
+    expect(state.totalCoffee).toBe(120000);
+    expect(state.defeatedBosses).toHaveLength(4);
+    expect(getCurrentAct(state)).toBe(5);
+    expect(state.thursdayStats.bestPointsRecord).toBe(2400);
+    expect(state.favorOficina).toBe(0);
+    expect(state.thursdayHoursScored).toBe(0);
+    expect(state.thursdayUpgradesScored).toBe(0);
+    expect(state.emergencyCooldownUntil).toBe(0);
+    // `duration: 1800` de un save viejo se acota a los 180 ticks de Mail del Jefe.
+    expect(state.activeThursdayEvents[0].duration).toBe(180);
+    expect(state.activeThursdayEvents[0].points).toBe(90);
   });
 
   it('migra los logros legacy de boss al cargar', () => {

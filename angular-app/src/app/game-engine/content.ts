@@ -307,7 +307,8 @@ export const DIALOGUES: Dialogue[] = [
 // ── Eventos del Feliz Jueves ──────────────────────────────────────────
 // Serializables: el efecto se describe con `factor` (multiplicador de CPS)
 // o `cooldownFactor`, nunca con funciones.
-// duration en segundos reales (= ticks: 1 tick = 1 s real). Máximo 240 s (G-P1-12).
+// duration en ticks del loop (1 tick = 1 s real): 240/180/120/120/180 (design §2.4).
+// `points` se acredita al expirar, nunca al empezar.
 export interface ThursdayEventDef {
   name: string;
   type: 'curse' | 'blessing';
@@ -315,19 +316,24 @@ export interface ThursdayEventDef {
   factor?: number;
   cooldownFactor?: number;
   probability: number;
-  message: string;
+  points: number;
+  onStart: string;
+  onEnd: string;
 }
 
+// §2.4 solo fija el copy literal de Reunión Improvisada ("y equivalente por evento").
+// TODO(design): confirmar el copy de los otros cuatro eventos; acá se compone con los
+// números de la tabla de §2.4 y el mismo formato (al activarse / al expirar).
 export const THURSDAY_EVENTS: ThursdayEventDef[] = [
-  { name: 'Reunión Improvisada', type: 'curse', duration: 240, factor: 0.5, probability: 0.3, message: '⚠️ Reunión Improvisada: -50% CPS por 4 min.' },
-  { name: 'Mail del Jefe', type: 'curse', duration: 180, cooldownFactor: 2, probability: 0.25, message: '📧 Mail del Jefe: cooldown de correo ×2 por 3 min.' },
-  { name: 'Café Agotado', type: 'curse', duration: 120, factor: 0.3, probability: 0.2, message: '☕❌ Café Agotado: -70% CPS por 2 min.' },
-  { name: 'Hora Feliz', type: 'blessing', duration: 120, factor: 2.0, probability: 0.15, message: '🎉 Hora Feliz: +100% CPS por 2 min.' },
-  { name: 'Home Office', type: 'blessing', duration: 180, factor: 1.5, probability: 0.1, message: '🏠 Home Office: +50% CPS por 3 min.' }
+  { name: 'Reunión Improvisada', type: 'curse', duration: 240, factor: 0.5, probability: 0.3, points: 120, onStart: '⚠️ Reunión Improvisada: -50% CPS por 4 min.', onEnd: '✅ Sobreviviste Reunión Improvisada: +120 puntos.' },
+  { name: 'Mail del Jefe', type: 'curse', duration: 180, cooldownFactor: 2, probability: 0.25, points: 90, onStart: '📧 Mail del Jefe: cooldown de correo ×2 por 3 min.', onEnd: '✅ Sobreviviste Mail del Jefe: +90 puntos.' },
+  { name: 'Café Agotado', type: 'curse', duration: 120, factor: 0.3, probability: 0.2, points: 150, onStart: '☕ Café Agotado: -70% CPS por 2 min.', onEnd: '✅ Sobreviviste Café Agotado: +150 puntos.' },
+  { name: 'Hora Feliz', type: 'blessing', duration: 120, factor: 2.0, probability: 0.15, points: 0, onStart: '🎉 Hora Feliz: +100% CPS por 2 min.', onEnd: '✅ Terminó Hora Feliz.' },
+  { name: 'Home Office', type: 'blessing', duration: 180, factor: 1.5, probability: 0.1, points: 0, onStart: '🏠 Home Office: +50% CPS por 3 min.', onEnd: '✅ Terminó Home Office.' }
 ];
 
 // ── Constantes de juego ───────────────────────────────────────────────
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const MAIL_COOLDOWN_MS = 120000;
 export const WORK_COOLDOWN_MS = 5000;
 export const DONATE_COOLDOWN_MS = 300000;
@@ -338,23 +344,34 @@ export const MONSTER_DAMAGE_FACTOR = 0.3;
 export const BOSS_DAMAGE_FACTOR = 0.5;
 // Reloj del Feliz Jueves (design §2.1 / §6): segundos de juego que avanza el reloj
 // por cada tick real de 1 s. 09:00→24:00 = 54.000 s / 30 = 1.800 ticks = 30 min reales.
+export const THURSDAY_START = 32400;              // 09:00
+export const THURSDAY_END = 86400;                // 24:00
 export const THURSDAY_TICK_SECONDS = 30;
 // Chequeo de eventos cada 60 ticks (60 s reales): 1.800 ticks / 60 = 30 chequeos por jueves.
 export const THURSDAY_EVENT_CHECK_INTERVAL = 60;
-export const THURSDAY_EVENT_PROBABILITY = 0.4;
+export const THURSDAY_EVENT_PROBABILITY = 0.55;
+// Puntaje del jueves (design §2.2): 250 por hora completada, 30 por mejora (tope 10).
+export const THURSDAY_HOUR_POINTS = 250;
+export const THURSDAY_UPGRADE_POINTS = 30;
+export const THURSDAY_UPGRADE_POINTS_CAP = 10;
 export const THURSDAY_POINT_RETENTION_RATIO = 0.3;
-export const FRIDAY_DURATION_MS = 7200000;
+// Umbrales del Finde (design §2.3): índice = fridayLevel (0..4).
+export const FRIDAY_THRESHOLDS = [1000, 1800, 2600, 3400, 4200];
+export const FRIDAY_DURATION_MS = 600000;         // 10 min
 export const POST_GAME_COMPLETION_FRIDAY_LEVEL = 5;
-export const BASE_FRIDAY_POINTS = 1000;
-export const DEV_SECRET = 'ancletomejorceodelmundotestcafetero';
 
-export const THURSDAY_POINTS: Record<string, number> = {
-  derrotar_boss: 100,
-  sobrevivir_evento: 50,
-  completar_upgrade: 25,
-  mantener_produccion: 10,
-  usar_bendicion: -20
-};
+// ── Favor de Oficina (design §2.5) ────────────────────────────────────
+export const FO_MAX = 200;
+export const FO_PER_CURSE = 10;
+export const FO_PER_THURSDAY = 15;
+export const FO_PER_FRIDAY = 25;
+export const BLESSING_COST_FO = 30;
+export const EMERGENCY_COST_FO = 20;
+export const BLESSING_DURATION_S = 600;           // 600 ticks de 1 s real = 10 min
+export const BLESSING_MAX_ACTIVE = 1;
+export const EMERGENCY_COOLDOWN_MS = 300000;      // 5 min
+
+export const DEV_SECRET = 'ancletomejorceodelmundotestcafetero';
 
 // ── Logros ────────────────────────────────────────────────────────────
 export interface AchievementDef {
