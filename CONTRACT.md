@@ -1,14 +1,14 @@
 # CONTRACT — Coffee World (producción en GitHub Pages)
 
-Versión: 0.3 (Iteración 2 en curso — pipeline cerrado, addendum §9 integrado, PR #36 en review)
+Versión: 1.0 (Cierre de Iteración 2 — checklist 100% cerrado en `develop`, listo para release a `main`)
 Última actualización: 2026-12-01
 Coordinación: **Lead-Coffee**
 Repositorio: `C:\repos\Coffee-World` — https://github.com/AncletoCEO/Coffee-World
 Sitio: https://ancletoceo.github.io/Coffee-World/
 
 Estado de este documento: arquitectura, propiedad de archivos, requisitos de Pages, spec de diseño
-(§§1–9 en `aspec/design/postgame-y-roguelike.md`) y DoD cerrados. Iteración 1 integrada en `develop`;
-Iteración 2 en curso.
+(§§1–9 en `aspec/design/postgame-y-roguelike.md`) y DoD cerrados. Checklist de alcance (§5) 100% cerrado
+en `develop` (`157` tests de motor + `61` Angular + `25` E2E = **243 tests**, browser smoke `--full` 15/15).
 
 ---
 
@@ -141,19 +141,20 @@ curl.exe -s -o NUL -w "%{http_code}" https://ancletoceo.github.io/Coffee-World/f
 ## 4. Comandos canónicos (local)
 
 ```powershell
-# Motor (rápido, sin Angular)
+# Motor + E2E (rápidos, sin Angular)
 cd C:\repos\Coffee-World
 npm.cmd ci
-npm.cmd test            # 47 tests
+npm.cmd test            # 157 tests del motor
+npm.cmd run test:e2e    # 25 tests E2E headless
 npm.cmd run coverage
 
-# Angular
+# Angular (UI/servicios + build de producción con baseHref "./")
 cd C:\repos\Coffee-World\angular-app
 npm.cmd ci
-npm.cmd test -- --watch=false
-npm.cmd run build -- --base-href ./
+npm.cmd test -- --watch=false   # 61 tests Angular
+npm.cmd run build
 
-# Servir el build de producción como en Pages (subpath)
+# Servir el build de producción como en Pages
 npx.cmd http-server dist/angular-app/browser -p 8080
 # abrir http://localhost:8080/ y jugar el loop completo
 ```
@@ -179,68 +180,68 @@ npx.cmd http-server dist/angular-app/browser -p 8080
 | P0-02 | **Deploys que se pisan**: sin `concurrency` en `deploy-pages.yml`, dos push seguidos cancelan deployments y el último murió en `purging_cdn` tras 11 min. El workflow salió success igual. | DevOps | **Cerrado** (#19: `concurrency` en el job deploy). Falta el primer deploy real desde `main` para confirmarlo en producción |
 | P0-03 | CI solo en `push` a `main`: los PRs se mergean sin tests. Agregar `pull_request` (main y develop). | DevOps | **Cerrado** (#19: `pull_request` a main y develop) |
 | P0-04 | `auto-version.yml`: el guard `[skip-version]` es decorativo (el commit que genera no lo incluye); hoy no loopea solo por `GITHUB_TOKEN`. Además pisa el campo `"version"` del script y deja el lock desincronizado. | DevOps | **Cerrado** (#20: guard de actor, `[skip-version] [skip ci]`, `npm version` + `update-version.js`, locks) |
-| P0-05 | No hay verificación end-to-end del juego real; QA necesita un protocolo reproducible de partida completa. | QA | **Cerrado** (#24 + #33: harness de 22 tests sin hardcodes, smoke reproducible 13/13 y protocolo manual) |
+| P0-05 | No hay verificación end-to-end del juego real; QA necesita un protocolo reproducible de partida completa. | QA | **Cerrado** (#24 + #33 + #38 + #40 + #46: harness de 25 tests bloqueante en CI, smoke `--full` 15/15 con 27 pasos reales y protocolo manual) |
 | P0-06 | `baseHref` depende del flag `--base-href ./`: `angular.json` no lo declara y `src/index.html` tiene `<base href="/">`. Un build sin el flag rompe el subpath. | DevOps | **Cerrado** (#19: `baseHref: "./"` en production + `index.html`) |
 | P1-03 | Deploy sin reintento manual (`workflow_dispatch`) ni smoke test post-deploy que consulte `pages/builds/latest`. | DevOps | **Cerrado** (#19: dispatch + smoke real con bundle y styles) |
-| P1-04 | `README.md` desactualizado (dice 47/60 tests; actualizar con números y scripts reales). Se reescribe al final. | Design | Abierto |
+| P1-04 | `README.md` desactualizado (dice 47/60 tests; actualizar con números y scripts reales). Se reescribe al final. | Design | **Cerrado** (#45: `README.md` de producción con comandos ES/EN, sistemas reales y scripts canónicos) |
 | P1-05 | Node 20 deprecado en los runners (Angular 21 pide 20.19+/22.12+/24); actions en majors viejos; cache npm no incluye `angular-app/package-lock.json`; instalación duplicada entre jobs. | DevOps | **Cerrado** (#19: Node 24, actions v7/v6/v5, cache con ambos lockfiles, build único) |
-| P1-06 | Vitest duplicado: raíz (1.6) y Angular (4) corren los mismos specs del motor. Repartir un solo dueño por spec + script `test:e2e`. | DevOps | **Cerrado** (#34: raíz corre motor puro, Angular excluye `src/app/game-engine/**` y corre UI/servicios = 132 tests únicos sin duplicados + script `test:e2e`) |
+| P1-06 | Vitest duplicado: raíz (1.6) y Angular (4) corren los mismos specs del motor. Repartir un solo dueño por spec + script `test:e2e`. | DevOps | **Cerrado** (#34 + #40: raíz corre 157 tests de motor, Angular excluye explícitamente los 2 specs del motor y corre 61 de UI/servicios, `test:e2e` corre 25 en CI, `coverage/` destrackeado) |
 | P1-07 | `angular-app/src/test-setup.ts` queda fuera de `tsconfig.spec.json`: warning en cada test y no se type-checkea. | DevOps | **Cerrado** (#34: `src/test-setup.ts` incluido en `tsconfig.spec.json`, `tsc --noEmit` limpio) |
 
 ### 5.2 Juego — P0 (bloqueantes de producto)
 
 | ID | Ítem | Criterio de aceptación | Dueño | Estado |
 |---|---|---|---|---|
-| G-P0-1 | **Post-game inalcanzable.** Al fallar un jueves los puntos se multiplican por 0,3 y los umbrales son exponenciales (1k/2k/4k/8k/16k): el ciclo 3 cierra ~3.753 < 4.000 y converge; niveles 4 y 5 imposibles, así que `postGameCompleted` nunca se activa y `rogue` siempre rechaza. | Un jugador puede alcanzar el nivel 5 y `postGameCompleted` jugando normal. Test que simule N eventos y demuestre los 5 niveles alcanzables. | Dev + Design | En review (PR #36, rebanada 2.1) |
-| G-P0-2 | **Un jueves dura 15 h reales** (reloj 1 s = 1 s desde las 09:00 a las 24:00), sin avance offline. | Un jueves completo se juega en 30–45 min reales (reloj acelerado o catch-up), con test del ritmo. | Dev + Design | **Cerrado** (#26: 30 s de juego por tick, 1.800 ticks = 30 min; pausa en Finde) |
-| G-P0-3 | **Roguelike es un stub:** `risk`/`safe` sin costo ni eventos, sin derrota/victoria, y entrar/salir repetido regala bonus permanente hasta ×2. | Run con N eventos, recursos, derrota posible y recompensa solo al cerrar; el bonus no se paga por entrar y abandonar. Test del loop. | Dev + Design | Abierto (iteración 2, rebanada 2.2) |
-| G-P0-4 | **El guion no se muestra:** `DIALOGUES[].message` no se usa en ningún lado; solo se imprime título y narrador. | El mensaje completo se imprime al cruzar el umbral y existe `story`/`story N` para releerlo. Test. | Dev | **Cerrado** (#26: mensaje completo en el tick + `story`/`story N`) |
+| G-P0-1 | **Post-game inalcanzable.** Al fallar un jueves los puntos se multiplican por 0,3 y los umbrales son exponenciales (1k/2k/4k/8k/16k): el ciclo 3 cierra ~3.753 < 4.000 y converge; niveles 4 y 5 imposibles, así que `postGameCompleted` nunca se activa y `rogue` siempre rechaza. | Un jugador puede alcanzar el nivel 5 y `postGameCompleted` jugando normal. Test que simule N eventos y demuestre los 5 niveles alcanzables. | Dev + Design | **Cerrado** (#36 + #38: umbrales 1k–4,2k, +250/h, maldiciones al expirar, retención 30%, 5 niveles alcanzables verificados en motor y E2E) |
+| G-P0-2 | **Un jueves dura 15 h reales** (reloj 1 s = 1 s desde las 09:00 a las 24:00), sin avance offline. | Un jueves completo se juega en 30–45 min reales (reloj acelerado o catch-up), con test del ritmo. | Dev + Design | **Cerrado** (#26 + #36: 30 s de juego por tick, 1.800 ticks = 30 min; pausa real en Finde) |
+| G-P0-3 | **Roguelike es un stub:** `risk`/`safe` sin costo ni eventos, sin derrota/victoria, y entrar/salir repetido regala bonus permanente hasta ×2. | Run con N eventos, recursos, derrota posible y recompensa solo al cerrar; el bonus no se paga por entrar y abandonar. Test del loop. | Dev + Design | **Cerrado** (#39: 5 eventos fijos, Reserva 80, derrota a ≤0, victoria con +2%/+4% cap +40%, anti-farm y cooldown 10 min) |
+| G-P0-4 | **El guion no se muestra:** `DIALOGUES[].message` no se usa en ningún lado; solo se imprime título y narrador. | El mensaje completo se imprime al cruzar el umbral y existe `story`/`story N` para releerlo. Test. | Dev | **Cerrado** (#26 + #48: mensaje completo en el tick + `historia`/`story [N]` en `help` y autocompletado) |
 
 ### 5.3 Juego — P1 (importante)
 
 | ID | Ítem | Criterio | Dueño | Estado |
 |---|---|---|---|---|
-| G-P1-1 | Los avisos de boss dan la clave interna (`salaReuniones`) que `explore` rechaza. | Mostrar `displayName` + comando copiable y aceptar también la clave interna. | Dev | Abierto (iteración 2, rebanada 2.3) |
-| G-P1-2 | Sin historial ni autocompletado en la terminal. | ↑/↓ historial, Tab completa comandos/upgrades/dungeons, `help <comando>`. | Dev | **Cerrado** (#25: historial con draft y Tab cíclico) |
+| G-P1-1 | Los avisos de boss dan la clave interna (`salaReuniones`) que `explore` rechaza. | Mostrar `displayName` + comando copiable y aceptar también la clave interna. | Dev | **Cerrado** (#42: `explore` normalizado con clave interna, `displayName` y tildes; avisos con comando copiable) |
+| G-P1-2 | Sin historial ni autocompletado en la terminal. | ↑/↓ historial, Tab completa comandos/upgrades/dungeons, `help <comando>`. | Dev | **Cerrado** (#25 + #43: historial con draft, Tab cíclico derivado de `commands.ts`, `help <comando>`) |
 | G-P1-3 | El scrollback no sigue los mensajes automáticos del tick. | Autoscroll solo si el jugador estaba abajo. | Dev | **Cerrado** (#25: `isPinned` con umbral de 8 px) |
 | G-P1-4 | El HUD muestra CPS base, no el efectivo (Finde ×3, maldiciones, bonus). | Mostrar `calculateEffectiveCPS` y multiplicador activo. | Dev | **Cerrado** (#25) |
-| G-P1-5 | Juego en español con comandos solo en inglés. | Alias ES (`ayuda`, `comprar`, `trabajar`, `mazmorras`, `explorar`, `pelear`, `salir`…) y `help` bilingüe (§9.3). | Dev + Design | Abierto (iteración 2, rebanada 2.4) |
-| G-P1-6 | Feedback falso: `fixnan` no valida, `load` sin partida dice "cargado", `exit`/`map` fuera de mazmorra mienten. | Cada comando reporta el resultado real, con test. | Dev | **Cerrado** (#26: `hasSave` inyectado y mensajes reales) |
-| G-P1-7 | La vida del boss no persiste (recargar/salir lo cura a full). | Persistir daño acumulado del boss activo o avisar el reinicio. | Dev | **Cerrado** (#26: vida en `state.bosses`, migración v3) |
+| G-P1-5 | Juego en español con comandos solo en inglés. | Alias ES (`ayuda`, `comprar`, `trabajar`, `mazmorras`, `explorar`, `pelear`, `salir`…) y `help` bilingüe (§9.3). | Dev + Design | **Cerrado** (#43 + #48: tabla completa ES/EN sin tildes, `help` bilingüe literal en voseo + `historia`) |
+| G-P1-6 | Feedback falso: `fixnan` no valida, `load` sin partida dice "cargado", `exit`/`map` fuera de mazmorra mienten. | Cada comando reporta el resultado real, con test. | Dev | **Cerrado** (#26 + #43: `hasSave` inyectado, banner de `load` tras cargar y mensajes reales) |
+| G-P1-7 | La vida del boss no persiste (recargar/salir lo cura a full). | Persistir daño acumulado del boss activo o avisar el reinicio. | Dev | **Cerrado** (#26: vida en `state.bosses`, migración v3–v6) |
 | G-P1-8 | `currentMonster` queda pegado al tile: se ataca a distancia y volver lo revive. | Limpiar al salir del tile (o exigir adyacencia) y no resetear vida. | Dev | **Cerrado** (#26: `dungeonMonsterHealth` por tile) |
-| G-P1-9 | Combate sin riesgo: sin vida de jugador; peor caso Damián = 200 `fight` (~6,7 min). | Damián con 0 stats ≤ 15 golpes, actos 2–5 en 12–17 y jefe final Lucía ≤ 28 golpes con stats del acto; derrota expulsa sin perder progreso y conserva daño de jefe/monstruos (§9.1). | Dev + Design | Abierto (iteración 2, rebanada 2.3; spec cerrada en #35) |
-| G-P1-10 | El acto salta antes que el café y el diálogo "Acto 1 completado" sale después de cerrarlo. | Boss atado al fin del acto anterior o diálogos reubicados; el acto no se adelanta. | Dev | Abierto (iteración 2, rebanada 2.3) |
-| G-P1-11 | `jueves` no informa hora, puntos, umbral, eventos ni Finde restante. | Panel completo del jueves. | Dev | **Cerrado** (#26: `getThursdayReport` con panel, eventos y Finde) |
-| G-P1-12 | Maldiciones se apilan (CPS 0,15× por media hora) y pagan al empezar. | Un evento activo por tipo, duración ≤ 5 min, puntos al terminar. | Dev + Design | En review (PR #36, rebanada 2.1: 1 por tipo y puntos al expirar) |
-| G-P1-13 | Bendición y café de emergencia cuestan la moneda que destraba el Finde (estrictamente dominadas). | Moneda separada o beneficio que compense. | Dev | En review (PR #36, rebanada 2.1: Favor de Oficina) |
-| G-P1-14 | Sin progreso offline. | `lastSeen` + catch-up acotado a 8 h al cargar (umbral 60 s, CPS base + bonus permanente, reloj del Jueves pausado, §9.2). | Dev | Abierto (iteración 2, rebanada 2.3; spec cerrada en #35) |
-| G-P1-15 | Créditos de una línea, sin logro ni transición al post-game. | Créditos reales (5–8 líneas), logro y transición explícita. | Design + Dev | Abierto (iteración 2, rebanada 2.4) |
-| G-P1-16 | Logros contaminados (se guarda "Derrotaste a X" como clave) y solo hasta el boss 3. | Logros con clave e icono, hasta boss 6 + Jueves + roguelike. | Dev | **Cerrado** (#26: logros como claves 1..6 con migración de entradas viejas) |
-| G-P1-17 | El onboarding no dice cómo arrancar (0 CPS, 0 café; `work` no se explica). | Primera línea accionable y "Empezar acá" en `help`. | Design | Abierto (iteración 2, rebanada 2.4) |
-| G-P1-18 | En mobile el teclado tapa el prompt (100vh, input 14 px → zoom iOS). | `100dvh`, 16 px, `scrollIntoView`, prueba iOS/Android. | Dev | **Cerrado** (#25; pendiente confirmación en dispositivo real por QA) |
+| G-P1-9 | Combate sin riesgo: sin vida de jugador; peor caso Damián = 200 `fight` (~6,7 min). | Damián con 0 stats ≤ 15 golpes, actos 2–5 en 12–17 y jefe final Lucía ≤ 28 golpes con stats del acto; derrota expulsa sin perder progreso y conserva daño de jefe/monstruos (§9.1). | Dev + Design | **Cerrado** (#35 + #42: vida `100+5(car+fuer)`, contrataques por acto, tabla de los 6 jefes validada) |
+| G-P1-10 | El acto salta antes que el café y el diálogo "Acto 1 completado" sale después de cerrarlo. | Boss atado al fin del acto anterior o diálogos reubicados; el acto no se adelanta. | Dev | **Cerrado** (#42 + #43: spawns 3.600–47.500, diálogos reubicados y `requiresBosses: 6` para Lucía) |
+| G-P1-11 | `jueves` no informa hora, puntos, umbral, eventos ni Finde restante. | Panel completo del jueves. | Dev | **Cerrado** (#26 + #36: `getThursdayReport` con panel, FO, eventos y Finde) |
+| G-P1-12 | Maldiciones se apilan (CPS 0,15× por media hora) y pagan al empezar. | Un evento activo por tipo, duración ≤ 5 min, puntos al terminar. | Dev + Design | **Cerrado** (#36: máx 1 por nombre, ≤240 s y puntos al expirar) |
+| G-P1-13 | Bendición y café de emergencia cuestan la moneda que destraba el Finde (estrictamente dominadas). | Moneda separada o beneficio que compense. | Dev | **Cerrado** (#36: Favor de Oficina separado con tope 200, bendición única 30 FO, emergencia 20 FO / 300 s) |
+| G-P1-14 | Sin progreso offline. | `lastSeen` + catch-up acotado a 8 h al cargar (umbral 60 s, CPS base + bonus permanente, reloj del Jueves pausado, §9.2). | Dev | **Cerrado** (#42 + #43: `applyOfflineProgress` puro con `now` + `beforeunload`) |
+| G-P1-15 | Créditos de una línea, sin logro ni transición al post-game. | Créditos reales (5–8 líneas), logro y transición explícita. | Design + Dev | **Cerrado** (#43: créditos de 7 líneas, logro `"Leyenda Cafetera"` y transición explícita en voseo) |
+| G-P1-16 | Logros contaminados (se guarda "Derrotaste a X" como clave) y solo hasta el boss 3. | Logros con clave e icono, hasta boss 6 + Jueves + roguelike. | Dev | **Cerrado** (#26 + #46: logros como claves con migración y `"Leyenda Cafetera"` verificado en E2E) |
+| G-P1-17 | El onboarding no dice cómo arrancar (0 CPS, 0 café; `work` no se explica). | Primera línea accionable y "Empezar acá" en `help`. | Design | **Cerrado** (#43 + #48: onboarding accionable, placeholder en voseo y `"Empezar acá"` en `help`) |
+| G-P1-18 | En mobile el teclado tapa el prompt (100vh, input 14 px → zoom iOS). | `100dvh`, 16 px, `scrollIntoView`, prueba iOS/Android. | Dev | **Cerrado** (#25 + #46: `100dvh`, 16 px y smoke 390×844 validado por QA) |
 
 ### 5.4 Juego — P2 (pulido)
 
-- `donate` cuesta 100 y da +10% por 60 s: pérdida neta con CPS bajo, sin advertencia → mostrar retorno estimado.
-- `mail` (50 / 120 s) queda obsoleto a los 2 minutos → escalar con CPS o acortar cooldown.
-- `upgrade1` domina la tabla (`upgrade4` 100/carisma vs 10) → revisar curva y mostrar beneficio por café.
-- `list upgrades` imprime clave interna y efectos pegados, sin estado de bloqueo → nombre visible + ✓/bloqueado.
-- `status` hardcodea `/6` y no muestra total ni boss pendiente → derivar de `state.bosses.length`.
-- Cooldown de pelea no dice segundos restantes (a diferencia de `work`/`mail`).
-- `reset confirm` imprime el mensaje dos veces.
-- `devhelp` no lista `tickthursday`; `unlockall` es no-op; falta `setpostgame` para probar el roguelike.
-- `help` ofrece `fixnan` roto, no tiene `help <comando>`, `list` sin ayuda propia.
-- `explore` sin argumento y `dungeons` ocultan el camino (mostrar todas con candado y acto requerido).
-- Diálogo "Sonrisa Inquebrantable" (8.500) corresponde al boss del acto 4 (17.500) → renombrar o reordenar.
-- Faltan tildes en alias visibles ("cafeteria oscura", "casa damian"); unificar en `displayName` aceptando ambos.
-- Spanglish/tuteo: "No hay enemigos. Explora dungeons." → voseo consistente en todo el juego.
-- Al cargar partida existente se repite "Bienvenido..." y el objetivo inicial.
-- Log sin tope y `*ngFor` sin `trackBy` → cap ~1.000 líneas. — **Hecho (#25)**
-- `aria-live` sobre todo el log y `outline:none` sin foco visible → por línea nueva + `:focus-visible`. — **Hecho (#25)**
-- Todo verde con glow: errores y éxitos iguales → colores por severidad. — **Hecho (#25)**
-- Números sin abreviar (1.000.000.000 ocupa media pantalla) → formato `1,2 M`. — **Hecho (#25)**
-- Sin `clear` ni `history`. — **Hecho (#25)**, con TODO para moverlos al motor
-- `POSTGAME.md` no existe (es `POST POSTGAME.md`) y `POSTGAME-PROPOSAL.md` está en Latin-1 → renombrar y reencodear.
+- `donate` cuesta 100 y da +10% por 60 s: pérdida neta con CPS bajo, sin advertencia → mostrar retorno estimado. — **Cerrado (#43: +25% por 90 s con retorno y advertencia)**
+- `mail` (50 / 120 s) queda obsoleto a los 2 minutos → escalar con CPS o acortar cooldown. — **Cerrado (#43: `50 + CPS×30`)**
+- `upgrade1` domina la tabla (`upgrade4` 100/carisma vs 10) → revisar curva y mostrar beneficio por café. — **Cerrado (#43: café/punto y ★ en `list upgrades`)**
+- `list upgrades` imprime clave interna y efectos pegados, sin estado de bloqueo → nombre visible + ✓/bloqueado. — **Cerrado (#43)**
+- `status` hardcodea `/6` y no muestra total ni boss pendiente → derivar de `state.bosses.length`. — **Cerrado (#43)**
+- Cooldown de pelea no dice segundos restantes (a diferencia de `work`/`mail`). — **Cerrado (#43)**
+- `reset confirm` imprime el mensaje dos veces. — **Cerrado (#43)**
+- `devhelp` no lista `tickthursday`; `unlockall` es no-op; falta `setpostgame` para probar el roguelike. — **Cerrado (#39 + #43)**
+- `help` ofrece `fixnan` roto, no tiene `help <comando>`, `list` sin ayuda propia. — **Cerrado (#43 + #48)**
+- `explore` sin argumento y `dungeons` ocultan el camino (mostrar todas con candado y acto requerido). — **Cerrado (#43)**
+- Diálogo "Sonrisa Inquebrantable" (8.500) corresponde al boss del acto 4 (17.500) → renombrar o reordenar. — **Cerrado (#42)**
+- Faltan tildes en alias visibles ("cafeteria oscura", "casa damian"); unificar en `displayName` aceptando ambos. — **Cerrado (#42 + #43)**
+- Spanglish/tuteo: "No hay enemigos. Explora dungeons." → voseo consistente en todo el juego. — **Cerrado (#43 + #48)**
+- Al cargar partida existente se repite "Bienvenido..." y el objetivo inicial. — **Cerrado (#43)**
+- Log sin tope y `*ngFor` sin `trackBy` → cap ~1.000 líneas. — **Cerrado (#25)**
+- `aria-live` sobre todo el log y `outline:none` sin foco visible → por línea nueva + `:focus-visible`. — **Cerrado (#25)**
+- Todo verde con glow: errores y éxitos iguales → colores por severidad. — **Cerrado (#25)**
+- Números sin abreviar (1.000.000.000 ocupa media pantalla) → formato `1,2 M`. — **Cerrado (#25)**
+- Sin `clear` ni `history`. — **Cerrado (#25 + #43: movidos al motor con alias `limpiar`/`historial`)**
+- `POSTGAME.md` no existe (es `POST POSTGAME.md`) y `POSTGAME-PROPOSAL.md` está en Latin-1 → renombrar y reencodear. — **Cerrado (#45: `POSTGAME.md` renombrado y `POSTGAME-PROPOSAL.md` UTF-8 sin NUL)**
 
 ### 5.5 Textos que faltan escribir (Design)
 
@@ -310,3 +311,4 @@ Además, como cierre:
 | 2026-12-01 | Iteración 1 — integrada | Mergeados #19 (deploy serializado, PR trigger, smoke real, `baseHref`), #26 (reloj 30 min, guion visible, panel, persistencia de boss/monstruo, logros) y #25 (historial, Tab, autoscroll, CPS efectivo, mobile). Review aprobó los seis PRs; #24 (harness) sigue con cambios pedidos. Evidencia: motor 78/78, Angular 97/97 y 100/100, build 216 kB, smoke del sitio 200/200/200. Iteración 2 arranca con 4 rebanadas seriales (Jueves, roguelike, guion/spawns, textos CLI). |
 | 2026-12-01 | Iteración 1 — cerrada | #24 mergeado (1cf1a4d): harness E2E de 22 tests (20 verdes, solo G-P0-1 y G-P0-3 rojos) y smoke de navegador 13/13. Baseline final en `develop`: motor 78/78, Angular 132/132 (78 del motor duplicados por P1-06), build 216 kB. Iteración 1 completa con las cuatro compuertas; la iteración 2 trabaja sobre la rebanada 2.1 del Jueves. |
 | 2026-12-01 | Iteración 2 — base integrada | Mergeados #33 (deuda E2E de QA), #34 (DevOps: P1-06 un solo dueño por spec 78+54=132 + `test:e2e`, P1-07 `test-setup.ts` en `tsconfig.spec.json`) y #35 (Design: addendum §9 combate/offline/alias ES/P2). Todos aprobados por Review-Coffee. PR #36 (rebanada 2.1: Jueves + FO) en revisión. |
+| 2026-12-01 | Iteración 2 — completa y validada | Mergeados #36 (Jueves + FO), #38 (E2E Jueves), #39 (Roguelike real G-P0-3), #40 (`test:e2e` bloqueante en CI + `coverage/` destrackeado + exclude explícito), #41 (cierre `TODO(design)`), #42 (combate + offline + spawns + G-P1-1), #43 (alias ES + créditos + onboarding + P2 + `clear`/`history`), #44/#47 (bitácora de Review), #45 (`README.md` + `POSTGAME.md` + §9.3 voseo), #46 (signoff final de QA: E2E 25/25, smoke `--full` 15/15) y #48 (copy pass final voseo + `historia`). Suite final en `develop`: **157 motor + 61 Angular + 25 E2E = 243 tests**, build 241,72 kB. Listo para release PR `develop` → `main`. |
