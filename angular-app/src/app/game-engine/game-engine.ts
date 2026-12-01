@@ -849,9 +849,13 @@ export function getThursdayReport(state: GameState, now = Date.now()): string[] 
 
   const fridayActive = state.fridayUnlocked && state.fridayEndTime > now;
   if (fridayActive) {
-    // Design §4.1 no define esta línea para el Finde activo: texto provisorio, ajustable por Design.
-    const remainingFriday = Math.ceil((state.fridayEndTime - now) / 1000);
-    lines.push(`🎉 Buen Finde activo: quedan ${formatGameDuration(remainingFriday)}`);
+    // Design §4.1 (Finde activo): el reloj del jueves está pausado y no hay eventos.
+    const remainingFriday = Math.max(0, Math.ceil((state.fridayEndTime - now) / 1000));
+    const minutes = String(Math.floor(remainingFriday / 60)).padStart(2, '0');
+    const seconds = String(remainingFriday % 60).padStart(2, '0');
+    lines.push(`🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan ${minutes}:${seconds}`);
+    // TODO(iteración 2): Favor de Oficina | Nivel {n} de Finde (design §2.5).
+    lines.push(`Al terminar volvés al jueves a las 09:00 con 0 puntos. El nivel ${state.fridayLevel} se conserva.`);
   }
 
   lines.push('Eventos activos:');

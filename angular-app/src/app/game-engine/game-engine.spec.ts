@@ -290,7 +290,8 @@ describe('Panel del jueves', () => {
     state.fridayLevel = 1;
     state.fridayEndTime = 600000; // 10 minutos desde now = 0
     const report = getThursdayReport(state, 0).join('\n');
-    expect(report).toContain('Buen Finde activo: quedan 10m');
+    expect(report).toContain('🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan 10:00');
+    expect(report).toContain('El nivel 1 se conserva.');
   });
 
   it('usa el hito de nivel máximo después del nivel 5', () => {
