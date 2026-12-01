@@ -66,6 +66,10 @@ y se conserva al 30% al fallar (ver 2.3). Fuentes:
 No se dan puntos por usar bendiciones ni por café de emergencia: esas acciones se pagan con
 **Favor de Oficina** (§2.5), no con la puntuación que destraba el Finde.
 
+**Sin puntos por jefes.** Al desbloquear el Jueves ya derrotaste a los 6, así que
+`derrotar_boss` es inalcanzable durante el jueves. Se elimina de `THURSDAY_POINTS` y la
+llamada en `fightBoss`; si en el futuro hay jefes de jueves, se define un valor explícito.
+
 Implementación: agregar `points` al evento activo y acreditar en el tick en que
 `duration` llega a 0 (no en `triggerThursdayEvent`). La hora se acredita comparando
 `floor((thursdayTime − 32.400) / 3.600)` contra `thursdayHoursScored`.
@@ -130,16 +134,22 @@ Reglas:
 Moneda separada para que las acciones no compitan con el umbral del Finde (G-P1-13).
 
 ```
-favorOficina (FO): entero, arranca en 0, tope 120.
+favorOficina (FO): entero, arranca en 0, tope 200.
 Gana: +10 por maldición superada (al expirar), +15 por completar el jueves (haya o no Finde),
       +25 extra si además alcanzás el Finde.
 Bendición ("blessing"): cuesta 30 FO → CPS ×2 durante 600 ticks (10 min reales).
 Café de emergencia ("emergency"): cuesta 20 FO → +100 + (CPS × 60) de café.
 ```
 
+- El tope **200** se aplica **después** de sumar todos los ingresos del jueves (maldiciones +
+  cierre + Finde). Un jueves normal cierra en **160** (120 + 15 + 25), así que ningún bonus de
+  cierre se pierde; el margen de 40 absorbe un jueves con 16 maldiciones.
+- Con 160 FO alcanza para **3 bendiciones (90) + 3 emergencias (60)** en el mismo jueves, con
+  10 de resto. El FO que sobra se acumula hasta 200 (no se resetea entre jueves).
+- **Bendición: máximo 1 activa.** Si ya hay una, `blessing` rechaza el uso y no descuenta FO.
+- **Emergencia: cooldown de 300 s** entre usos (`emergencyCooldownUntil`), para que no se
+  spammee con el FO acumulado.
 - La emergencia suma a `coffee` **pero no a `totalCoffee`**: es un rescate, no progreso.
-- Con ~12 maldiciones por jueves se ganan ~120 FO: alcanza para 4 bendiciones o 6
-  emergencias, y el tope 120 obliga a usarlas (no se acumulan entre jueves).
 - `blessing`/`emergency` requieren jueves **activo** (reloj > 0 y < 24:00), no solo
   desbloqueado, y FO suficiente. El panel `jueves` muestra el FO disponible.
 
@@ -162,6 +172,7 @@ Margen:              5.510 − 4.200         = 1.310  (+31,2%)
 
 > El cuadro es una **esperanza** (12,375 maldiciones). Con **12 maldiciones exactas** el
 > total es **5.466** = 12 × 118 + 3.750 + 300; el test 2 usa ese número exacto.
+> No se suman puntos por jefes: `derrotar_boss` se elimina por inalcanzable (§2.2).
 
 **Caso conservador (10 maldiciones por solapamiento/descartes, sin compras):**
 
@@ -201,6 +212,8 @@ peor caso está acotado a 230 min y el esperado es 200 min.
 5. Los eventos se cargan con duración **240/180/120/120/180 ticks** y el chequeo corre cada
    **60 ticks**: 30 chequeos por jueves. 1 tick = 1 s real (el reloj del jueves sí avanza 30 s
    de juego por tick).
+6. FO: 12 maldiciones + cierre + Finde = **160** (tope 200, no se clampea a 120); una segunda
+   bendición con una activa se rechaza sin descontar FO; la emergencia respeta 300 s.
 
 ---
 
@@ -366,7 +379,7 @@ Sobreviví las maldiciones, usá tu Favor de Oficina y no dejes eventos colgados
 ```
 ⏰ FELIZ JUEVES — {HH:MM} (faltan {Xh Ym})
 Buen Finde: {puntos}/{umbral} puntos | Nivel {n}
-Favor de Oficina: {fo}/120
+Favor de Oficina: {fo}/200
 Eventos activos:
 {lista o "Ninguno. Aprovechá para producir."}
 Próximo hito: nivel {n+1} con {umbral} puntos.
@@ -379,7 +392,7 @@ Si `fridayLevel ≥ 5`, la última línea cambia a:
 
 ```
 🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan {mm}:{ss}
-Favor de Oficina: {fo}/120 | Nivel {n} de Finde
+Favor de Oficina: {fo}/200 | Nivel {n} de Finde
 Al terminar volvés al jueves a las 09:00 con 0 puntos. El nivel {n} se conserva.
 ```
 
@@ -430,13 +443,13 @@ Eventos limpios. A darle otra vez.
 **Bendición:**
 
 ```
-🙏 Bendición usada: ×2 CPS por 10 minutos. Favor de Oficina: {fo}/120.
+🙏 Bendición usada: ×2 CPS por 10 minutos. Favor de Oficina: {fo}/200.
 ```
 
 **Emergencia:**
 
 ```
-☕ Café de emergencia: +{cantidad} café. Favor de Oficina: {fo}/120.
+☕ Café de emergencia: +{cantidad} café. Favor de Oficina: {fo}/200.
 ```
 
 **Sin FO:**
@@ -527,6 +540,8 @@ por comando.
 | `thursday_locked` | `jueves` sin desbloqueo | `⏰ El Feliz Jueves se abre al derrotar a los 6 jefes y llegar a 100.000 café.` |
 | `no_fo_blessing` | bendición sin FO | `🙏 Necesitás 30 de Favor de Oficina (tenés {fo}).` |
 | `no_fo_emergency` | emergencia sin FO | `☕ Necesitás 20 de Favor de Oficina (tenés {fo}).` |
+| `blessing_active` | bendición ya activa | `🙏 Ya hay una bendición activa. Esperá a que termine.` |
+| `emergency_cooldown` | emergencia en enfriamiento | `⏳ El café de emergencia está en enfriamiento: {segundos}s.` |
 | `rogue_locked` | `rogue` sin post-game | `🎮 El roguelike se abre al completar el Feliz Jueves (nivel 5 de Finde).` |
 | `rogue_active` | `rogue` con run en curso | `🎮 Ya hay una partida en curso. Terminála o retirate con "endrun".` |
 | `rogue_no_run` | `risk`/`safe`/`endrun` sin run | `🎮 No hay partida roguelike activa. Escribí "rogue" para empezar.` |
@@ -724,13 +739,15 @@ export const FRIDAY_DURATION_MS = 600000;          // 10 min
 export const POST_GAME_COMPLETION_FRIDAY_LEVEL = 5;
 
 // ── Favor de Oficina ─────────────────────────────────────
-export const FO_MAX = 120;
+export const FO_MAX = 200;
 export const FO_PER_CURSE = 10;
 export const FO_PER_THURSDAY = 15;
 export const FO_PER_FRIDAY = 25;
 export const BLESSING_COST_FO = 30;
 export const EMERGENCY_COST_FO = 20;
 export const BLESSING_DURATION_S = 600;
+export const BLESSING_MAX_ACTIVE = 1;
+export const EMERGENCY_COOLDOWN_MS = 300000;        // 5 min
 
 // ── Roguelike ────────────────────────────────────────────
 export const ROGUE_EVENTS = 5;
@@ -767,6 +784,7 @@ export interface ThursdayEventDef {
 thursdayHoursScored: number;        // 0
 thursdayUpgradesScored: number;     // 0
 favorOficina: number;               // 0
+emergencyCooldownUntil: number;     // 0
 roguelikeWins: number;              // 0
 roguelikeDefeats: number;           // 0
 roguelikeRetired: number;           // 0
@@ -813,7 +831,10 @@ buena run, pero no los 5 aciertos seguidos.
 - [ ] `FRIDAY_THRESHOLDS` + reset a 0 al subir de nivel + retención 30% al fallar.
 - [ ] Puntos por hora (250), por maldición al expirar (120/90/150) y por mejora (30, tope 10).
 - [ ] 1 evento activo por tipo, duración ≤ 240 ticks (4 min reales), puntos al expirar.
-- [ ] `favorOficina` + costos 30/20; emergencia no suma a `totalCoffee`.
+- [ ] `favorOficina` + costos 30/20, tope 200 después de los bonus de cierre; 1 bendición
+      activa; emergencia con cooldown de 300 s y sin sumar a `totalCoffee`.
+- [ ] Quitar `derrotar_boss` de `THURSDAY_POINTS` y la llamada en `fightBoss` (fuente
+      inalcanzable post-desbloqueo).
 - [ ] Run roguelike de 5 eventos, Reserva 80, derrota/victoria, recompensa solo al cerrar.
 - [ ] `roguelikeWins` (no `roguelikeRuns`) para el bonus; cap +40%.
 - [ ] Spawns nuevos de bosses (3.600 / 8.100 / 17.100 / 27.100 / 47.100 / 47.500).
@@ -845,10 +866,12 @@ buena run, pero no los 5 aciertos seguidos.
    subir; retención del **30%** al fallar; el nivel 5 se alcanza en **200 min** (230 con un
    fallo) y ningún nivel puede fallar dos veces.
 3. Puntos: **250/hora**, **120/90/150** por maldición al expirar, **30** por mejora (tope 10).
+   **Sin puntos por jefes:** `derrotar_boss` se elimina por inalcanzable.
 4. Maldiciones: **1 activa por tipo**, duración máxima **240 ticks (4 min reales)**, puntos al
    terminar.
-5. Bendición/emergencia se pagan con **Favor de Oficina** (tope 120; 30/20), no con la
-   puntuación del Finde.
+5. Bendición/emergencia se pagan con **Favor de Oficina** (tope **200**, aplicado después de
+   los bonus de cierre; 30/20), no con la puntuación del Finde. 1 bendición activa y
+   emergencia con cooldown de 300 s.
 6. Roguelike: **5 eventos**, Reserva **80**, derrota si llega a 0, victoria al cerrar los 5;
    **+2%/+4%** CPS por victoria, cap **+40%**, solo `roguelikeWins` paga.
 7. Los jefes de los actos 1–5 aparecen **400 de café antes del fin del acto**
