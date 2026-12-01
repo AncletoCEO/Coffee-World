@@ -133,6 +133,7 @@ export interface FullRunReport {
     bossCount: number;
     act: number;
     achievements: number;
+    achievementKeys: string[];
     thursdayUnlocked: boolean;
     fridayLevel: number;
     postGameCompleted: boolean;
@@ -220,6 +221,7 @@ export class CoffeeWorldSim {
   readonly log: string[] = [];
   readonly commands: Record<string, number> = {};
   readonly probes: ProbeResult[] = [];
+  readonly historyEntries: string[] = [];
   now = START_WALL_CLOCK;
   elapsedSeconds = 0;
   /** Fuerza `random() = 1` para que no se disparen eventos del jueves. */
@@ -254,11 +256,13 @@ export class CoffeeWorldSim {
     const action = line.split(/\s+/)[0];
     this.commands[action] = (this.commands[action] ?? 0) + 1;
     this.todos.push(`> ${line}`);
+    this.historyEntries.push(line);
     const ctx: SimContext = {
       devMode: false,
       now: this.now,
       random: this.rng,
       hasSave: () => this.saveSlot !== null,
+      history: this.historyEntries,
     };
     const result = runCommand(this.state, line, ctx);
     // Mismos efectos que `GameEngineService.applyResult`.
@@ -659,6 +663,7 @@ export function runFullGame(seed = 20261201): FullRunReport {
         bossCount: sim.state.bosses.length,
         act: getCurrentAct(sim.state),
         achievements: sim.state.achievements.length,
+        achievementKeys: [...sim.state.achievements],
         thursdayUnlocked: sim.state.thursdayModeUnlocked,
         fridayLevel: sim.state.fridayLevel,
         postGameCompleted: sim.state.postGameCompleted,

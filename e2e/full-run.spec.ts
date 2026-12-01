@@ -12,8 +12,8 @@
  *   npx.cmd vitest run --config e2e/vitest.config.ts
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ACTS, DIALOGUES, FRIDAY_THRESHOLDS, INITIAL_BOSSES, MONSTER_DAMAGE_FACTOR, MONSTER_DAMAGE_MIN, POST_GAME_COMPLETION_FRIDAY_LEVEL, SAVE_VERSION, THURSDAY_HOUR_POINTS, THURSDAY_POINT_RETENTION_RATIO, THURSDAY_TICK_SECONDS, createDungeons } from '../angular-app/src/app/game-engine/content';
-import { deserializeState, getRequiredFridayPoints, getThursdayClock, serializeState } from '../angular-app/src/app/game-engine/game-engine';
+import { ACTS, DIALOGUES, FRIDAY_THRESHOLDS, INITIAL_BOSSES, MONSTER_DAMAGE_FACTOR, MONSTER_DAMAGE_MIN, OFFLINE_MAX_MS, POST_GAME_COMPLETION_FRIDAY_LEVEL, SAVE_VERSION, THURSDAY_HOUR_POINTS, THURSDAY_POINT_RETENTION_RATIO, THURSDAY_TICK_SECONDS, createDungeons } from '../angular-app/src/app/game-engine/content';
+import { applyOfflineProgress, deserializeState, getPlayerMaxHealth, getRequiredFridayPoints, getThursdayClock, serializeState } from '../angular-app/src/app/game-engine/game-engine';
 import { CoffeeWorldSim, FullRunReport, runFullGame } from './sim';
 
 const SEED = 20261201;
@@ -74,6 +74,7 @@ describe('E2E partida completa (motor real, reloj simulado 1 tick = 1 s)', () =>
     expect(report.bosses.every((b) => b.reached)).toBe(true);
     expect(report.bosses.every((b) => b.defeated)).toBe(true);
     expect(report.final.bosses).toBe(INITIAL_BOSSES.length);
+    expect(report.final.achievementKeys).toContain('Leyenda Cafetera');
   });
 
   it('desbloquea el Feliz Jueves al cerrar la historia', () => {
@@ -342,6 +343,83 @@ describe('Motor — fixes de la iteración 1 (G-P1-8, G-P0-4, G-P0-2/G-P1-11)', 
       expect(failedCycle.pointsAtEnd).toBe(1125);
     } finally {
       failing.dispose();
+    }
+  });
+});
+
+describe('Iteración 2 — combate, offline y alias ES', () => {
+  it('alias ES ejecutan las mismas acciones', () => {
+    const sim = new CoffeeWorldSim(43);
+    try {
+      const help = sim.cmd('ayuda');
+      expect(help.length).toBeGreaterThan(5);
+
+      const coffeeBefore = sim.state.coffee;
+      sim.cmd('trabajar');
+      expect(sim.state.coffee - coffeeBefore).toBe(20);
+      sim.cmd('comprar maquina');
+      expect(sim.state.upgrades['upgrade1'].owned).toBe(1);
+      expect(sim.cmd('estado').join('\n')).toContain('Café:');
+      expect(sim.cmd('mazmorras').length).toBeGreaterThan(0);
+
+      sim.cmd('explorar sala de reuniones');
+      expect(sim.state.inDungeon).toBe(true);
+      sim.cmd('pelear'); // sin enemigo todavía: solo valida el alias
+      expect(sim.cmd('historial').join('\n')).toContain('ayuda');
+      expect(sim.cmdResult('guardar').save).toBe(true);
+      expect(sim.cmdResult('cargar').load).toBe(true);
+      expect(sim.cmdResult('limpiar').clearLog).toBe(true);
+      expect(sim.cmd('creditos').join(' ')).toContain('desbloquean');
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it('progreso offline: CPS × tiempo, tope de 8 h y mínimo 60 s', () => {
+    const sim = new CoffeeWorldSim(47);
+    try {
+      sim.state.cps = 10;
+      sim.state.coffee = 0;
+      sim.state.totalCoffee = 0;
+      sim.state.lastSeen = sim.now - 2 * 3600 * 1000;
+      const messages = applyOfflineProgress(sim.state, sim.now);
+      expect(sim.state.coffee).toBe(10 * 7200);
+      expect(messages.length).toBeGreaterThan(0);
+
+      const beforeCap = sim.state.coffee;
+      sim.state.lastSeen = sim.now - 20 * 3600 * 1000;
+      applyOfflineProgress(sim.state, sim.now);
+      expect(sim.state.coffee - beforeCap).toBe(10 * (OFFLINE_MAX_MS / 1000));
+
+      const beforeShort = sim.state.coffee;
+      sim.state.lastSeen = sim.now - 30 * 1000;
+      expect(applyOfflineProgress(sim.state, sim.now)).toEqual([]);
+      expect(sim.state.coffee).toBe(beforeShort);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it('combate: la derrota expulsa, restaura la vida y conserva el daño del jefe', () => {
+    const sim = new CoffeeWorldSim(53);
+    try {
+      const boss = INITIAL_BOSSES[0];
+      sim.state.totalCoffee = boss.spawnAt;
+      sim.cmd('explorar sala de reuniones');
+      sim.cmd('ir norte');
+      expect(sim.state.currentBoss?.name).toBe(boss.name);
+      const bossHealthBefore = sim.state.currentBoss?.health ?? -1;
+
+      sim.state.playerHealth = 1;
+      sim.cmd('pelear');
+      expect(sim.state.inDungeon).toBe(false);
+      expect(sim.state.currentBoss).toBeNull();
+      expect(sim.state.playerHealth).toBe(getPlayerMaxHealth(sim.state));
+      const bossAfter = sim.state.bosses.find((b) => b.name === boss.name)?.health ?? -1;
+      expect(bossAfter).toBeLessThan(bossHealthBefore);
+      expect(sim.state.defeatedBosses).not.toContain(boss.name);
+    } finally {
+      sim.dispose();
     }
   });
 });

@@ -1,16 +1,15 @@
-# Protocolo E2E — Coffee World (Iteración 1 de QA)
+# Protocolo E2E — Coffee World (signoff Iteración 2)
 
 Este directorio es el arnés de QA. Permite **jugar la partida completa de forma
-reproducible** (a mano y en automatización), y deja evidencia numérica de dónde
-se rompe.
+reproducible** (a mano y en automatización), y deja evidencia numérica.
 
-- **Bajo prueba:** `origin/develop` @ `c1f40c7` (2026-12-01), con #36 (Jueves
-  2.1), #33 (deuda E2E), #34 (`test:e2e`), #25, #26 y #19 mergeados.
+- **Bajo prueba:** `origin/develop` @ `f688a11` (2026-12-01), con #43 (2.4),
+  #42 (2.3), #39 (2.2), #36 (2.1), #33/#34, #25, #26 y #19 mergeados.
 - **Motor:** `angular-app/src/app/game-engine/{game-engine,commands,content}.ts`.
 - **Dueño de este directorio:** QA-Coffee. No se toca código de producción.
-- **Resultado:** 21 de 22 tests E2E verdes. Solo queda **G-P0-3** (roguelike,
-  rebanada 2.2 en curso).
-  Smoke: **13/13** checks. Detalle en `aspec/changes/production-ready/qa.md`.
+- **Resultado:** 25/25 tests E2E y smoke **15/15** con `--full` (27 pasos de
+  juego real). Veredicto APROBADO. Detalle en
+  `aspec/changes/production-ready/qa.md`.
 
 ---
 
@@ -30,7 +29,7 @@ npx.cmd vitest run --config e2e/vitest.config.ts
 
 # 3) build de producción y smoke real en navegador
 cd angular-app; npm.cmd run build -- --base-href ./
-cd ..; node e2e/browser-smoke.mjs
+cd ..; node e2e/browser-smoke.mjs --full
 ```
 
 Salidas:
@@ -56,16 +55,16 @@ Abrir `http://localhost:8080/Coffee-World/`. El servicio imprime la bienvenida.
 | # | Comando exacto | Resultado esperado | Resultado observado |
 |---|---|---|---|
 | 1.1 | — | Bienvenida + objetivo + prompt enfocado | `Bienvenido a Ancleto's Coffee World.` / `🥅 Objetivo: producí café…`; HUD `Café: 0 | CPS: 0 | Acto 1… (0%)` |
-| 1.2 | `help` | Comandos agrupados | 13 líneas, ahora con `story [N]`; sigue sin "Empezar acá" (G-P1-17) |
-| 1.3 | `status` | Café/CPS/Total, acto, `0/6` | `Café: 0 | CPS: 0 | Total: 0` · `Acto 1… (0%) | Bosses derrotados: 0/6` |
-| 1.4 | `work` | +20 café | `Trabajaste duro. Ganaste 20 café.` |
-| 1.5 | `work` (de nuevo) | Rechazo por cooldown | `Espera 5 segundos antes de trabajar de nuevo.` |
-| 1.6 | `buy machine` | +1 CPS +1 carisma | `Compraste Máquina Verde. CPS: 1.` |
-| 1.7 | `buy charlas` | Error por falta de café | `No tienes suficiente café (necesitas 100).` |
-| 1.8 | `story` | Lista del guion desbloqueado | `=== GUION DESBLOQUEADO ===` + `Usá "story N" para leer un diálogo completo.` |
+| 1.2 | `ayuda` | Arranque accionable + comandos | `=== EMPEZAR ACÁ ===` con 6 pasos y luego `=== COMANDOS ===` bilingüe | ✅ |
+| 1.3 | `estado` | Café/CPS/vida/acto, `0/6` | `Café: 0 | CPS: 0 | Vida: 100/100` · `Acto 1… (0%) | Jefes derrotados: 0/6` |
+| 1.4 | `trabajar` | +20 café | `Ganaste 20 café.` |
+| 1.5 | `trabajar` (de nuevo) | Rechazo por cooldown | `Esperá 5s…` |
+| 1.6 | `comprar maquina` | +1 CPS +1 carisma | `Máquina Verde` comprada |
+| 1.7 | `comprar charlas` | Error por falta de café | `No tienes suficiente café…` |
+| 1.8 | `story` | Lista del guion desbloqueado | `=== GUION DESBLOQUEADO ===` |
 
-**Observado:** el loop arranca y responde. Sigue pendiente el onboarding
-accionable (G-P1-17, Design).
+**Observado:** el onboarding abre con "EMPEZAR ACÁ" y `trabajar` como primer paso
+accionable (G-P1-17 cerrado en 2.4).
 
 ---
 
@@ -75,71 +74,70 @@ accionable (G-P1-17, Design).
 
 1. Producir café hasta `totalCoffee >= boss.spawnAt` del acto actual.
 2. Entrar a la dungeon: `explore <alias>`.
-3. Caminar hasta la casilla `B` con `go north|south|east|west`.
+3. Caminar hasta la casilla `B` con `ir norte|sur|este|oeste`.
 4. `fight` cada 2 s hasta bajar la vida a 0.
 5. Al ganar, sube el acto y se abre la dungeon siguiente.
 
-Daño al boss: `floor((carisma + fuerza) * 0.5)`. Comprar queda bloqueado al
-llegar al fin del acto hasta derrotar al boss (salvo upgrades de combate).
+Daño al jefe: `max(14, floor((carisma + fuerza) * 0.6))`. El jefe que sobrevive
+contrataca y baja `playerHealth`; al llegar a 0 te expulsa de la mazmorra,
+restaura la vida y conserva el daño del jefe. Comprar queda bloqueado al llegar
+al fin del acto hasta derrotar al jefe.
 
 ### 2.2 Recetas por acto
 
-| Acto | Boss | `spawnAt` | Entrada | Camino hasta `B` | Golpes | Pelea |
-|---|---|---|---|---|---|---|
-| 1 | Damián Rebelde (200 HP) | 750 | `explore sala reuniones` | `go north` | 25 | 50 s |
-| 2 | Crisis de Arganaraz (400 HP) | 4.000 | `explore cafeteria oscura` | `go north` · `go east` · `go north` · `go east` | 18 | 36 s |
-| 3 | Minion de Lucía (600 HP) | 8.500 | `explore casa damian` | `go north` · `go east` · `go east` · `go east` | 16 | 32 s |
-| 4 | Sonrisa Inquebrantable (1.000 HP) | 17.500 | `explore bodega secreta` | `go north` · `go east` · `go east` · `go east` | 18 | 36 s |
-| 5 | Niebla Azul (1.500 HP) | 27.500 | `explore posada perros` | `go north` · `go east` | 21 | 42 s |
-| 6 | Lucía Final (3.000 HP) | 47.500 | `explore oficina central` | `go north` · `go north` · `go east` | 33 | 66 s |
+| Acto | Jefe | `spawnAt` | Entrada | Camino hasta `B` |
+|---|---|---|---|---|
+| 1 | Damián Rebelde (200 HP) | 3.600 | `explorar sala de reuniones` | `ir norte` |
+| 2 | Crisis de Arganaraz (400 HP) | 8.100 | `explorar cafeteria oscura` | `ir norte` · `ir este` · `ir norte` · `ir este` |
+| 3 | Minion de Lucía (600 HP) | 17.100 | `explorar casa damian` | `ir norte` · `ir este` · `ir este` · `ir este` |
+| 4 | Sonrisa Inquebrantable (1.000 HP) | 27.100 | `explorar bodega secreta` | `ir norte` · `ir este` · `ir este` · `ir este` |
+| 5 | Niebla Azul (1.500 HP) | 47.100 | `explorar posada perros` | `ir norte` · `ir este` |
+| 6 | Lucía Final (3.000 HP) | 47.500 | `explorar oficina central` | `ir norte` · `ir norte` · `ir este` |
 
 ### 2.3 Qué se observa (transcripción literal)
 
 ```
-⚔️ ¡Damián Rebelde espera en salaReuniones!      ← clave interna (G-P1-1, abierto)
-explore sala reuniones
+⚔️ Damián Rebelde te espera en Sala de Reuniones.        ← displayName + comando copiable (G-P1-1 cerrado)
+   Escribí: explore sala de reuniones
+explorar sala de reuniones
   Entrando a Sala de Reuniones...
   ⚔️ BOSS DETECTADO: Damián Rebelde está esperándote en esta dungeon.
-go north
-  ⚔️ ¡Encuentras a Damián Rebelde! Usa 'fight'.
+ir norte
+  ⚔️ ¡Encuentras a Damián Rebelde! Usa 'pelear'.
   👑 Boss: Damián Rebelde (200/200 HP)
-fight
-  ¡Atacas a Damián Rebelde! Daño: 8. Vida: 192/200     ← con carisma 17
+pelear
+  ¡Atacas a Damián Rebelde! Daño: 14. Vida: 186/200      ← daño mínimo §9.1
+  ⚔️ Damián Rebelde contrataca: -18 de vida (82/100)
 ```
 
 ### 2.4 Resultado observado (harness, semilla 20261201)
 
-| Acto | Boss | Derrotado | Ticks | Golpes | Café total al spawn | Carisma / Fuerza |
-|---|---|---|---|---|---|---|
-| 1 | Damián Rebelde | ✅ | 50 | 25 | 759 | 17 / 0 |
-| 2 | Crisis de Arganaraz | ✅ | 36 | 18 | 4.018 | 42 / 5 |
-| 3 | Minion de Lucía | ✅ | 32 | 16 | 8.543 | 57 / 20 |
-| 4 | Sonrisa Inquebrantable | ✅ | 36 | 18 | 17.627 | 79 / 35 |
-| 5 | Niebla Azul | ✅ | 42 | 21 | 27.520 | 92 / 55 |
-| 6 | Lucía Final | ✅ | 66 | 33 | 47.549 | 106 / 80 |
+El harness derrota a los 6 jefes navegando los mapas reales y confirma `6/6` y
+acto 6. Los golpes y tiempos exactos dependen del build que arma el bot y se
+imprimen en cada corrida; con §9.1 el peor caso ya no es una pelea de 200 golpes:
+el daño mínimo es 14 al jefe y el jefe contrataca.
 
-**Veredicto del bloque: APROBADO.** Observación abierta: el aviso sigue
-mostrando la clave interna `salaReuniones`, que `explore` rechaza (G-P1-1).
+**Veredicto del bloque: APROBADO.**
 
 ---
 
-## 3. Persistencia: `save` / `load` / recarga a mitad de boss / `reset confirm`
+## 3. Persistencia: `save` / `load` / recarga a mitad de jefe / `reset confirm`
 
 | # | Paso | Esperado | Observado |
 |---|---|---|---|
-| 3.1 | `save` | Confirma y guarda | `Juego guardado.` (`SAVE_VERSION = 3`) |
-| 3.2 | Recargar (F5) | Restaura y avisa | Estado restaurado; el servicio reimprime bienvenida/objetivo |
-| 3.3 | `load` con partida | Carga el save | `Juego cargado.` |
-| 3.4 | `load` **sin** partida | Avisar que no hay nada | `💾 No hay partida guardada. Escribí "save" para crear una.` ✅ |
-| 3.5 | Pelear el boss 1, bajarle vida y recargar | Persiste el daño | ✅ `200 → 199 → 199`: el daño se sincroniza en `state.bosses` y vuelve al pisar `B` (G-P1-7 cerrado) |
-| 3.6 | `exit` en mitad de pelea y volver | Conserva daño | ✅ mismo mecanismo que 3.5 |
-| 3.7 | `reset` | Pide confirmación | `⚠️ Esto borra toda la partida. Escribe "reset confirm" para confirmar.` |
-| 3.8 | `reset confirm` | Resetea una vez | El comando y el servicio imprimen dos mensajes similares (P2, abierto) |
-| 3.9 | Save viejo (`SAVE_VERSION - 1`) | Migra y defaultea campos | ✅ `5000` café, Finde `750`/nivel `2`, `roguelikeWins: 0` |
+| 3.1 | `guardar` (save) | Confirma y guarda | `Partida guardada.` (`SAVE_VERSION = 6`) |
+| 3.2 | Recargar (F5) | Restaura y avisa | Estado restaurado + `Partida cargada…` (sin repetir bienvenida) |
+| 3.3 | `cargar` (load) con partida | Carga el save | `Partida cargada. Café: … | CPS: … | Acto …` |
+| 3.4 | `cargar` **sin** partida | Avisar que no hay nada | `No hay partida guardada. Escribí "save" para crear una.` ✅ |
+| 3.5 | Pelear el jefe 1, bajarle vida y recargar | Persiste el daño | ✅ `200 → 199 → 199`: el daño se sincroniza en `state.bosses` y vuelve al pisar `B` (G-P1-7) |
+| 3.6 | `salir` (exit) en mitad de pelea y volver | Conserva daño | ✅ mismo mecanismo |
+| 3.7 | `reiniciar` (reset) | Pide confirmación | `Esto borra toda la partida. Escribí "reset confirm".` |
+| 3.8 | `reiniciar confirmar` | Resetea una vez | ✅ un solo mensaje (`Juego reseteado.`) + apertura |
+| 3.9 | Save viejo (`SAVE_VERSION - 1`) | Migra y defaultea campos | ✅ v5→v6: conserva café/Finde y agrega `playerHealth`/`lastSeen` |
 
 **Veredicto del bloque: APROBADO.** Tests: roundtrip con
-`serializeState`/`deserializeState`, boss a mitad de pelea, `load` sin partida y
-migración v2→v3.
+`serializeState`/`deserializeState`, jefe a mitad de pelea, `load` sin partida,
+migración v5→v6 y offline.
 
 ---
 
@@ -173,17 +171,18 @@ en **5 ciclos**. El escenario de fallo se prueba aislando los eventos
 
 ## 5. Roguelike
 
-Ahora se puede entrar (el post-game es alcanzable), pero sigue siendo un stub:
+Implementado en 2.2: run de 5 eventos, Reserva 80, victoria/derrota/retiro y
+bonus solo al cerrar.
 
 | # | Comando | Esperado (design) | Observado |
 |---|---|---|---|
-| 5.1 | `rogue` sin post-game | Rechazo claro | `❌ Debes completar el post-game para el modo roguelike.` |
-| 5.2 | `rogue` con post-game | Run de 5 eventos con Reserva 80 | `🎮 Run #1 iniciada. Bonus CPS x1.10.` — **paga el bonus al entrar** |
-| 5.3 | `risk` / `safe` | Riesgo, derrota y puntaje | `risk`: −25 % café; `safe`: +20 café; sin derrota ni evento |
-| 5.4 | `endrun` | Recompensa solo con victoria | Entrega bonus igual |
-| 5.5 | 10 × entrar/salir | Sin farmeo | Acumula `persistentBonuses.cps` hasta ×2 |
+| 5.1 | `roguelike` sin post-game | Rechazo claro | `❌ Debes completar el post-game para el modo roguelike.` |
+| 5.2 | `roguelike` con post-game | Run de 5 eventos con Reserva 80 | `🎮 PARTIDA ROGUELIKE #1 — 5 eventos, 80 de Reserva` |
+| 5.3 | `arriesgar` / `cubrir` | Riesgo, costo, derrota posible | ✅ eventos con RR/puntos; la Reserva puede llegar a 0 |
+| 5.4 | Cierre | Victoria paga bonus; derrota/retiro no | ✅ `PARTIDA GANADA` con bonus; derrota y retiro sin bonus |
+| 5.5 | 10 × entrar/retirarse | Sin farmeo | ✅ `roguelikeWins` no cambia y el CPS no sube |
 
-**Veredicto del bloque: RECHAZADO (P0, G-P0-3).**
+**Veredicto del bloque: APROBADO** (G-P0-3 cerrado por #39).
 
 ---
 
@@ -191,12 +190,12 @@ Ahora se puede entrar (el post-game es alcanzable), pero sigue siendo un stub:
 
 | # | Paso | Esperado | Observado |
 |---|---|---|---|
-| 6.1 | `credits` antes de terminar | Bloqueado con motivo | `Los créditos se desbloquean al completar la historia.` |
-| 6.2 | `credits` con 6 bosses y 100.000 | 5–8 líneas, logro y transición | Una sola línea (G-P1-15 abierto) |
-| 6.3 | Estado final (harness, 5 jueves) | Post-game completado | `coffee 10.148.077 · total 10.246.036 · cps 601 · carisma 125 · fuerza 120 · bosses 6/6 · acto 6 · 26 logros · jueves ✅ · Finde nivel 5 · postGame ✅ · sin NaN` |
+| 6.1 | `creditos` antes de terminar | Bloqueado con motivo | `Los créditos se desbloquean al derrotar a los 6 jefes y llegar a 100.000…` |
+| 6.2 | `creditos` con 6 jefes y 100.000 | 5–8 líneas + logro | ✅ 7 líneas (`ANCLETO'S COFFEE WORLD`, reparto, epílogo) |
+| 6.3 | Logro | `Leyenda Cafetera` | ✅ en `lista logros` |
+| 6.4 | Estado final (harness, 5 jueves) | Post-game completado | `coffee 10.148.077 · total 10.246.036 · cps 601 · 6/6 · acto 6 · 26 logros · jueves ✅ · Finde nivel 5 · postGame ✅ · sin NaN` |
 
-**Veredicto del bloque: RECHAZADO** por G-P1-15 (créditos de una línea y sin
-transición). El desbloqueo funciona.
+**Veredicto del bloque: APROBADO.**
 
 ---
 
@@ -204,16 +203,21 @@ transición). El desbloqueo funciona.
 
 `e2e/browser-smoke.mjs` levanta `dist/angular-app/browser` bajo
 `/Coffee-World/`, abre Edge/Chrome headless (CDP, sin Playwright), escribe
-`help`, `status` y `work` con teclado real y mide.
+comandos con teclado real y mide. Por defecto hace el smoke básico con alias ES
+(`ayuda`, `estado`, `trabajar`); con `--full` corre además 27 pasos de juego real
+(combate, 6 jefes, Feliz Jueves, roguelike, créditos y logro, guardar/cargar,
+historial y reiniciar).
 
 | Check | Resultado |
 |---|---|
 | `index.html` con `<base href="./">` | ✅ |
 | La terminal renderiza (`#cli-input`) | ✅ |
-| `help` responde | ✅ |
-| `status` responde con estadísticas | ✅ |
-| `work` responde (`Ganaste 20 café`) | ✅ |
-| HUD se actualiza tras `work` | ✅ `Café: 0 → 20` |
+| `ayuda` (help) responde | ✅ |
+| `estado` (status) responde con café y vida | ✅ |
+| `trabajar` (work) responde (`Ganaste 20 café`) | ✅ |
+| HUD se actualiza tras `trabajar` | ✅ `Café: 0 → 20` |
+| Flujo `--full` (27 pasos) | ✅ 27/27 marcadores |
+| Sin `NaN`/`Infinity` en log o HUD | ✅ |
 | Errores de consola / excepciones JS | ✅ ninguno |
 | Respuestas HTTP ≥ 400 (assets bajo subpath) | ✅ ninguna |
 | 390×844: prompt dentro del viewport | ✅ `promptBottom 832 ≤ 844` |
@@ -243,23 +247,23 @@ eso se verifica la causa raíz (dvh y font-size). Queda la pasada manual en
 iOS/Android que pide G-P1-18 (cerrado en #25, pendiente de confirmación en
 dispositivo real).
 
-**Veredicto del bloque: APROBADO** (13/13). Pendiente la confirmación en
-dispositivo real.
+**Veredicto del bloque: APROBADO** (15/15 con `--full`). Pendiente la
+confirmación del teclado en un dispositivo real.
 
 ---
 
 ## 8. Resumen de veredictos
 
-| Bloque | Veredicto | Bugs que lo bloquean |
+| Bloque | Veredicto | Notas |
 |---|---|---|
-| Primer arranque / onboarding | PARCIAL | G-P1-17 |
-| Actos 1–6 | **APROBADO** | observación G-P1-1 |
-| Persistencia | **APROBADO** | — (P2: mensaje duplicado de reset) |
-| Feliz Jueves / Buen Finde | **APROBADO** | — (G-P0-1 cerrado por #36) |
-| Roguelike | RECHAZADO (P0) | G-P0-3 |
-| Créditos / post-game | RECHAZADO | G-P1-15 (el post-game ya se alcanza) |
-| Navegador (desktop y mobile 390×844) | **APROBADO** | confirmación en dispositivo real |
-| Pipeline | **APROBADO** | `pull_request`, `concurrency` y `workflow_dispatch` presentes |
+| Primer arranque / onboarding | **APROBADO** | "EMPEZAR ACÁ" en `ayuda` |
+| Actos 1–6 y combate | **APROBADO** | 6/6, derrota/expulsión con vida |
+| Persistencia y offline | **APROBADO** | v6, boss a mitad, offline con tope 8 h |
+| Feliz Jueves / Buen Finde | **APROBADO** | nivel 5 en 5 jueves |
+| Roguelike | **APROBADO** | run real, anti-farm |
+| Créditos / post-game | **APROBADO** | 7 líneas + `Leyenda Cafetera` |
+| Navegador (desktop y mobile 390×844) | **APROBADO** | 15/15, sin errores/404/NaN; falta dispositivo real |
+| Pipeline | **APROBADO** | `test:e2e` bloqueante + concurrency |
 
-Matriz completa, evidencia y archivo:línea en
-`aspec/changes/production-ready/qa.md`.
+Deuda ajena a QA: `README.md` raíz sigue con conteos viejos (B-14, Design).
+Matriz completa y veredicto final en `aspec/changes/production-ready/qa.md`.

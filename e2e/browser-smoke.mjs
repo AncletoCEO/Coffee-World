@@ -35,6 +35,7 @@ const argv = process.argv.slice(2);
 const portFlag = argv.indexOf('--port');
 const PORT = portFlag >= 0 ? Number(argv[portFlag + 1]) : 8123;
 const SAVE_SCREENSHOTS = argv.includes('--screenshots');
+const FULL = argv.includes('--full');
 const repoRoot = path.join(__dirname, '..');
 const distDir = path.resolve(
   argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--port') ??
@@ -341,34 +342,81 @@ try {
   const hudBefore = await readHud(cdp);
   report.hud.before = hudBefore;
 
-  // 1) help
-  await typeCommand(cdp, 'help');
+  // 1) ayuda (alias ES de help)
+  await typeCommand(cdp, 'ayuda');
   let logText = await readLog(cdp);
   report.log.help = logText.includes('=== COMANDOS ===');
-  check('`help` responde en la terminal', report.log.help, logText.split('\n').slice(-14).join(' | '));
+  check('`ayuda` (help) responde en la terminal', report.log.help, logText.split('\n').slice(-16).join(' | '));
 
-  // 2) status
-  await typeCommand(cdp, 'status');
+  // 2) estado (alias ES de status)
+  await typeCommand(cdp, 'estado');
   logText = await readLog(cdp);
-  report.log.status = /Café: \d+/.test(logText);
-  check('`status` responde con estadísticas', report.log.status, (logText.match(/Café:[^\n]*/) ?? [''])[0]);
+  report.log.status = /Café: \d+/.test(logText) && /Vida: \d+\/\d+/.test(logText);
+  check('`estado` (status) responde con estadísticas y vida', report.log.status, (logText.match(/Café:[^\n]*/) ?? [''])[0]);
 
-  // 3) work (y esperar al tick para ver refresco del HUD)
-  await typeCommand(cdp, 'work');
+  // 3) trabajar (alias ES de work) y esperar al tick para ver el HUD
+  await typeCommand(cdp, 'trabajar');
   await sleep(1300);
   logText = await readLog(cdp);
   report.log.work = logText.includes('Ganaste');
-  check('`work` responde', report.log.work, (logText.match(/[^\n]*Ganaste[^\n]*/) ?? [''])[0] || 'sin respuesta de work');
+  check('`trabajar` (work) responde', report.log.work, (logText.match(/[^\n]*Ganaste[^\n]*/) ?? [''])[0] || 'sin respuesta de trabajar');
 
   const hudAfter = await readHud(cdp);
   report.hud.after = hudAfter;
   const coffeeBefore = Number((hudBefore.match(/Café: (\d+)/) ?? [])[1] ?? -1);
   const coffeeAfter = Number((hudAfter.match(/Café: (\d+)/) ?? [])[1] ?? -1);
-  check('el HUD se actualiza tras `work`', coffeeAfter > coffeeBefore, `${coffeeBefore} → ${coffeeAfter}`);
+  check('el HUD se actualiza tras `trabajar`', coffeeAfter > coffeeBefore, `${coffeeBefore} → ${coffeeAfter}`);
 
   check('sin errores de consola', report.consoleErrors.length === 0, report.consoleErrors.join(' ; ') || 'ninguno');
   check('sin excepciones JS', report.exceptions.length === 0, report.exceptions.join(' ; ') || 'ninguna');
   check('sin respuestas HTTP >= 400', report.httpErrors.length === 0, JSON.stringify(report.httpErrors));
+
+  // ── Flujo E2E acelerado (--full) ────────────────────────────────────
+  // Usa el modo desarrollo del producto para acelerar recursos; las reglas,
+  // el parser y la UI son los reales. Cubre combate, 6 jefes, Feliz Jueves,
+  // roguelike, créditos, logro, guardar/cargar y reiniciar.
+  if (FULL) {
+    const steps = [
+      ['ancletomejorceodelmundotestcafetero', 'MODO DESARROLLO'],
+      ['godmode', 'MODO DIOS'],
+      ['setcharisma 999', 'Carisma = 999'],
+      ['setstrength 999', 'Fuerza = 999'],
+      ['explorar sala de reuniones', 'Entrando a'],
+      ['ir norte', 'Encuentras a Damián'],
+      ['pelear', 'Victoria'],
+      ['defeatboss crisis', 'derrotado'],
+      ['defeatboss minion', 'derrotado'],
+      ['defeatboss sonrisa', 'derrotado'],
+      ['defeatboss niebla', 'derrotado'],
+      ['defeatboss final', 'derrotado'],
+      ['estado', 'Jefes derrotados: 6/6'],
+      ['jueves', 'FELIZ JUEVES'],
+      ['setpostgame', 'Post-game activado'],
+      ['roguelike', 'PARTIDA ROGUELIKE'],
+      ['cubrir', 'Reserva'],
+      ['cubrir', 'Reserva'],
+      ['cubrir', 'Reserva'],
+      ['cubrir', 'Reserva'],
+      ['cubrir', 'PARTIDA GANADA'],
+      ['creditos', "ANCLETO'S COFFEE WORLD"],
+      ['lista logros', 'Leyenda Cafetera'],
+      ['guardar', 'Partida guardada'],
+      ['cargar', 'Partida cargada'],
+      ['historial', 'ayuda'],
+      ['reiniciar', 'reset confirm'],
+    ];
+    for (const [command, marker] of steps) {
+      await typeCommand(cdp, command);
+      // Un tick extra para desbloqueos/eventos que dependen del loop de 1 s.
+      await sleep(120);
+    }
+    await sleep(1300);
+    const fullLog = await readLog(cdp);
+    const missing = steps.filter(([, marker]) => !fullLog.includes(marker)).map(([command, marker]) => `${command} → ${marker}`);
+    report.fullFlow = { ran: true, steps: steps.length, missing };
+    check('flujo completo en navegador (--full)', missing.length === 0, missing.join(' ; ') || `${steps.length} pasos OK`);
+    check('sin NaN en el log ni en el HUD', !/NaN|Infinity/.test(fullLog + ' ' + (await readHud(cdp))), 'sin NaN/Infinity');
+  }
 
   // Screenshot desktop (opt-in: no se commitean binarios)
   if (SAVE_SCREENSHOTS) {
