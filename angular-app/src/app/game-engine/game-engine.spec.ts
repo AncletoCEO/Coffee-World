@@ -51,6 +51,7 @@ import {
   BOSS_DAMAGE_FACTOR,
   BOSS_DAMAGE_MIN,
   DIALOGUES,
+  DONATE_DURATION_MS,
   EMERGENCY_COOLDOWN_MS,
   EMERGENCY_COST_FO,
   FO_MAX,
@@ -1254,6 +1255,100 @@ describe('Progreso offline (design §9.2)', () => {
   });
 });
 
+describe('Pulido P2 (design §9.4)', () => {
+  it('donar a CPS 10 devuelve +225 (neto 125) y da +25% por 90 s', () => {
+    const state = createInitialState();
+    state.cps = 10;
+    state.coffee = 200;
+    const now = 500000;
+    const result = donate(state, now);
+    expect(result.messages).toEqual([
+      '☕ Donación aceptada: -100 café, +25% CPS por 90 s.',
+      'Retorno estimado: +225 café (neto 125).'
+    ]);
+    expect(state.coffee).toBe(100);
+    expect(calculateEffectiveCPS(state, now + 1)).toBeCloseTo(12.5, 10);
+    expect(calculateEffectiveCPS(state, now + DONATE_DURATION_MS)).toBeCloseTo(10, 10);
+  });
+
+  it('donar con CPS bajo avisa que pierde café', () => {
+    const state = createInitialState();
+    state.coffee = 200;
+    const result = donate(state, 500000);
+    expect(result.messages).toEqual([
+      '☕ Donación aceptada: -100 café, +25% CPS por 90 s.',
+      'Retorno estimado: +0 café (neto -100).',
+      '⚠️ Con tu CPS actual, esta donación pierde café.'
+    ]);
+  });
+
+  it('correo a CPS 100 da 3.050 y a CPS 0 da 50', () => {
+    const state = createInitialState();
+    state.cps = 100;
+    expect(sendMail(state, 500000).messages).toEqual(['📧 Correo enviado: +3050 café.']);
+    expect(state.coffee).toBe(3050);
+
+    const intro = createInitialState();
+    expect(sendMail(intro, 500000).messages).toEqual(['📧 Correo enviado: +50 café.']);
+  });
+
+  it('el cooldown de pelea informa los segundos en monstruo y jefe', () => {
+    const state = createInitialState();
+    state.charisma = 10;
+    state.coffeeStrength = 10;
+    enterDungeon(state, 'salaReuniones');
+    movePlayer(state, -1, 0);
+    expect(fightMonster(state, 100000).ok).toBe(true);
+    expect(fightMonster(state, 100500).messages).toEqual(['⏳ Esperá 1s para volver a atacar.']);
+
+    state.currentMonster = null;
+    state.currentBoss = { ...state.bosses[0] };
+    expect(fightBoss(state, 200000).ok).toBe(true);
+    expect(fightBoss(state, 200500).messages).toEqual(['⏳ Esperá 2s para volver a atacar.']);
+  });
+
+  it('deserializeState restaura la vida del jugador al máximo (§9.1)', () => {
+    const state = createInitialState();
+    state.charisma = 10;
+    state.coffeeStrength = 10; // vida máxima 200
+    state.playerHealth = 3;
+    expect(deserializeState(serializeState(state)).playerHealth).toBe(200);
+  });
+});
+
+describe('Cierre de la historia (design §4.3 y §5.1)', () => {
+  it('derrotar al 6.º jefe otorga Leyenda Cafetera y muestra su epílogo', () => {
+    const state = createInitialState();
+    state.charisma = 60;
+    state.coffeeStrength = 60; // daño de jefe 72
+    state.totalCoffee = 47500;
+    state.defeatedBosses = INITIAL_BOSSES.slice(0, 5).map(boss => boss.name);
+    enterDungeon(state, 'oficinaCentral');
+    state.currentBoss = { ...state.bosses[5], health: 14 }; // muere de un golpe
+
+    const result = fightBoss(state, 100000);
+
+    expect(state.defeatedBosses).toContain('Lucía Final');
+    expect(state.achievements).toContain('Leyenda Cafetera');
+    expect(result.messages.join(' ')).toContain('LOGRO');
+    expect(DIALOGUES[getLatestDialogueIndex(state)].title).toBe('Lucía Ha Sido Neutralizada');
+  });
+
+  it('"Lucía Ha Sido Neutralizada" no queda tapada por el anuncio del Acto 6', () => {
+    const pending = createInitialState();
+    pending.totalCoffee = 47500;
+    pending.defeatedBosses = INITIAL_BOSSES.slice(0, 5).map(boss => boss.name);
+    expect(DIALOGUES[getLatestDialogueIndex(pending)].title).toBe('Boss del Acto 6: Lucía Final');
+
+    const complete = createInitialState();
+    complete.totalCoffee = 49500; // 47.500 + la recompensa de Lucía
+    complete.defeatedBosses = INITIAL_BOSSES.map(boss => boss.name);
+    const epilogue = DIALOGUES[getLatestDialogueIndex(complete)];
+    expect(epilogue.title).toBe('Lucía Ha Sido Neutralizada');
+    expect(epilogue.requiresBosses).toBe(6);
+  });
+});
+
 describe('Persistencia (Fase 4)', () => {
   it('round-trip con caracteres especiales', () => {
     const state = createInitialState();
@@ -1324,7 +1419,7 @@ describe('Persistencia (Fase 4)', () => {
     expect(state.dungeonMonsterHealth).toEqual({});
   });
 
-  it('migra un save v2 del jueves al shape v4 sin perder progreso', () => {
+  it('migra un save v2 del jueves al shape v6 sin perder progreso', () => {
     const v2 = {
       saveVersion: 2,
       coffee: 500,
@@ -1362,7 +1457,7 @@ describe('Persistencia (Fase 4)', () => {
     expect(state.activeThursdayEvents[0].points).toBe(120);
   });
 
-  it('migra un save v3 (shape de #26) al shape v4 sin perder progreso', () => {
+  it('migra un save v3 (shape de #26) al shape v6 sin perder progreso', () => {
     const v3 = {
       saveVersion: 3,
       coffee: 750,
@@ -1413,7 +1508,7 @@ describe('Persistencia (Fase 4)', () => {
     expect(Number.isNaN(state.roguelikeResource)).toBe(false);
   });
 
-  it('migra un save v4 (sin estado de run) al shape v5 sin NaN ni pérdida de progreso', () => {
+  it('migra un save v4 (sin estado de run) al shape v6 sin NaN ni pérdida de progreso', () => {
     const v4 = {
       saveVersion: 4,
       coffee: 1234,
