@@ -1,7 +1,7 @@
 # QA — Iteración 1: protocolo E2E, harness headless y smoke de navegador
 
 - **Change:** `production-ready`
-- **Rama:** `test/e2e-debt` (base `origin/develop` @ `bc07ace`; #24 mergeado en `1cf1a4d`)
+- **Rama:** `test/e2e-jueves-2-1` (base `origin/develop` @ `c1f40c7`, con #36, #33 y #34)
 - **Fecha:** 2026-12-01
 - **Autor:** QA-Coffee
 - **Alcance escrito:** `e2e/**` y este archivo. Cero cambios en producción.
@@ -17,7 +17,7 @@
 ```powershell
 cd C:\repos\CW-qa
 npm.cmd ci
-npx.cmd vitest run --config e2e/vitest.config.ts                            # 22 tests: 20 ✅ / 2 ❌
+npx.cmd vitest run --config e2e/vitest.config.ts                            # 22 tests: 21 ✅ / 1 ❌
 cd angular-app; npm.cmd run build -- --base-href ./
 cd ..; node e2e/browser-smoke.mjs                                          # 13 checks: 13 ✅
 ```
@@ -55,14 +55,15 @@ El harness corre en ~1,5 s, no requiere navegador y no mockea reglas: importa
 | Primer arranque / onboarding | **PARCIAL** | Arranca y responde; no explica `work` ni tiene "Empezar acá" (G-P1-17). |
 | Actos 1–6 | **APROBADO** | Los 6 bosses alcanzables y derrotables. |
 | Persistencia | **APROBADO** | Roundtrip real, daño del boss, `load` sin save y migración v2→v3. |
-| Feliz Jueves / Buen Finde | **RECHAZADO (P0)** | Reloj y panel cerrados, pero no se llega ni al nivel 1: 120–262/1000 (G-P0-1). |
+| Feliz Jueves / Buen Finde | **APROBADO** | §2.2: 15 h × 250 = 3.750 puntos base; nivel 0 desbloquea y nivel 5 se alcanza en 5 jueves. El fallo del nivel 4 queda cubierto como escenario. |
 | Roguelike | **RECHAZADO (P0)** | Sigue siendo un stub (G-P0-3). |
-| Créditos / post-game | **RECHAZADO** | Créditos de una línea (G-P1-15) y post-game inalcanzable. |
+| Créditos / post-game | **RECHAZADO** | Créditos de una línea (G-P1-15); el post-game ahora sí se alcanza. |
 | Navegador desktop y mobile | **APROBADO** | 13/13, incluido `100dvh` y 16 px; falta confirmación en dispositivo real. |
 | Pipeline | **APROBADO** | `pull_request`, `concurrency` y `workflow_dispatch` en `deploy-pages.yml`. |
 
-**Resultado del harness:** 20 de 22 tests verdes. Los 2 rojos son exactamente
-**G-P0-1** y **G-P0-3**, los esperados para la iteración 2.
+**Resultado del harness:** 21 de 22 tests verdes. El único rojo es **G-P0-3**
+(roguelike), que Dev-Coffee está implementando en la rebanada 2.2. G-P0-1 ya pasa
+con #36.
 
 ---
 
@@ -119,11 +120,12 @@ Leyenda: ✅ cumple · ❌ falla · ⚠️ cumple con observación.
 |---|---|---|---|---|
 | QA-27 | Desbloqueo | 6 bosses + 100.000 | ✅ aviso de modo | ✅ |
 | QA-28 | Activación e info | Panel completo | ✅ `FELIZ JUEVES — 09:00`, `faltan 15h 00m`, puntos/umbral, eventos activos, próximo hito | ✅ |
-| QA-29 | Eventos | Mensaje + efecto acotado | ✅ 8–17 eventos/jueves; las maldiciones todavía se apilan (G-P1-12) | ⚠️ |
-| QA-55 | Reloj 30 s/tick | 1.800 ticks = 30 min | ✅ `simSeconds = 1800`, vuelve a 09:00 al cerrar | ✅ |
-| QA-30 | Cierre y Finde | Nivel 1 con 1.000 puntos | ❌ no se llega: 150/1000 en el mejor ciclo | ❌ |
-| QA-31 | 10 jueves | Niveles 1..5 | ❌ 150, 150, 225, 262, 213, 153, 120, 231, 219, 170 | ❌ |
-| QA-32/33 | Finde ×3 y cierre | 2 h y vuelta al jueves | No alcanza a activarse en partida normal | ⚠️ |
+| QA-29 | Eventos | Mensaje + efecto y puntos al expirar | ✅ 10–17 eventos/jueves; las maldiciones ya no se apilan (una por tipo) | ✅ |
+| QA-55 | Reloj 30 s/tick | 1.800 ticks = 30 min | ✅ `simSeconds = 1800` | ✅ |
+| QA-30 | Cierre nivel 0 | 3.750 puntos base ≥ 1.000 → Finde | ✅ desbloquea, nivel 1, puntos reseteados a 0 | ✅ |
+| QA-31 | 5 jueves | Niveles 1..5 y post-game | ✅ niveles 1, 2, 3, 4 y 5; `postGameCompleted = true` en el ciclo 5 | ✅ |
+| QA-32/33 | Finde ×3 y cierre | 10 min, vuelta al jueves | ✅ `FRIDAY_DURATION_MS = 600000`, CPS ×3 y cierre | ✅ |
+| QA-57 | Fallo real por umbral | Nivel 4 (4.200) sin eventos: 3.750 < 4.200 | ✅ no desbloquea, nivel 4 se conserva y retiene 1.125 (30 %) | ✅ |
 
 ### 3.5 Roguelike
 
@@ -141,10 +143,15 @@ Leyenda: ✅ cumple · ❌ falla · ⚠️ cumple con observación.
 |---|---|---|---|---|
 | QA-39 | Créditos bloqueados | Rechazo con motivo | ✅ | ✅ |
 | QA-40 | Créditos completos | 5–8 líneas + transición | Una línea (G-P1-15) | ❌ |
-| QA-41 | Estado final sano | Sin NaN/Infinity | ✅ `coffee 9.166.785 · total 9.264.843 · cps 601 · 6/6 · acto 6 · 26 logros` | ✅ |
+| QA-41 | Estado final sano | Sin NaN/Infinity | ✅ `coffee 10.148.077 · total 10.246.036 · cps 601 · 6/6 · acto 6 · 26 logros · Finde nivel 5 · postGame ✅` | ✅ |
 | QA-54 | `story` y mensaje completo | Se imprime el guion y `story N` lo relee | ✅ mensaje completo en el tick y en `story 2` | ✅ |
 
 ### 3.7 Navegador (build de producción, subpath `/Coffee-World/`)
+
+> El smoke valida **copy visible al usuario a propósito** (`help`, `status`,
+> `work` y el HUD): es una prueba de extremo a extremo de la UI, no del motor.
+> Las reglas se asertan por estado en `full-run.spec.ts`; acá se verifica que el
+> jugador vea respuestas reales en pantalla.
 
 | ID | Caso | Esperado | Obtenido | Estado |
 |---|---|---|---|---|
@@ -171,13 +178,13 @@ Leyenda: ✅ cumple · ❌ falla · ⚠️ cumple con observación.
 ## 4. Bugs
 
 Se mantiene la numeración del primer reporte para que el seguimiento sea
-continuo. Estado al `edefcaf`: 9 cerrados, 5 abiertos.
+continuo. Estado al `c1f40c7`: 10 cerrados, 4 abiertos.
 
 | ID | Título | Severidad | Dueño | Estado |
 |---|---|---|---|---|
-| B-01 | Post-game inalcanzable (G-P0-1) | P0 | Dev + Design | **Abierto** (iteración 2) |
+| B-01 | Post-game inalcanzable (G-P0-1) | P0 | Dev + Design | **Cerrado** (#36: 3.750 pts base/jueves; nivel 5 en 5 ciclos) |
 | B-02 | Un jueves dura 15 h reales (G-P0-2) | P0 | Dev + Design | **Cerrado** (#26: 30 s/tick, 1.800 ticks = 30 min) |
-| B-03 | Roguelike stub con farmeo (G-P0-3) | P0 | Dev + Design | **Abierto** (iteración 2) |
+| B-03 | Roguelike stub con farmeo (G-P0-3) | P0 | Dev + Design | **Abierto** (rebanada 2.2 en curso) |
 | B-04 | El guion no se muestra (G-P0-4) | P0 | Dev | **Cerrado** (#26: mensaje completo + `story`) |
 | B-05 | Vida del boss no persiste (G-P1-7) | P1 | Dev | **Cerrado** (#26: `syncBossHealth`, `200 → 199 → 199`) |
 | B-06 | Avisos con clave interna (G-P1-1) | P1 | Dev + Design | **Abierto** (iteración 2) |
@@ -192,24 +199,16 @@ continuo. Estado al `edefcaf`: 9 cerrados, 5 abiertos.
 
 ### 4.1 Detalle de los abiertos
 
-#### B-01 — Post-game inalcanzable (G-P0-1)
-- **Estado:** Abierto (iteración 2). **Dueño:** Dev + Design.
-- **Esperado:** llegar a `fridayLevel 5` y `postGameCompleted` jugando normal.
-- **Obtenido:** los 10 jueves dan `150, 150, 225, 262, 213, 153, 120, 231, 219, 170`
-  contra `BASE_FRIDAY_POINTS = 1000`. Nunca se desbloquea ni el nivel 1; `rogue`
-  siempre rechaza.
-- **Evidencia:** `e2e/full-run.spec.ts` → “alcanza el post-game…”. No se relaja.
-
-#### B-03 — Roguelike stub con farmeo (G-P0-3)
-- **Estado:** Abierto (iteración 2). **Dueño:** Dev + Design.
+#### B-03 - Roguelike stub con farmeo (G-P0-3)
+- **Estado:** Abierto (rebanada 2.2). **Dueño:** Dev + Design.
 - **Obtenido:** `risk` resta 25 % del café, `safe` regala +20 sin límite, no hay
-  victoria/derrota y `enterRoguelikeMode` aplica el bonus al entrar.
-  Entrar/salir 10 veces da ×2 CPS.
+  victoria/derrota y `enterRoguelikeMode` aplica el bonus al entrar
+  (`bonusAfterEnter 1.1` con `bonusBefore 1`). Entrar/salir 10 veces da ×2 CPS.
 - **Evidencia:** QA-35…QA-38. El harness ya aserta `roguelikeWins`,
   `roguelikeEventIndex` y `bonusAfterEnter === bonusBefore`, así que pasa solo
   cuando se implemente el design. No se relaja.
 
-#### B-06 — Avisos de boss con clave interna (G-P1-1)
+#### B-06 - Avisos de boss con clave interna (G-P1-1)
 - **Obtenido:** `⚔️ ¡Damián Rebelde espera en salaReuniones!`, `Boss pendiente: … en salaReuniones`,
   `dungeons` lista `- salaReuniones`; `explore salaReuniones` es rechazado.
 
@@ -231,6 +230,7 @@ continuo. Estado al `edefcaf`: 9 cerrados, 5 abiertos.
 
 | ID | Bug | Cómo se verificó |
 |---|---|---|
+| B-01 | G-P0-1 post-game | #36: 3.750 puntos base por jueves; niveles 1..5 en 5 ciclos y `postGameCompleted` (QA-30/31) |
 | B-02 | G-P0-2 jueves de 15 h | 1.800 ticks de 30 s = 30 min (`simSeconds = 1800`) |
 | B-04 | G-P0-4 guion | Mensaje completo en el tick + `story 2` (QA-54) |
 | B-05 | G-P1-7 vida del boss | `200 → 199 → 199` tras save/load y re-entrada (QA-24) |
@@ -248,7 +248,7 @@ G-P1-8 (monstruo por tile, también cubierto por QA-56) y G-P1-16 (logros).
 ## 5. Cobertura del harness y límites
 
 **Cubre:** primer arranque, compras, 6 bosses con navegación real por mapa,
-desbloqueo del jueves, 10 ciclos, cierre del día, persistencia real (roundtrip,
+desbloqueo del jueves, 5 ciclos hasta el post-game, cierre del día, persistencia real (roundtrip,
 boss a mitad de pelea, migración v2→v3, `load` sin save), monstruo por tile,
 guion completo, roguelike, créditos, `NaN`/`Infinity` y el smoke de navegador con
 red/consola/mobile.
@@ -260,8 +260,8 @@ red/consola/mobile.
   motor en raíz; no son camino crítico).
 - Deploy real a Pages (lo cubre DevOps).
 
-**Determinismo:** semilla `20261201`. El estancamiento del jueves se reproduce
-con cualquier semilla porque el puntaje por ciclo queda muy por debajo de 1.000.
+**Determinismo:** semilla `20261201`. El escenario de fallo del nivel 4 usa
+`disableThursdayEvents` para aislar el puntaje base (3.750 < 4.200).
 
 ---
 
@@ -269,33 +269,34 @@ con cualquier semilla porque el puntaje por ciclo queda muy por debajo de 1.000.
 
 | Compuerta | Veredicto | Condición para pasar |
 |---|---|---|
-| Partida completa de principio a fin | **RECHAZADO** | Cerrar B-01 y B-03 (P0, iteración 2) |
+| Partida completa de principio a fin | **RECHAZADO** | Cerrar B-03 (roguelike, rebanada 2.2) |
 | Persistencia | **APROBADO** | — |
+| Feliz Jueves / post-game | **APROBADO** | — |
 | Navegador desktop | **APROBADO** | — |
 | Navegador mobile | **APROBADO** | Confirmación en dispositivo real |
 | Pipeline | **APROBADO** | — |
 | Créditos / onboarding | **RECHAZADO** | B-06/B-08/B-10/B-14 (textos, iteración 2) |
 
-**QA no aprueba el cierre de la iteración 2 todavía.** Todo lo que se mergeó en
-#25, #26 y #19 quedó verificado y verde en el harness. Quedan exactamente los dos
-P0 de gameplay (post-game y roguelike) y los textos de créditos/onboarding. La
-condición de cierre es que `e2e/full-run.spec.ts` quede 17/17 y el smoke 13/13.
+**QA no aprueba el cierre de la iteración 2 todavía.** #36 cerró G-P0-1: el
+post-game se alcanza en 5 jueves (21/22 tests verdes). Queda **G-P0-3** (roguelike,
+rebanada 2.2) y los textos de créditos/onboarding. La condición de cierre es que
+el harness E2E completo (**22 tests**) quede verde salvo G-P0-3 y el smoke 13/13.
 
 ---
 
-## 7. Deuda de la próxima pasada (iteración 2)
+## 7. Deuda y próximos pasos (iteración 2)
 
-#24 quedó mergeado en `develop` (`1cf1a4d`) y el cierre documental en `bc07ace`.
-Los cinco menores que marcó Review se resolvieron así:
+#24 y la deuda E2E quedaron mergeados (`1cf1a4d` y `997431e`), y `test:e2e` en
+`package.json` entró por #34 (`87d1dfc`). Los cinco menores que marcó Review:
 
 | # | Deuda | Estado |
 |---|---|---|
-| 1 | Hardcode del monstruo en G-P1-8 | **Corregido**: usa `createDungeons()` y `MONSTER_DAMAGE_FACTOR`; localiza la `M` en el mapa real y calcula el daño esperado |
-| 2 | B-14 con Motor 47 | **Actualizado**: B-14 ahora registra que `README.md` dice Motor 47 / Angular 60 y la medición es 78 / 132 |
+| 1 | Hardcode del monstruo en G-P1-8 | **Corregido**: usa `createDungeons()` y `MONSTER_DAMAGE_FACTOR`; localiza la `M` en el mapa real y la salida es la dirección inversa a la entrada |
+| 2 | B-14 con Motor 47 | **Actualizado**: B-14 registra que `README.md` dice Motor 47 / Angular 60 y la medición es 78 / 132 |
 | 3 | `browser-smoke.json` con `generatedAt` | **Corregido**: se quitó; el JSON es estable y solo lleva `baseCommit` |
-| 4 | Copy en `help`/`work` | **Corregido**: `transcript.spec.ts` aserta estado (café +20, cooldown 0, boss activo, `thursdayTime 32400`), no textos |
-| 5 | Script `test:e2e` | **Pendiente de DevOps**: `package.json` es suyo; QA no lo toca |
+| 4 | Copy en `help`/`work` | **Corregido**: `transcript.spec.ts` aserta estado (café +20, cooldown sin acreditar, boss activo, `thursdayTime` al activar) |
+| 5 | Script `test:e2e` | **Cerrado**: #34 lo agregó (`87d1dfc`); se corre con `npm.cmd run test:e2e` |
 
-Próximo paso: cuando entre la rebanada **2.1 (Jueves)**, rebasear este harness,
-correrlo y reportar. **G-P0-1** tiene que empezar a pasar con 2.1 y **G-P0-3**
-con 2.2; hasta entonces siguen rojos a propósito.
+Próximo paso: rebanada **2.2 (roguelike)**. Cuando entre, rebasear y correr el
+harness; **G-P0-3** tiene que pasar con 5 eventos, Reserva, victoria/derrota,
+bonus solo al cerrar y anti-farmeo.

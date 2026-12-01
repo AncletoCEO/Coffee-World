@@ -222,6 +222,8 @@ export class CoffeeWorldSim {
   readonly probes: ProbeResult[] = [];
   now = START_WALL_CLOCK;
   elapsedSeconds = 0;
+  /** Fuerza `random() = 1` para que no se disparen eventos del jueves. */
+  disableThursdayEvents = false;
 
   private readonly rng: () => number;
   private readonly previousDateNow: typeof Date.now;
@@ -289,7 +291,7 @@ export class CoffeeWorldSim {
       this.elapsedSeconds += 1;
       produceCoffee(this.state, this.now);
       if (this.state.thursdayModeUnlocked) {
-        messages.push(...tickThursday(this.state, this.rng));
+        messages.push(...tickThursday(this.state, this.disableThursdayEvents ? () => 1 : this.rng));
       }
       if (this.state.fridayUnlocked && this.state.fridayEndTime > 0 && this.now >= this.state.fridayEndTime) {
         messages.push(...endFriday(this.state));
@@ -445,7 +447,8 @@ export class CoffeeWorldSim {
         unlockedFriday = true;
         break;
       }
-      if (has(messages, 'Nuevo jueves')) break;
+      // Cierre fallido (§2.3): "Se terminó el jueves…"; compat con el copy viejo.
+      if (has(messages, 'Se terminó el jueves') || has(messages, 'Nuevo jueves')) break;
     }
 
     return {
@@ -461,12 +464,12 @@ export class CoffeeWorldSim {
     };
   }
 
-  /** Corre el Finde completo (2 h) para verificar el cierre y el multiplicador x3. */
+  /** Corre el Finde completo (10 min) para verificar el cierre y el multiplicador x3. */
   playFriday(): void {
     if (!this.state.fridayUnlocked) return;
     for (let i = 0; i < 7300; i++) {
-      const messages = this.tick(1);
-      if (has(messages, 'El Buen Finde ha terminado')) return;
+      this.tick(1);
+      if (!this.state.fridayUnlocked) return;
     }
   }
 

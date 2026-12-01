@@ -4,12 +4,12 @@ Este directorio es el arnés de QA. Permite **jugar la partida completa de forma
 reproducible** (a mano y en automatización), y deja evidencia numérica de dónde
 se rompe.
 
-- **Bajo prueba:** `origin/develop` @ `bc07ace` (2026-12-01), con #24 (harness),
-  #25 (terminal), #26 (motor) y #19 (pipeline) mergeados.
+- **Bajo prueba:** `origin/develop` @ `c1f40c7` (2026-12-01), con #36 (Jueves
+  2.1), #33 (deuda E2E), #34 (`test:e2e`), #25, #26 y #19 mergeados.
 - **Motor:** `angular-app/src/app/game-engine/{game-engine,commands,content}.ts`.
 - **Dueño de este directorio:** QA-Coffee. No se toca código de producción.
-- **Resultado:** 20 de 22 tests E2E verdes. Quedan **G-P0-1** (post-game) y
-  **G-P0-3** (roguelike), los dos esperados para la iteración 2.
+- **Resultado:** 21 de 22 tests E2E verdes. Solo queda **G-P0-3** (roguelike,
+  rebanada 2.2 en curso).
   Smoke: **13/13** checks. Detalle en `aspec/changes/production-ready/qa.md`.
 
 ---
@@ -147,31 +147,33 @@ migración v2→v3.
 
 Se desbloquea con `totalCoffee >= 100.000` y 6 bosses. El reloj corre a
 **30 s de juego por tick de 1 s**: un jueves son **1.800 ticks = 30 min reales**
-(`THURSDAY_TICK_SECONDS = 30`, G-P0-2 cerrado).
+(`THURSDAY_TICK_SECONDS = 30`). Con §2.2 cada hora de juego paga **250 puntos**
+(15 h → **3.750 base**) y los eventos pagan al expirar. Umbrales del Finde:
+`1.000 / 1.800 / 2.600 / 3.400 / 4.200`.
 
 | # | Paso | Esperado | Observado |
 |---|---|---|---|
 | 4.1 | `status` al llegar a 100.000 | Aviso de modo | `🎉 ¡FELIZ JUEVES MODE DESBLOQUEADO!` |
-| 4.2 | `jueves` | Activación + panel completo | `⏰ FELIZ JUEVES MODE — 09:00` + intro + `Faltan 15h 00m` + `Buen Finde: 0/1000 puntos | Nivel 0` + `Eventos activos: Ninguno.` + `Próximo hito: nivel 1 con 1000 puntos.` |
+| 4.2 | `jueves` | Activación + panel completo | `⏰ FELIZ JUEVES — 09:00`, `faltan 15h 00m`, `Buen Finde: 0/1000 puntos | Nivel 0`, eventos activos y próximo hito |
 | 4.3 | `status` | Panel resumido | `⏰ Jueves 09:00 | Puntos: 0/1000 | Finde nivel 0` |
-| 4.4 | Esperar ticks | Eventos con efecto y mensaje | P. ej. `⚠️ Reunión improvisada! -50% producción por 30 min`; 8–17 eventos por jueves |
-| 4.5 | Cierre del día (1.800 ticks) | Si hay puntos, Finde; si no, reset | Con `0` puntos: `🔄 Nuevo jueves.` y vuelve a 09:00 |
-| 4.6 | 10 jueves simulados | Niveles 1..5 | ❌ `150/1000`, `150`, `225`, `262`, `213`, `153`, `120`, `231`, `219`, `170`: **nunca se llega a nivel 1** |
-| 4.7 | Finde activo | CPS ×3 por 2 h y cierre | No alcanza a activarse en la partida normal (G-P0-1) |
+| 4.4 | Esperar ticks | Eventos con puntos al expirar, uno por tipo | ✅ 10–17 eventos por jueves |
+| 4.5 | Cierre nivel 0 (1.800 ticks) | 3.750 ≥ 1.000 → Finde | ✅ `¡BUEN FINDE DESBLOQUEADO!`, nivel 1, puntos a 0 |
+| 4.6 | 5 jueves | Niveles 1..5 y post-game | ✅ nivel 1→2→3→4→5; `postGameCompleted = true` en el ciclo 5 |
+| 4.7 | Finde activo | CPS ×3 por 10 min y cierre | ✅ `FRIDAY_DURATION_MS = 600000`; al vencer vuelve al jueves a las 09:00 |
+| 4.8 | Fallo real: nivel 4 sin eventos | 3.750 < 4.200 → no Finde | ✅ no desbloquea, nivel 4 se conserva y retiene **1.125** (30 %) |
 
-**Resultado:** cada jueves dura 1.800 ticks (30 min reales) y produce 120–262
-puntos contra 1.000 del primer umbral. `postGameCompleted` (nivel 5) sigue
-inalcanzable.
+**Resultado:** cada jueves dura 1.800 ticks (30 min reales). Los 3.750 puntos base
+alcanzan para nivel 0–3, y con eventos también para el 4; el post-game se cierra
+en **5 ciclos**. El escenario de fallo se prueba aislando los eventos
+(`disableThursdayEvents`) para verificar el umbral 4.200 y la retención del 30 %.
 
-**Veredicto del bloque: RECHAZADO (P0, G-P0-1).** El reloj y el panel están
-bien; falta el balance de puntos (iteración 2).
+**Veredicto del bloque: APROBADO** (G-P0-1 cerrado por #36).
 
 ---
 
 ## 5. Roguelike
 
-Sigue bloqueado por `postGameCompleted` (G-P0-1). Forzando el estado se observa
-el stub:
+Ahora se puede entrar (el post-game es alcanzable), pero sigue siendo un stub:
 
 | # | Comando | Esperado (design) | Observado |
 |---|---|---|---|
@@ -191,7 +193,7 @@ el stub:
 |---|---|---|---|
 | 6.1 | `credits` antes de terminar | Bloqueado con motivo | `Los créditos se desbloquean al completar la historia.` |
 | 6.2 | `credits` con 6 bosses y 100.000 | 5–8 líneas, logro y transición | Una sola línea (G-P1-15 abierto) |
-| 6.3 | Estado final (harness, 10 jueves) | Post-game y run completados | `coffee 9.166.785 · total 9.264.843 · cps 601 · carisma 125 · fuerza 120 · bosses 6/6 · acto 6 · 26 logros · jueves ✅ · Finde nivel 0 · postGame ❌ · sin NaN` |
+| 6.3 | Estado final (harness, 5 jueves) | Post-game completado | `coffee 10.148.077 · total 10.246.036 · cps 601 · carisma 125 · fuerza 120 · bosses 6/6 · acto 6 · 26 logros · jueves ✅ · Finde nivel 5 · postGame ✅ · sin NaN` |
 
 **Veredicto del bloque: RECHAZADO** por G-P1-15 (créditos de una línea y sin
 transición). El desbloqueo funciona.
@@ -226,6 +228,11 @@ el `height` computado, que siempre resuelve a px y daría un falso negativo.
 Las capturas son opt-in (`--screenshots`) y quedan fuera del repo
 (`.gitignore`); el JSON guarda rutas relativas.
 
+**Qué valida el smoke:** a propósito comprueba **copy visible al usuario**
+(`help`, `status`, `work`, HUD): es una prueba de extremo a extremo de la UI. Las
+reglas se asertan por estado en `full-run.spec.ts`; acá interesa que el jugador
+vea respuestas reales en pantalla.
+
 **Por qué no Playwright:** ya hay Edge y Chrome instalados y Node 26 trae
 `WebSocket`, así que el smoke corre sin instalar nada. Si el equipo quiere
 Playwright, la instalación toca `package.json` (dueño DevOps). El ejecutable se
@@ -248,9 +255,9 @@ dispositivo real.
 | Primer arranque / onboarding | PARCIAL | G-P1-17 |
 | Actos 1–6 | **APROBADO** | observación G-P1-1 |
 | Persistencia | **APROBADO** | — (P2: mensaje duplicado de reset) |
-| Feliz Jueves / Buen Finde | RECHAZADO (P0) | G-P0-1 |
+| Feliz Jueves / Buen Finde | **APROBADO** | — (G-P0-1 cerrado por #36) |
 | Roguelike | RECHAZADO (P0) | G-P0-3 |
-| Créditos / post-game | RECHAZADO | G-P1-15 |
+| Créditos / post-game | RECHAZADO | G-P1-15 (el post-game ya se alcanza) |
 | Navegador (desktop y mobile 390×844) | **APROBADO** | confirmación en dispositivo real |
 | Pipeline | **APROBADO** | `pull_request`, `concurrency` y `workflow_dispatch` presentes |
 

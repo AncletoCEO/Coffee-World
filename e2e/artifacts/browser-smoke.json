@@ -1,5 +1,5 @@
 {
-  "baseCommit": "bc07ace",
+  "baseCommit": "c1f40c7",
   "baseBranch": "develop",
   "url": "http://127.0.0.1:8123/Coffee-World/",
   "distDir": "angular-app\\dist\\angular-app\\browser",
