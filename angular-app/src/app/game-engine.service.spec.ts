@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { GameEngineService } from './game-engine/game-engine.service';
 import { GameStateService } from './game-state.service';
-import { DEV_SECRET } from './game-engine/content';
+import { DEV_SECRET, DIALOGUES } from './game-engine/content';
 
 describe('GameEngineService', () => {
   let service: GameEngineService;
@@ -70,6 +70,16 @@ describe('GameEngineService', () => {
     service.tick();
 
     expect(service.log().some(line => line.includes('Nueva historia'))).toBe(true);
+    // El guion completo se muestra, no sólo el título.
+    expect(service.log()).toContain(DIALOGUES[1].message);
+  });
+
+  it('does not narrate a dialogue that was already unlocked', () => {
+    stateService.setState({ ...service.state, totalCoffee: 60, currentDialogueIndex: 1 });
+
+    service.tick();
+
+    expect(service.log().some(line => line.includes('Nueva historia'))).toBe(false);
   });
 
   it('narrates an act change once per transition', () => {

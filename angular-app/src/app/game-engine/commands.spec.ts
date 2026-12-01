@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { runCommand } from './commands';
 import { createInitialState, GameState } from './game-engine';
-import { DEV_SECRET } from './content';
+import { DEV_SECRET, DIALOGUES } from './content';
 
-function ctx(devMode = false) {
-  return { devMode, now: Date.now(), random: () => 1 };
+function ctx(devMode = false, hasSave?: () => boolean) {
+  return { devMode, now: Date.now(), random: () => 1, hasSave };
 }
 
 describe('CLI commands (Fase 5)', () => {
@@ -87,7 +87,111 @@ describe('CLI commands (Fase 5)', () => {
 
   it('jueves bloqueado sin desbloqueo', () => {
     const out = runCommand(createInitialState(), 'jueves', ctx());
-    expect(out.messages.join(' ')).toContain('Debes completar');
+    expect(out.messages[0]).toBe('⏰ El Feliz Jueves se abre al derrotar a los 6 jefes y llegar a 100.000 de café total.');
+    expect(out.messages[1]).toBe('Te faltan 6 jefes y 100000 café.');
+  });
+
+  it('jueves activa el modo y muestra siempre el panel completo', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    const out = runCommand(state, 'jueves', ctx());
+    const text = out.messages.join('\n');
+    expect(state.thursdayTime).toBe(32400);
+    expect(text).toContain('⏰ FELIZ JUEVES MODE — 09:00');
+    expect(text).toContain('Ancleto te mira desde su taza rota');
+    expect(text).toContain('30 minutos reales');
+    expect(text).toContain('Sobreviví las maldiciones');
+    expect(text).toContain('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m)');
+    expect(text).toContain('Buen Finde: 0/1000 puntos | Nivel 0');
+    expect(text).toContain('Eventos activos:');
+    expect(text).toContain('Ninguno. Aprovechá para producir.');
+    expect(text).toContain('Próximo hito: nivel 1 con 1000 puntos.');
+
+    const again = runCommand(state, 'jueves', ctx());
+    expect(again.messages.join('\n')).not.toContain('FELIZ JUEVES MODE — 09:00');
+    expect(again.messages.join('\n')).toContain('Buen Finde: 0/1000 puntos | Nivel 0');
+  });
+
+  it('story lista los diálogos desbloqueados', () => {
+    const state = createInitialState();
+    state.currentDialogueIndex = 2;
+    const out = runCommand(state, 'story', ctx());
+    const text = out.messages.join('\n');
+    expect(text).toContain('1. [Acto 1] El Inicio del Imperio Cafetero');
+    expect(text).toContain('3. [Acto 1] Solicitud de Colaboración Financiera');
+    expect(text).not.toContain('Respuesta Desafiante');
+    expect(text).toContain('story N');
+  });
+
+  it('story N imprime el mensaje completo', () => {
+    const state = createInitialState();
+    state.currentDialogueIndex = 1;
+    const out = runCommand(state, 'story 2', ctx());
+    const text = out.messages.join('\n');
+    expect(text).toContain('2. La Cultura del Café');
+    expect(text).toContain('Narrador: Ancleto');
+    expect(text).toContain(DIALOGUES[1].message);
+  });
+
+  it('story con número inválido o no desbloqueado falla', () => {
+    const state = createInitialState();
+    state.currentDialogueIndex = 1;
+    expect(runCommand(state, 'story 5', ctx()).messages.join(' ')).toContain('todavía no está desbloqueado');
+    expect(runCommand(state, 'story 0', ctx()).messages.join(' ')).toContain('no está desbloqueado');
+    expect(runCommand(state, 'story abc', ctx()).messages.join(' ')).toContain('inválido');
+  });
+
+  it('load sin partida guardada no miente', () => {
+    const out = runCommand(createInitialState(), 'load', ctx(false, () => false));
+    expect(out.load).toBeUndefined();
+    expect(out.messages.join(' ')).toContain('No hay partida guardada');
+  });
+
+  it('load con partida guardada carga de verdad', () => {
+    const out = runCommand(createInitialState(), 'load', ctx(false, () => true));
+    expect(out.load).toBe(true);
+    expect(out.messages.join(' ')).toContain('Juego cargado');
+  });
+
+  it('exit fuera de mazmorra no miente', () => {
+    const state = createInitialState();
+    const out = runCommand(state, 'exit', ctx());
+    expect(out.messages.join(' ')).toContain('No estás en una mazmorra');
+    expect(state.inDungeon).toBe(false);
+    expect(state.currentBoss).toBeNull();
+  });
+
+  it('map fuera de mazmorra da un mensaje real', () => {
+    const out = runCommand(createInitialState(), 'map', ctx());
+    expect(out.messages.join(' ')).toContain('No estás en una mazmorra');
+    expect(out.messages.join(' ')).toContain('dungeons');
+    expect(out.messages.every(line => line.trim().length > 0)).toBe(true);
+  });
+
+  it('fixnan reporta cuántos valores corrigió', () => {
+    const state = createInitialState();
+    state.coffee = NaN as unknown as number;
+    const out = runCommand(state, 'fixnan', ctx());
+    expect(out.messages.join(' ')).toContain('Se corrigieron');
+    expect(Number.isFinite(state.coffee)).toBe(true);
+  });
+
+  it('fixnan sin problemas informa que todo está en orden', () => {
+    const out = runCommand(createInitialState(), 'fixnan', ctx());
+    expect(out.messages.join(' ')).toContain('todo en orden');
+  });
+
+  it('fight no ataca al monstruo a distancia', () => {
+    const state = createInitialState();
+    state.charisma = 100;
+    state.coffeeStrength = 100;
+    runCommand(state, 'explore sala reuniones', ctx());
+    runCommand(state, 'go west', ctx()); // pisa el monstruo
+    expect(state.currentMonster).not.toBeNull();
+    runCommand(state, 'go east', ctx()); // se aleja del tile
+    const out = runCommand(state, 'fight', ctx());
+    expect(out.messages.join(' ')).toContain('No hay');
+    expect(state.currentMonster).toBeNull();
   });
 
   it('comando secreto activa dev mode', () => {

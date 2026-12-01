@@ -65,7 +65,8 @@ export class GameEngineService {
     const result = runCommand(this.state, input, {
       devMode: this.devMode(),
       now: Date.now(),
-      random: Math.random
+      random: Math.random,
+      hasSave: () => this.saveLoadService.load() !== null
     });
     this.applyResult(result);
     this.pushLog(result.messages);
@@ -93,6 +94,8 @@ export class GameEngineService {
     if (state.currentDialogueIndex > previousDialogue) {
       const dialogue = DIALOGUES[state.currentDialogueIndex];
       messages.push(`📧 Nueva historia: "${dialogue.title}" (${dialogue.narrator}).`);
+      // El guion completo, tal cual lo escribió el narrador.
+      messages.push(...dialogue.message.split('\n'));
     }
 
     const act = getCurrentAct(state);

@@ -28,6 +28,7 @@ import {
   getPendingBoss,
   getRequiredFridayPoints,
   getThursdayClock,
+  getThursdayReport,
   getUpgradeCost,
   isBossAvailable,
   isDungeonUnlocked,
@@ -38,6 +39,7 @@ import {
   tickThursday,
   toggleThursday,
   useBlessing,
+  validateGameValues,
   work
 } from './game-engine';
 
@@ -45,6 +47,8 @@ export interface CommandContext {
   devMode: boolean;
   now: number;
   random: () => number;
+  // Devuelve si hay una partida guardada; si está y da false, "load" no miente.
+  hasSave?: () => boolean;
 }
 
 export interface CommandResult {
@@ -85,19 +89,29 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     case 'list': return list(state, target);
     case 'boss': return boss(state);
     case 'save': return { messages: ['Juego guardado.'], save: true };
-    case 'load': return { messages: ['Juego cargado.'], load: true };
+    case 'load':
+      if (ctx.hasSave && !ctx.hasSave()) {
+        return { messages: ['💾 No hay partida guardada. Escribí "save" para crear una.'] };
+      }
+      return { messages: ['Juego cargado.'], load: true };
     case 'reset': return reset(state, target);
+    case 'story': return story(state, target);
     case 'explore': return explore(state, target);
     case 'go': return go(state, target);
     case 'exit': return exitDungeon(state);
-    case 'map': return { messages: [renderMap(state)] };
+    case 'map': return map(state);
     case 'dungeons': return dungeons(state);
     case 'mail': return merge(sendMail(state, ctx.now), { save: true });
     case 'work': return merge(work(state, ctx.now), { save: true });
     case 'donate': return merge(donate(state, ctx.now), { save: true });
     case 'fight': return fight(state, ctx);
     case 'jueves':
-    case 'thursday': return merge(toggleThursday(state), { save: true });
+    case 'thursday': {
+      const toggled = toggleThursday(state);
+      const messages = [...toggled.messages];
+      if (toggled.ok) messages.push(...getThursdayReport(state, ctx.now));
+      return { messages, save: true };
+    }
     case 'blessing': return merge(useBlessing(state), { save: true });
     case 'emergency': return merge(emergencyCoffee(state), { save: true });
     case 'rogue':
@@ -105,8 +119,13 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     case 'risk': return merge(processRoguelikeEvent(state, true), { save: true });
     case 'safe': return merge(processRoguelikeEvent(state, false), { save: true });
     case 'endrun': return merge(completeRoguelikeRun(state), { save: true });
-    case 'fixnan':
-      return { messages: ['Valores inválidos corregidos.'], save: true };
+    case 'fixnan': {
+      const fixed = validateGameValues(state);
+      return {
+        messages: [fixed > 0 ? `🔧 Se corrigieron ${fixed} valores.` : 'Valores verificados, todo en orden.'],
+        save: true
+      };
+    }
     case 'credits': return credits(state);
     default:
       return { messages: [`Comando desconocido: "${action}". Escribe "help".`] };
@@ -124,6 +143,7 @@ function help(devMode: boolean): CommandResult {
     'explore [dungeon]          - Entrar a mazmorra',
     'go north|south|east|west   - Moverse',
     'map / fight / exit         - Mapa, atacar, salir',
+    'story [N]                  - Guion: lista o relee diálogos',
     'jueves / blessing / emergency - Feliz Jueves',
     'rogue / risk / safe / endrun - Roguelike',
     'save / load / reset confirm - Persistencia',
@@ -195,6 +215,41 @@ function reset(state: GameState, target: string): CommandResult {
     return { messages: ['⚠️ Esto borra toda la partida. Escribe "reset confirm" para confirmar.'] };
   }
   return { messages: ['Juego reseteado.'], reset: true };
+}
+
+function story(state: GameState, target: string): CommandResult {
+  const unlocked = Math.min(state.currentDialogueIndex, DIALOGUES.length - 1);
+  if (!target) {
+    const lines = ['=== GUION DESBLOQUEADO ==='];
+    for (let i = 0; i <= unlocked; i++) {
+      lines.push(`${i + 1}. [Acto ${DIALOGUES[i].act}] ${DIALOGUES[i].title}`);
+    }
+    lines.push('Usá "story N" para leer un diálogo completo.');
+    return { messages: lines };
+  }
+  if (!/^\d+$/.test(target)) {
+    return { messages: [`Número de diálogo inválido: "${target}". Usá "story" para ver la lista.`] };
+  }
+  const number = parseInt(target, 10);
+  const index = number - 1;
+  if (number < 1 || index > unlocked) {
+    return { messages: [`El diálogo ${number} todavía no está desbloqueado (desbloqueados: 1..${unlocked + 1}).`] };
+  }
+  const dialogue = DIALOGUES[index];
+  return {
+    messages: [
+      `${number}. ${dialogue.title}`,
+      `Narrador: ${dialogue.narrator} | Acto ${dialogue.act}`,
+      dialogue.message
+    ]
+  };
+}
+
+function map(state: GameState): CommandResult {
+  if (!state.inDungeon) {
+    return { messages: ['🗺️ No estás en una mazmorra. Usá "dungeons" para ver las disponibles.'] };
+  }
+  return { messages: [renderMap(state)] };
 }
 
 function explore(state: GameState, target: string): CommandResult {
