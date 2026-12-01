@@ -1,14 +1,14 @@
 # CONTRACT — Coffee World (producción en GitHub Pages)
 
-Versión: 0.2 (Fase 1 — diagnóstico de Design integrado; falta el de DevOps)
+Versión: 0.3 (Iteración 2 en curso — pipeline cerrado, addendum §9 integrado, PR #36 en review)
 Última actualización: 2026-12-01
 Coordinación: **Lead-Coffee**
 Repositorio: `C:\repos\Coffee-World` — https://github.com/AncletoCEO/Coffee-World
 Sitio: https://ancletoceo.github.io/Coffee-World/
 
-Estado de este documento: arquitectura, propiedad de archivos, requisitos de Pages y DoD definidos.
-El checklist de juego (§5.2–5.5) sale del diagnóstico de **Design-Coffee**. El pipeline (§5.1) se
-cierra con el diagnóstico de **DevOps-Coffee**.
+Estado de este documento: arquitectura, propiedad de archivos, requisitos de Pages, spec de diseño
+(§§1–9 en `aspec/design/postgame-y-roguelike.md`) y DoD cerrados. Iteración 1 integrada en `develop`;
+Iteración 2 en curso.
 
 ---
 
@@ -179,19 +179,19 @@ npx.cmd http-server dist/angular-app/browser -p 8080
 | P0-02 | **Deploys que se pisan**: sin `concurrency` en `deploy-pages.yml`, dos push seguidos cancelan deployments y el último murió en `purging_cdn` tras 11 min. El workflow salió success igual. | DevOps | **Cerrado** (#19: `concurrency` en el job deploy). Falta el primer deploy real desde `main` para confirmarlo en producción |
 | P0-03 | CI solo en `push` a `main`: los PRs se mergean sin tests. Agregar `pull_request` (main y develop). | DevOps | **Cerrado** (#19: `pull_request` a main y develop) |
 | P0-04 | `auto-version.yml`: el guard `[skip-version]` es decorativo (el commit que genera no lo incluye); hoy no loopea solo por `GITHUB_TOKEN`. Además pisa el campo `"version"` del script y deja el lock desincronizado. | DevOps | **Cerrado** (#20: guard de actor, `[skip-version] [skip ci]`, `npm version` + `update-version.js`, locks) |
-| P0-05 | No hay verificación end-to-end del juego real; QA necesita un protocolo reproducible de partida completa. | QA | **Cerrado** (#24: harness de 22 tests, smoke de navegador y protocolo manual; hoy 20/22 con solo G-P0-1 y G-P0-3 rojos) |
+| P0-05 | No hay verificación end-to-end del juego real; QA necesita un protocolo reproducible de partida completa. | QA | **Cerrado** (#24 + #33: harness de 22 tests sin hardcodes, smoke reproducible 13/13 y protocolo manual) |
 | P0-06 | `baseHref` depende del flag `--base-href ./`: `angular.json` no lo declara y `src/index.html` tiene `<base href="/">`. Un build sin el flag rompe el subpath. | DevOps | **Cerrado** (#19: `baseHref: "./"` en production + `index.html`) |
 | P1-03 | Deploy sin reintento manual (`workflow_dispatch`) ni smoke test post-deploy que consulte `pages/builds/latest`. | DevOps | **Cerrado** (#19: dispatch + smoke real con bundle y styles) |
-| P1-04 | `README.md` desactualizado (dice 47/60 tests; hoy 78 motor + 97 Angular). Se reescribe al final. | Design | Abierto |
+| P1-04 | `README.md` desactualizado (dice 47/60 tests; actualizar con números y scripts reales). Se reescribe al final. | Design | Abierto |
 | P1-05 | Node 20 deprecado en los runners (Angular 21 pide 20.19+/22.12+/24); actions en majors viejos; cache npm no incluye `angular-app/package-lock.json`; instalación duplicada entre jobs. | DevOps | **Cerrado** (#19: Node 24, actions v7/v6/v5, cache con ambos lockfiles, build único) |
-| P1-06 | Vitest duplicado: raíz (1.6) y Angular (4) corren los mismos specs del motor. Consolidar en un solo runner. | DevOps | Abierto (iteración 2) |
-| P1-07 | `angular-app/src/test-setup.ts` queda fuera de `tsconfig.spec.json`: warning en cada test y no se type-checkea. | DevOps | Abierto (iteración 2) |
+| P1-06 | Vitest duplicado: raíz (1.6) y Angular (4) corren los mismos specs del motor. Repartir un solo dueño por spec + script `test:e2e`. | DevOps | **Cerrado** (#34: raíz corre motor puro, Angular excluye `src/app/game-engine/**` y corre UI/servicios = 132 tests únicos sin duplicados + script `test:e2e`) |
+| P1-07 | `angular-app/src/test-setup.ts` queda fuera de `tsconfig.spec.json`: warning en cada test y no se type-checkea. | DevOps | **Cerrado** (#34: `src/test-setup.ts` incluido en `tsconfig.spec.json`, `tsc --noEmit` limpio) |
 
 ### 5.2 Juego — P0 (bloqueantes de producto)
 
 | ID | Ítem | Criterio de aceptación | Dueño | Estado |
 |---|---|---|---|---|
-| G-P0-1 | **Post-game inalcanzable.** Al fallar un jueves los puntos se multiplican por 0,3 y los umbrales son exponenciales (1k/2k/4k/8k/16k): el ciclo 3 cierra ~3.753 < 4.000 y converge; niveles 4 y 5 imposibles, así que `postGameCompleted` nunca se activa y `rogue` siempre rechaza. | Un jugador puede alcanzar el nivel 5 y `postGameCompleted` jugando normal. Test que simule N eventos y demuestre los 5 niveles alcanzables. | Dev + Design | Abierto (iteración 2, rebanada 2.1 en curso) |
+| G-P0-1 | **Post-game inalcanzable.** Al fallar un jueves los puntos se multiplican por 0,3 y los umbrales son exponenciales (1k/2k/4k/8k/16k): el ciclo 3 cierra ~3.753 < 4.000 y converge; niveles 4 y 5 imposibles, así que `postGameCompleted` nunca se activa y `rogue` siempre rechaza. | Un jugador puede alcanzar el nivel 5 y `postGameCompleted` jugando normal. Test que simule N eventos y demuestre los 5 niveles alcanzables. | Dev + Design | En review (PR #36, rebanada 2.1) |
 | G-P0-2 | **Un jueves dura 15 h reales** (reloj 1 s = 1 s desde las 09:00 a las 24:00), sin avance offline. | Un jueves completo se juega en 30–45 min reales (reloj acelerado o catch-up), con test del ritmo. | Dev + Design | **Cerrado** (#26: 30 s de juego por tick, 1.800 ticks = 30 min; pausa en Finde) |
 | G-P0-3 | **Roguelike es un stub:** `risk`/`safe` sin costo ni eventos, sin derrota/victoria, y entrar/salir repetido regala bonus permanente hasta ×2. | Run con N eventos, recursos, derrota posible y recompensa solo al cerrar; el bonus no se paga por entrar y abandonar. Test del loop. | Dev + Design | Abierto (iteración 2, rebanada 2.2) |
 | G-P0-4 | **El guion no se muestra:** `DIALOGUES[].message` no se usa en ningún lado; solo se imprime título y narrador. | El mensaje completo se imprime al cruzar el umbral y existe `story`/`story N` para releerlo. Test. | Dev | **Cerrado** (#26: mensaje completo en el tick + `story`/`story N`) |
@@ -204,16 +204,16 @@ npx.cmd http-server dist/angular-app/browser -p 8080
 | G-P1-2 | Sin historial ni autocompletado en la terminal. | ↑/↓ historial, Tab completa comandos/upgrades/dungeons, `help <comando>`. | Dev | **Cerrado** (#25: historial con draft y Tab cíclico) |
 | G-P1-3 | El scrollback no sigue los mensajes automáticos del tick. | Autoscroll solo si el jugador estaba abajo. | Dev | **Cerrado** (#25: `isPinned` con umbral de 8 px) |
 | G-P1-4 | El HUD muestra CPS base, no el efectivo (Finde ×3, maldiciones, bonus). | Mostrar `calculateEffectiveCPS` y multiplicador activo. | Dev | **Cerrado** (#25) |
-| G-P1-5 | Juego en español con comandos solo en inglés. | Alias ES (`ayuda`, `comprar`, `trabajar`, `mazmorras`, `explorar`, `pelear`, `salir`…) y `help` bilingüe. | Dev + Design | Abierto (iteración 2, rebanada 2.4) |
+| G-P1-5 | Juego en español con comandos solo en inglés. | Alias ES (`ayuda`, `comprar`, `trabajar`, `mazmorras`, `explorar`, `pelear`, `salir`…) y `help` bilingüe (§9.3). | Dev + Design | Abierto (iteración 2, rebanada 2.4) |
 | G-P1-6 | Feedback falso: `fixnan` no valida, `load` sin partida dice "cargado", `exit`/`map` fuera de mazmorra mienten. | Cada comando reporta el resultado real, con test. | Dev | **Cerrado** (#26: `hasSave` inyectado y mensajes reales) |
 | G-P1-7 | La vida del boss no persiste (recargar/salir lo cura a full). | Persistir daño acumulado del boss activo o avisar el reinicio. | Dev | **Cerrado** (#26: vida en `state.bosses`, migración v3) |
 | G-P1-8 | `currentMonster` queda pegado al tile: se ataca a distancia y volver lo revive. | Limpiar al salir del tile (o exigir adyacencia) y no resetear vida. | Dev | **Cerrado** (#26: `dungeonMonsterHealth` por tile) |
-| G-P1-9 | Combate sin riesgo: sin vida de jugador; peor caso Damián = 200 `fight` (~6,7 min). | Daño mínimo más alto y/o vida y daño entrante; peor caso ≤ ~15 golpes. | Dev + Design | Abierto (iteración 2) |
+| G-P1-9 | Combate sin riesgo: sin vida de jugador; peor caso Damián = 200 `fight` (~6,7 min). | Damián con 0 stats ≤ 15 golpes, actos 2–5 en 12–17 y jefe final Lucía ≤ 28 golpes con stats del acto; derrota expulsa sin perder progreso y conserva daño de jefe/monstruos (§9.1). | Dev + Design | Abierto (iteración 2, rebanada 2.3; spec cerrada en #35) |
 | G-P1-10 | El acto salta antes que el café y el diálogo "Acto 1 completado" sale después de cerrarlo. | Boss atado al fin del acto anterior o diálogos reubicados; el acto no se adelanta. | Dev | Abierto (iteración 2, rebanada 2.3) |
 | G-P1-11 | `jueves` no informa hora, puntos, umbral, eventos ni Finde restante. | Panel completo del jueves. | Dev | **Cerrado** (#26: `getThursdayReport` con panel, eventos y Finde) |
-| G-P1-12 | Maldiciones se apilan (CPS 0,15× por media hora) y pagan al empezar. | Un evento activo por tipo, duración ≤ 5 min, puntos al terminar. | Dev + Design | Abierto (iteración 2, rebanada 2.1: 1 por tipo y puntos al expirar) |
-| G-P1-13 | Bendición y café de emergencia cuestan la moneda que destraba el Finde (estrictamente dominadas). | Moneda separada o beneficio que compense. | Dev | Abierto (iteración 2, rebanada 2.1: Favor de Oficina) |
-| G-P1-14 | Sin progreso offline. | `lastTick` + catch-up acotado (ej. 8 h) al cargar. | Dev | Abierto (iteración 2) |
+| G-P1-12 | Maldiciones se apilan (CPS 0,15× por media hora) y pagan al empezar. | Un evento activo por tipo, duración ≤ 5 min, puntos al terminar. | Dev + Design | En review (PR #36, rebanada 2.1: 1 por tipo y puntos al expirar) |
+| G-P1-13 | Bendición y café de emergencia cuestan la moneda que destraba el Finde (estrictamente dominadas). | Moneda separada o beneficio que compense. | Dev | En review (PR #36, rebanada 2.1: Favor de Oficina) |
+| G-P1-14 | Sin progreso offline. | `lastSeen` + catch-up acotado a 8 h al cargar (umbral 60 s, CPS base + bonus permanente, reloj del Jueves pausado, §9.2). | Dev | Abierto (iteración 2, rebanada 2.3; spec cerrada en #35) |
 | G-P1-15 | Créditos de una línea, sin logro ni transición al post-game. | Créditos reales (5–8 líneas), logro y transición explícita. | Design + Dev | Abierto (iteración 2, rebanada 2.4) |
 | G-P1-16 | Logros contaminados (se guarda "Derrotaste a X" como clave) y solo hasta el boss 3. | Logros con clave e icono, hasta boss 6 + Jueves + roguelike. | Dev | **Cerrado** (#26: logros como claves 1..6 con migración de entradas viejas) |
 | G-P1-17 | El onboarding no dice cómo arrancar (0 CPS, 0 café; `work` no se explica). | Primera línea accionable y "Empezar acá" en `help`. | Design | Abierto (iteración 2, rebanada 2.4) |
@@ -309,3 +309,4 @@ Además, como cierre:
 | 2026-12-01 | Iteración 1 — merge parcial | Mergeados #22 y #23 (CONTRACT y spec), #21 (entorno de tests: 65/65 en Node 26) y #20 (auto-version). Review aprobó #20 y #21; #19 con cambios pedidos (concurrency a nivel workflow puede descartar un deploy en cola). QA entregó harness E2E (#24): 6 bosses alcanzables, post-game inalcanzable y roguelike stub confirmados; desktop aprobado, mobile rechazado. Dev entregó #26 (motor) y #25 (terminal), rebaseando sobre develop. |
 | 2026-12-01 | Iteración 1 — integrada | Mergeados #19 (deploy serializado, PR trigger, smoke real, `baseHref`), #26 (reloj 30 min, guion visible, panel, persistencia de boss/monstruo, logros) y #25 (historial, Tab, autoscroll, CPS efectivo, mobile). Review aprobó los seis PRs; #24 (harness) sigue con cambios pedidos. Evidencia: motor 78/78, Angular 97/97 y 100/100, build 216 kB, smoke del sitio 200/200/200. Iteración 2 arranca con 4 rebanadas seriales (Jueves, roguelike, guion/spawns, textos CLI). |
 | 2026-12-01 | Iteración 1 — cerrada | #24 mergeado (1cf1a4d): harness E2E de 22 tests (20 verdes, solo G-P0-1 y G-P0-3 rojos) y smoke de navegador 13/13. Baseline final en `develop`: motor 78/78, Angular 132/132 (78 del motor duplicados por P1-06), build 216 kB. Iteración 1 completa con las cuatro compuertas; la iteración 2 trabaja sobre la rebanada 2.1 del Jueves. |
+| 2026-12-01 | Iteración 2 — base integrada | Mergeados #33 (deuda E2E de QA), #34 (DevOps: P1-06 un solo dueño por spec 78+54=132 + `test:e2e`, P1-07 `test-setup.ts` en `tsconfig.spec.json`) y #35 (Design: addendum §9 combate/offline/alias ES/P2). Todos aprobados por Review-Coffee. PR #36 (rebanada 2.1: Jueves + FO) en revisión. |
