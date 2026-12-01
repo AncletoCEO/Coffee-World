@@ -203,9 +203,8 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.history.push(value);
   }
 
-  // Desvío documentado de la iteración 1: `clear` y `history` viven acá porque
-  // `game-engine/commands.ts` pertenece a otro worker. En la iteración 2 se
-  // mueven al motor cuando se unifique el índice de comandos.
+  // TODO(iteración 2): mover `clear` y `history` a `game-engine/commands.ts` cuando se
+  // unifique el índice de comandos; hoy viven acá porque ese archivo era de otro worker.
   private runCommand(value: string): void {
     const action = value.toLowerCase();
     if (action === 'clear') {
