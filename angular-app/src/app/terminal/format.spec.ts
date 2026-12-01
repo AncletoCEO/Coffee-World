@@ -1,4 +1,4 @@
-import { formatNumber } from './format';
+import { formatMultiplier, formatNumber } from './format';
 
 describe('formatNumber', () => {
   it('deja intactos los números menores a mil', () => {
@@ -27,5 +27,23 @@ describe('formatNumber', () => {
 
   it('no muestra decimales cuando el valor es exacto', () => {
     expect(formatNumber(3000)).toBe('3 k');
+  });
+});
+
+describe('formatMultiplier', () => {
+  it('muestra enteros sin decimales', () => {
+    expect(formatMultiplier(3)).toBe('3');
+    expect(formatMultiplier(1)).toBe('1');
+  });
+
+  it('conserva los decimales de las maldiciones', () => {
+    expect(formatMultiplier(0.15)).toBe('0,15');
+    expect(formatMultiplier(0.5)).toBe('0,5');
+    expect(formatMultiplier(1.5)).toBe('1,5');
+  });
+
+  it('abrevia los multiplicadores grandes y cae en 1 si no es finito', () => {
+    expect(formatMultiplier(120)).toBe('120');
+    expect(formatMultiplier(Number.NaN)).toBe('1');
   });
 });

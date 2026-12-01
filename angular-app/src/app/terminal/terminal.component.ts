@@ -20,7 +20,7 @@ import {
 } from '../game-engine/game-engine';
 import { actByNumber } from '../game-engine/content';
 import { complete } from './completions';
-import { formatNumber } from './format';
+import { formatMultiplier, formatNumber } from './format';
 import { classifyLine } from './line-format';
 
 const VISIBLE_LOG_LIMIT = 1000;
@@ -53,7 +53,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     const multiplier = getCpsMultiplier(state);
     const cpsLabel = multiplier === 1
       ? `CPS: ${formatNumber(effectiveCps)}`
-      : `CPS: ${formatNumber(effectiveCps)} (×${formatNumber(multiplier)})`;
+      : `CPS: ${formatNumber(effectiveCps)} (×${formatMultiplier(multiplier)})`;
     const parts = [
       `Café: ${formatNumber(Math.floor(state.coffee))}`,
       cpsLabel,

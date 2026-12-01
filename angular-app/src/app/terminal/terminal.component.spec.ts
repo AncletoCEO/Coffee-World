@@ -190,5 +190,19 @@ describe('TerminalComponent', () => {
       expect(bar.textContent).toContain('Café');
       expect(bar.textContent).toContain('Acto');
     });
+
+    it('no redondea a cero los multiplicadores de maldición', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        cps: 120,
+        thursdayModeUnlocked: true,
+        activeThursdayEvents: [{ name: 'Reunión Improvisada', type: 'curse', duration: 120, factor: 0.5 }]
+      });
+      fixture.detectChanges();
+
+      const bar = (fixture.nativeElement as HTMLElement).querySelector('.status-bar') as HTMLElement;
+      expect(bar.textContent).toContain('CPS: 60 (×0,5)');
+    });
   });
 });

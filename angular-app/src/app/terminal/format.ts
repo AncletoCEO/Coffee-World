@@ -36,6 +36,22 @@ export function formatNumber(value: number): string {
   return `${sign}${Math.floor(absolute)}`;
 }
 
+/**
+ * Multiplicadores de CPS: `formatNumber` redondea a entero por debajo de 1.000,
+ * así que `×0,15` se vería como `×0`. Acá se conservan hasta dos decimales.
+ */
+export function formatMultiplier(value: number): string {
+  if (!Number.isFinite(value)) return '1';
+
+  const rounded = Math.round(value * 100) / 100;
+  if (rounded >= 100) return formatNumber(rounded);
+
+  const text = Number.isInteger(rounded)
+    ? String(rounded)
+    : rounded.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+  return text.replace('.', ',');
+}
+
 function roundToTenth(value: number): number {
   return Math.round(value * 10) / 10;
 }
