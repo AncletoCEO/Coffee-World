@@ -5,7 +5,7 @@
   "description": "¡Construye tu imperio cafetero! El juego incremental de Ancleto, el mejor CEO del mundo.",
   "main": "angular-app/src/main.ts",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=24 <25"
   },
   "scripts": {
     "start": "cd angular-app && npm start",
@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:angular": "cd angular-app && npm test -- --watch=false",
+    "verify:deploy": "node scripts/verify-deploy.mjs",
     "coverage": "vitest run --coverage"
   },
   "devDependencies": {
