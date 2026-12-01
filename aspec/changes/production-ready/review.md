@@ -1,10 +1,12 @@
-# Revisión de código — iteración 1 · PRs de DevOps (#19, #20, #21)
+# Revisión de código — iteración 1 · PRs de DevOps (#19, #20, #21) y QA (#24)
 
 - Fecha: 2026-12-01
 - Revisor: Review-Coffee
 - Base: `develop` (e0611e0)
-- Alcance: #19 `chore/deploy-reliable`, #20 `chore/auto-version`, #21 `chore/test-env`
-- Contrato de referencia: `CONTRACT.md` §2 (propiedad), §3 (Pages), §5.1 (pipeline), §6 (DoD)
+- Alcance: #19 `chore/deploy-reliable`, #20 `chore/auto-version`, #21 `chore/test-env`,
+  #24 `test/e2e-protocol`
+- Contrato de referencia: `CONTRACT.md` §2 (propiedad), §3 (Pages), §5.1 (pipeline), §5.2–5.4
+  (alcance de juego), §6 (DoD)
 
 ## Veredictos
 
@@ -13,10 +15,15 @@
 | #19 | `chore/deploy-reliable` | **CAMBIOS PEDIDOS** — 1 importante, 2 menores |
 | #20 | `chore/auto-version` | **APROBADO** — 3 menores |
 | #21 | `chore/test-env` | **APROBADO** — 4 menores |
+| #24 | `test/e2e-protocol` | **CAMBIOS PEDIDOS** — 3 importantes, 6 menores |
 
 Orden de merge sugerido: **#19 (tras el fix) → #20 → #21**. No hay conflicto textual esperado
 (`#19` y `#21` tocan objetos distintos de `angular.json`; `#19` y `#20` líneas distintas de
 `package.json`), pero conviene rebasar cada rama después del merge anterior.
+
+#24 es independiente (solo agrega `e2e/**` y `aspec/**`) y se puede mergear en cualquier momento.
+Ojo: #24 fija copia y números de `develop` de hoy, así que después de los PRs de motor y terminal
+hay que actualizarlo (ver hallazgo I-1 de #24).
 
 No mergeé nada. Rama de esta revisión: `review/iteracion-1-pipeline`.
 
@@ -135,18 +142,74 @@ cd angular-app && npm.cmd test -- --watch=false
 
 ---
 
+## #24 — `test(e2e): arnes headless, protocolo manual y smoke de navegador`
+
+**Veredicto: CAMBIOS PEDIDOS**
+
+### Hallazgos
+
+| Severidad | Archivo:línea | Qué pasa | Qué debería pasar |
+|---|---|---|---|
+| **importante** | `e2e/browser-smoke.mjs:379-383` | El check de `dvh/svh` **no puede pasar nunca**: `hostHeightStyle` es `host.height`, o sea el valor computado (`"844px"`), no el declarado. `getComputedStyle` resuelve siempre a px, así que `/dvh|svh/` jamás matchea. Hoy falla por el bug real (G-P1-18), pero después del fix de Dev sigue fallando y el smoke queda RECHAZADO para siempre. | Leer la regla real: recorrer `document.styleSheets`/`cssRules` y buscar `dvh`/`svh` en las reglas que apliquen a `app-terminal`, o comparar la altura de un elemento sonda con `height:100dvh` contra `window.innerHeight` con y sin barra simulada. |
+| **importante** | `e2e/full-run.spec.ts:89, 101-103` y `e2e/sim.ts:392, 400` | Las aserciones del roguelike y de créditos dependen de copy que la spec de diseño **ya reemplazó**: `'Run #'` → `🎮 PARTIDA ROGUELIKE #{n}`, `'Run completada'` → `🚪 Te retiraste…`, `'Gracias por jugar'` → créditos de 7 líneas. Cuando Dev implemente G-P0-1/G-P0-3, el harness va a dar rojo por texto y no por gameplay. | Asertar sobre estado (`state.roguelikeEventIndex`, `state.roguelikeWins`, `state.postGameCompleted`, `state.creditsUnlocked`) y no sobre copy; para los mensajes, exportar las constantes desde `content.ts` o matchear el ícono/estructura. Ver también `'El Buen Finde ha terminado'` (`sim.ts:380`), que cambia a `Se terminó el Buen Finde`. |
+| **importante** | `e2e/full-run.spec.ts:120-148` y `e2e/sim.ts:206-213` | El bloque llamado "Persistencia" no prueba persistencia: `save`/`load` solo devuelven flags que el servicio aplica (`applyResult`), y el sim las ignora; no hay `serializeState`/`deserializeState` ni storage. Las dos únicas aserciones son sobre el golpe al boss. Una regresión de save/load no lo pone rojo. | Usar `serializeState` + `deserializeState` (motor puro) o cablear `SaveLoadService` con el `Storage` en memoria de #21. Y asertar el bug: `reloadedHealth === healthAfterHit` debe ser rojo hasta que G-P1-7 se arregle. |
+| menor | `aspec/changes/qa-e2e-iteration-1/qa.md` | El change acordado para la iteración es `production-ready`; este archivo vive en otra carpeta. | Moverlo a `aspec/changes/production-ready/qa.md`. |
+| menor | `aspec/changes/qa-e2e-iteration-1/qa.md:34` y QA-50 | Afirma `65/65 en Node 26` sin condición; con esta rama (sin `test-setup.ts`, que está en #21) el resultado medido en Node 26.13.0 es **13/65**. | Aclarar "con los cambios de #21" o dejar el baseline real. |
+| menor | `e2e/transcript.spec.ts` | Las 5 specs no tienen ninguna aserción: si un paso deja de responder, la transcripción queda más corta y el test sigue verde. | `expect(messages.length).toBeGreaterThan(0)` por paso, o snapshot de la transcripción. |
+| menor | `e2e/sim.ts:198` | `Date.now = () => this.now` se aplica global y nunca se restaura (el `afterAll` de `full-run.spec.ts:57-59` está vacío). Con aislamiento por archivo no explota, pero queda frágil. | Guardar el `Date.now` original y restaurarlo en `afterAll`. |
+| menor | `e2e/artifacts/browser-smoke.json` | Guarda rutas absolutas (`C:\repos\CW-qa\…`) y `generatedAt`: cada corrida ensucia el diff. Además las dos capturas suman ~330 KB binarios. | Sanear las rutas en el JSON y decidir si las PNG van al repo o a `.gitignore`. |
+| menor | `e2e/browser-smoke.mjs:61-73` | El smoke solo encuentra Edge/Chrome en rutas de Windows, así que no puede correr en CI (`ubuntu-latest`). | Dejarlo explícito como limitación en `qa.md`/README, o tomar el binario de `EDGE_PATH`/`CHROME_PATH` y fallar con mensaje claro (ya hace esto último). |
+
+### Lo que está bien
+
+- **Usa el motor real, sin mocks de reglas**: importa `createInitialState`, `produceCoffee`,
+  `tickThursday`, `endFriday`, `getLatestDialogueIndex`, etc. y despacha con `runCommand`, igual que
+  `game-engine.service.ts`. `devMode: false`: no se ayuda con comandos de dev.
+- **Determinismo verificado**: corrí el harness dos veces y las únicas diferencias fueron los
+  tiempos de vitest; las tablas de bosses y jueves salieron idénticas. La única aleatoriedad del
+  motor pasa por `random` inyectado (`tickThursday`/`triggerThursdayEvent`) y no hay `new Date()` ni
+  `getDay()` en el motor, así que no depende de TZ ni de la máquina.
+- **Los dos rojos son exactamente los P0 documentados**, con números que cierran: la tabla de
+  jueves muestra `#1 2850/1000`, `#2 3865/2000`, `#3 4064/4000`, `#4…#10 ~1.0k–1.3k/8000 → nivel 3`.
+- **Un fallo real hace fallar el test**: cada bloque tiene su `it` y asertá estado, así que el
+  diagnóstico se emite completo aunque falle uno (y el failure message trae la serie de jueves).
+- **El smoke falla de verdad**: `process.exit(1)` salvo `veredicto === 'APROBADO'`, y el JSON
+  commiteado muestra `RECHAZADO` con los dos checks en rojo.
+- **Sin código de producción**: solo `e2e/**` y `aspec/**`. No toca `angular-app/src`, `content.ts` ni workflows.
+- **No contamina CI**: el `vitest.config.js` de la raíz incluye solo `game-engine/*.spec.ts`, así que
+  los rojos esperados de #24 no rompen `npm test`.
+- Honestidad sobre el límite: el teclado virtual no se puede emular con CDP y lo dice (`keyboardNote`).
+
+### Verificación ejecutada
+
+```
+# sin tocar el worktree de QA: worktree detached en C:\repos\CW-qa-review + junction a node_modules
+npx.cmd vitest run --config e2e/vitest.config.ts
+  Test Files 1 failed | 1 passed (2)   Tests 2 failed | 13 passed (15)   Duration 9.46s
+  FAIL ... > alcanza el post-game (nivel 5 de Buen Finde) jugando normal
+  FAIL ... > desbloquea el roguelike y completa una run con recursos y cierre
+
+# dos corridas del mismo spec, diff de salida
+  únicas diferencias: "Start at" y "Duration"  → harness determinista
+```
+
+---
+
 ## Checklist transversal (contrato §2, §3, §5.1, §6)
 
-- **Propiedad de archivos:** los tres PRs son de DevOps y solo tocan `.github/workflows/**`,
+- **Propiedad de archivos:** los tres PRs de DevOps solo tocan `.github/workflows/**`,
   `angular.json`, `package.json` (scripts/engines), `scripts/**` y los dos specs (guarda de
   storage, P0-01 está asignado a "DevOps + Dev"). Sin lógica de juego ni textos.
+- **#24** escribe únicamente `e2e/**` y `aspec/changes/**/qa.md`, que es exactamente lo que §2
+  le asigna a QA. Cero cambios en `angular-app/src`.
 - **`angular-app/src/index.html`** no figura en la tabla de §2; el cambio es `<base href>`, que es
   configuración de deploy. Lo doy por válido y lo dejo asentado para que Lead actualice la tabla si quiere.
-- Sin `any` nuevos, sin `console.log` de debug, sin código muerto, sin renombres ni refactors fuera de alcance.
-- Los tres PRs traen descripción de qué se probó y comandos ejecutados, con evidencia reproducible.
+- Sin `any` nuevos, sin `console.log` de debug (los `console.log` de #24 son la evidencia del
+  harness, no debug), sin código muerto, sin renombres ni refactors fuera de alcance.
+- Los cuatro PRs traen descripción de qué se probó y comandos ejecutados, con evidencia reproducible.
 - Los checks de #20 y #21 no corren por falta del trigger de PR: esperado, no cuenta como fallo.
 - `baseHref` y rutas de assets verificados bajo `/Coffee-World/` en el sitio público (200 con base `./`).
-- Motor puro intacto: ningún archivo de `game-engine/` ni de `terminal/` fue tocado.
+- Motor puro intacto: ningún archivo de `game-engine/` ni de `terminal/` fue tocado por estos PRs.
 
 ## Observación para la próxima iteración
 
