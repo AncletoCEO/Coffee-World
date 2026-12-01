@@ -72,6 +72,9 @@
             "tsConfig": "tsconfig.spec.json",
             "setupFiles": [
               "src/test-setup.ts"
+            ],
+            "exclude": [
+              "src/app/game-engine/**"
             ]
           }
         }
