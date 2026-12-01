@@ -1144,6 +1144,8 @@ export function enterRoguelikeMode(state: GameState, now = Date.now()): ActionRe
 
 // Cierra la run por cualquier motivo (victoria, derrota o retiro): no queda evento pendiente,
 // así que el índice queda al final. `roguelikeModeActive` es el único gate para continuar.
+// El evento que cortó una derrota se informa en el mensaje; el índice es un invariante de run
+// cerrada (el harness E2E lee `roguelikeEventIndex` sobre una referencia viva del estado).
 function closeRoguelikeRun(state: GameState): void {
   state.roguelikeModeActive = false;
   state.roguelikeEventIndex = ROGUE_EVENTS;
