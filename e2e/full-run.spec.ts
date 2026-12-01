@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Harness E2E headless de Coffee World (Iteración 1 de QA).
  *
  * Corre una partida completa con el motor real y reloj/azar controlados.
@@ -12,7 +12,7 @@
  *   npx.cmd vitest run --config e2e/vitest.config.ts
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ACTS, DIALOGUES, FRIDAY_THRESHOLDS, INITIAL_BOSSES, MONSTER_DAMAGE_FACTOR, POST_GAME_COMPLETION_FRIDAY_LEVEL, SAVE_VERSION, THURSDAY_HOUR_POINTS, THURSDAY_POINT_RETENTION_RATIO, THURSDAY_TICK_SECONDS, createDungeons } from '../angular-app/src/app/game-engine/content';
+import { ACTS, DIALOGUES, FRIDAY_THRESHOLDS, INITIAL_BOSSES, MONSTER_DAMAGE_FACTOR, MONSTER_DAMAGE_MIN, POST_GAME_COMPLETION_FRIDAY_LEVEL, SAVE_VERSION, THURSDAY_HOUR_POINTS, THURSDAY_POINT_RETENTION_RATIO, THURSDAY_TICK_SECONDS, createDungeons } from '../angular-app/src/app/game-engine/content';
 import { deserializeState, getRequiredFridayPoints, getThursdayClock, serializeState } from '../angular-app/src/app/game-engine/game-engine';
 import { CoffeeWorldSim, FullRunReport, runFullGame } from './sim';
 
@@ -251,7 +251,7 @@ describe('Motor — fixes de la iteración 1 (G-P1-8, G-P0-4, G-P0-2/G-P1-11)', 
 
       sim.cmd('fight');
       const expectedDamage = Math.max(
-        1,
+        MONSTER_DAMAGE_MIN,
         Math.floor((sim.state.charisma + sim.state.coffeeStrength) * MONSTER_DAMAGE_FACTOR),
       );
       const healthAfterHit = sim.state.currentMonster?.health ?? -1;

@@ -59,7 +59,7 @@ describe('Transcripción del protocolo manual', () => {
   it('acto 1: aviso de boss, entrada a dungeon, pelea y victoria', () => {
     const sim = new CoffeeWorldSim(1);
     try {
-      sim.state.totalCoffee = 750;
+      sim.state.totalCoffee = INITIAL_BOSSES[0].spawnAt;
       sim.state.coffee = 900;
       show('tick con boss disponible (narración del servicio)', sim.tick(1));
       show('boss', sim.cmd('boss'));

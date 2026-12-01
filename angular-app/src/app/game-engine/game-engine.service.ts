@@ -1,6 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import {
   GameState,
+  applyOfflineProgress,
   checkAchievements,
   checkThursdayUnlock,
   createInitialState,
@@ -13,7 +14,7 @@ import {
   tickThursday,
   endFriday
 } from './game-engine';
-import { actByNumber, DIALOGUES } from './content';
+import { actByNumber, DIALOGUES, getDungeonAlias, getDungeonByKey } from './content';
 import { runCommand, CommandResult } from './commands';
 import { GameStateService } from '../game-state.service';
 import { SaveLoadService } from '../save-load.service';
@@ -36,6 +37,7 @@ export class GameEngineService {
     private readonly gameStateService: GameStateService
   ) {
     this.loadState();
+    this.catchUpOffline();
     this.syncNarrationTrackers();
     this.narrateOpening();
   }
@@ -106,7 +108,10 @@ export class GameEngineService {
 
     const pendingBoss = getPendingBoss(state);
     if (pendingBoss && pendingBoss.name !== this.lastBossName) {
-      messages.push(`⚔️ ¡${pendingBoss.name} espera en ${pendingBoss.dungeon}!`);
+      // §5.2: aviso con `displayName` y comando copiable, nunca la clave interna.
+      const dungeon = getDungeonByKey(pendingBoss.dungeon);
+      messages.push(`⚔️ ${pendingBoss.name} te espera en ${dungeon ? dungeon.displayName : 'su mazmorra'}.`);
+      if (dungeon) messages.push(`   Escribí: explore ${getDungeonAlias(dungeon)}`);
       this.lastBossName = pendingBoss.name;
     }
 
@@ -123,6 +128,15 @@ export class GameEngineService {
   private syncNarrationTrackers(): void {
     this.lastAct = getCurrentAct(this.state);
     this.lastBossName = getPendingBoss(this.state)?.name ?? null;
+  }
+
+  // §9.2: al arrancar se acredita la producción del tiempo ausente (tope 8 h).
+  private catchUpOffline(): void {
+    const messages = applyOfflineProgress(this.state, Date.now());
+    if (!messages.length) return;
+    this.gameStateService.setState({ ...this.state });
+    this.pushLog(messages);
+    this.saveState();
   }
 
   private narrateOpening(): void {
@@ -172,6 +186,8 @@ export class GameEngineService {
   }
 
   private saveState(): void {
+    // §9.2: `lastSeen` se persiste en cada save (autosave, save manual y cierre).
+    this.state.lastSeen = Date.now();
     this.saveLoadService.save(serializeState(this.state));
   }
 

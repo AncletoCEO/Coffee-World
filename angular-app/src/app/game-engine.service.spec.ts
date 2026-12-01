@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { GameEngineService } from './game-engine/game-engine.service';
 import { GameStateService } from './game-state.service';
 import { DEV_SECRET, DIALOGUES } from './game-engine/content';
+import { createInitialState, serializeState } from './game-engine/game-engine';
 
 describe('GameEngineService', () => {
   let service: GameEngineService;
@@ -105,5 +106,29 @@ describe('GameEngineService', () => {
 
   it('emits a kickoff objective line at startup', () => {
     expect(service.log().some(line => line.includes('Objetivo'))).toBe(true);
+  });
+});
+
+describe('GameEngineService — progreso offline (§9.2)', () => {
+  it('acredita la producción ausente al arrancar y persiste lastSeen', () => {
+    localStorage.clear();
+    const saved = createInitialState();
+    saved.cps = 10;
+    saved.persistentBonuses.cps = 1.2;
+    const twoHoursAgo = Date.now() - 2 * 60 * 60 * 1000;
+    saved.lastSeen = twoHoursAgo;
+    localStorage.setItem('coffee-world-state', serializeState(saved));
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const service = TestBed.inject(GameEngineService);
+
+    expect(service.state.coffee).toBeGreaterThanOrEqual(86300);
+    expect(service.state.totalCoffee).toBe(service.state.coffee);
+    expect(service.state.thursdayTime).toBe(0);
+    expect(service.log().join('\n')).toContain('Producción offline');
+    expect(service.state.lastSeen).toBeGreaterThan(twoHoursAgo);
+
+    localStorage.clear();
   });
 });
