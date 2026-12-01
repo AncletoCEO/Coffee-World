@@ -203,19 +203,9 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.history.push(value);
   }
 
-  // TODO(iteración 2): mover `clear` y `history` a `game-engine/commands.ts` cuando se
-  // unifique el índice de comandos; hoy viven acá porque ese archivo era de otro worker.
+  // `clear` y `history` viven en el motor (§9.3): la terminal solo aplica `clearLog`.
   private runCommand(value: string): void {
-    const action = value.toLowerCase();
-    if (action === 'clear') {
-      this.engine.log.set([]);
-      return;
-    }
-    if (action === 'history') {
-      this.engine.pushLog(this.history.map((command, index) => `${index + 1}  ${command}`));
-      return;
-    }
-    this.engine.execute(value);
+    this.engine.execute(value, this.history);
   }
 
   private scrollToBottom(): void {

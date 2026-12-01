@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, OnDestroy, signal } from '@angular/core';
 import {
   GameState,
   applyOfflineProgress,
@@ -15,14 +15,14 @@ import {
   endFriday
 } from './game-engine';
 import { actByNumber, DIALOGUES, getDungeonAlias, getDungeonByKey } from './content';
-import { runCommand, CommandResult } from './commands';
+import { runCommand, CommandResult, describeLoadedGame } from './commands';
 import { GameStateService } from '../game-state.service';
 import { SaveLoadService } from '../save-load.service';
 
 @Injectable({
   providedIn: 'root'
 })
-export class GameEngineService {
+export class GameEngineService implements OnDestroy {
   public readonly log = signal<string[]>([]);
   public readonly devMode = signal(false);
 
@@ -30,25 +30,40 @@ export class GameEngineService {
   private ticksSinceSave = 0;
   private lastAct = 1;
   private lastBossName: string | null = null;
+  private beforeUnloadAttached = false;
   private static readonly SAVE_EVERY_TICKS = 15;
+
+  // §9.2: `lastSeen` se guarda al cerrar la pestaña (además de autosave y save manual).
+  private readonly onBeforeUnload = (): void => {
+    this.saveState();
+  };
 
   constructor(
     private readonly saveLoadService: SaveLoadService,
     private readonly gameStateService: GameStateService
   ) {
-    this.loadState();
+    const hasSave = this.loadState();
     this.catchUpOffline();
     this.syncNarrationTrackers();
-    this.narrateOpening();
+    if (hasSave) {
+      this.narrateLoadedGame();
+    } else {
+      this.narrateOpening();
+    }
   }
 
   get state(): GameState {
     return this.gameStateService.state();
   }
 
+  ngOnDestroy(): void {
+    this.detachBeforeUnload();
+  }
+
   start(): void {
     if (this.interval !== null) return;
     this.interval = setInterval(() => this.tick(), 1000);
+    this.attachBeforeUnload();
   }
 
   stop(): void {
@@ -56,6 +71,7 @@ export class GameEngineService {
       clearInterval(this.interval);
       this.interval = null;
     }
+    this.detachBeforeUnload();
   }
 
   pushLog(lines: string[]): void {
@@ -63,15 +79,21 @@ export class GameEngineService {
     this.log.update(current => [...current, ...lines]);
   }
 
-  execute(input: string): string[] {
+  // `history` lo pasa la terminal para `history`/`historial` (§9.3).
+  execute(input: string, history: readonly string[] = []): string[] {
     const result = runCommand(this.state, input, {
       devMode: this.devMode(),
       now: Date.now(),
       random: Math.random,
-      hasSave: () => this.saveLoadService.load() !== null
+      hasSave: () => this.saveLoadService.load() !== null,
+      history
     });
     this.applyResult(result);
-    this.pushLog(result.messages);
+    if (result.clearLog) {
+      this.log.set([]);
+    } else {
+      this.pushLog(result.messages);
+    }
     return result.messages;
   }
 
@@ -139,13 +161,24 @@ export class GameEngineService {
     this.saveState();
   }
 
+  // §4.6: apertura de partida nueva con la primera línea accionable y el objetivo.
   private narrateOpening(): void {
-    this.pushLog(["Bienvenido a Ancleto's Coffee World.", 'Escribe "help" para ver los comandos.']);
+    this.pushLog([
+      "Bienvenido a Ancleto's Coffee World.",
+      'Sos el nuevo barista del imperio y el café no se hace solo.',
+      'Escribí "work" para ganar 20 café. Con 10 comprás tu primera máquina: "buy machine".',
+      'Escribí "help" (o "ayuda") cuando quieras el listado completo.'
+    ]);
     this.narrateObjective();
   }
 
   private narrateObjective(): void {
-    this.pushLog(['🥅 Objetivo: producí café, comprá mejoras y derrotá al primer boss.']);
+    this.pushLog(['🥅 Primer objetivo: 2 × "work" → "buy machine" → 3.600 de café total para que aparezca Damián.']);
+  }
+
+  // §4.6: partida existente, sin repetir "Bienvenido…" ni el objetivo inicial.
+  private narrateLoadedGame(): void {
+    this.pushLog(describeLoadedGame(this.state));
   }
 
   private applyResult(result: CommandResult): void {
@@ -165,8 +198,9 @@ export class GameEngineService {
     this.devMode.set(false);
     this.lastAct = 1;
     this.lastBossName = null;
-    this.pushLog(['Juego reseteado. Nueva partida.']);
-    this.narrateObjective();
+    // Un solo mensaje de reset (§5.4) y la apertura de partida nueva.
+    this.pushLog(['Juego reseteado.']);
+    this.narrateOpening();
     this.start();
   }
 
@@ -185,20 +219,34 @@ export class GameEngineService {
     }
   }
 
+  private attachBeforeUnload(): void {
+    if (this.beforeUnloadAttached || typeof window === 'undefined') return;
+    window.addEventListener('beforeunload', this.onBeforeUnload);
+    this.beforeUnloadAttached = true;
+  }
+
+  private detachBeforeUnload(): void {
+    if (!this.beforeUnloadAttached || typeof window === 'undefined') return;
+    window.removeEventListener('beforeunload', this.onBeforeUnload);
+    this.beforeUnloadAttached = false;
+  }
+
   private saveState(): void {
     // §9.2: `lastSeen` se persiste en cada save (autosave, save manual y cierre).
     this.state.lastSeen = Date.now();
     this.saveLoadService.save(serializeState(this.state));
   }
 
-  private loadState(): void {
+  private loadState(): boolean {
     const saved = this.saveLoadService.load();
-    if (!saved) return;
+    if (!saved) return false;
     try {
       this.gameStateService.setState(deserializeState(saved));
+      return true;
     } catch {
       this.saveLoadService.clear();
       this.gameStateService.setState(createInitialState());
+      return false;
     }
   }
 }
