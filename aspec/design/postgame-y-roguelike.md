@@ -1104,6 +1104,7 @@ compatibilidad):
 | endrun | `retirarse`, `terminar` | endrun |
 | clear | `limpiar` | clear |
 | history | `historial` | history |
+| story | `historia` | story |
 | credits | `creditos` | credits |
 | fixnan | `reparar` | fixnan |
 
@@ -1143,6 +1144,7 @@ jueves / bendicion / emergencia  - Feliz Jueves
 roguelike / arriesgar / cubrir / retirarse - Roguelike
 guardar / cargar / reiniciar     - Persistencia
 limpiar / historial (clear/history) - Scrollback y comandos
+historia (story) [N]             - Diálogos desbloqueados
 creditos / reparar / ayuda
 ```
 
@@ -1150,35 +1152,36 @@ creditos / reparar / ayuda
 
 | Comando | Texto |
 |---|---|
-| `ayuda` | `Muestra la ayuda. "ayuda comprar" explica un comando puntual.` |
+| `ayuda` | `Mostrá la ayuda. "ayuda comprar" explica un comando puntual.` |
 | `estado` | `Café, CPS, acto, progreso y jefes derrotados.` |
-| `comprar` | `Compra una mejora: "comprar maquina". El costo sube 15% por unidad. "lista mejoras" muestra el catálogo.` |
-| `lista mejoras` | `Lista efecto, cantidad, costo y café por punto de cada mejora.` |
-| `lista logros` | `Lista los logros desbloqueados.` |
-| `jefe` | `Muestra el jefe activo o el pendiente y a qué mazmorra ir.` |
-| `guardar` | `Guarda la partida en el navegador.` |
-| `cargar` | `Carga la última partida guardada.` |
-| `reiniciar` | `Borra todo. Requiere "reiniciar confirmar".` |
-| `limpiar` | `Limpia el scrollback. No borra la partida.` |
-| `historial` | `Muestra los comandos usados, numerados.` |
-| `explorar` | `Entra a una mazmorra: "explorar sala de reuniones".` |
-| `ir` | `Muévete: "ir norte", "ir sur", "ir este", "ir oeste".` |
-| `salir` | `Sale de la mazmorra.` |
-| `mapa` | `Dibuja el mapa de la mazmorra.` |
-| `mazmorras` | `Lista mazmorras con estado y jefe.` |
-| `correo` | `Manda un correo corporativo por café (cooldown 120 s).` |
-| `trabajar` | `Gana café a mano (cooldown 5 s).` |
-| `donar` | `Dona 100 café por +25% de CPS durante 90 s.` |
-| `pelear` | `Ataca al enemigo o jefe activo.` |
-| `jueves` | `Activa o consulta el Feliz Jueves.` |
-| `bendicion` | `Gasta 30 FO en ×2 CPS por 10 min (1 activa).` |
-| `emergencia` | `Gasta 20 FO en café inmediato (cooldown 5 min).` |
-| `roguelike` | `Inicia una partida de 5 eventos.` |
-| `arriesgar` | `Resuelve el evento actual arriesgando Reserva.` |
-| `cubrir` | `Resuelve el evento actual gastando Reserva.` |
-| `retirarse` | `Abandona la partida sin recompensa (cooldown 10 min).` |
-| `creditos` | `Muestra los créditos si completaste la historia.` |
-| `reparar` | `Normaliza valores inválidos del estado.` |
+| `comprar` | `Comprá una mejora: "comprar maquina". El costo sube 15% por unidad. "lista mejoras" muestra el catálogo.` |
+| `lista mejoras` | `Listá efecto, cantidad, costo y café por punto de cada mejora.` |
+| `lista logros` | `Listá los logros desbloqueados.` |
+| `jefe` | `Mostrá el jefe activo o el pendiente y a qué mazmorra ir.` |
+| `guardar` | `Guardá la partida en el navegador.` |
+| `cargar` | `Cargá la última partida guardada.` |
+| `reiniciar` | `Borrá todo. Requiere "reiniciar confirmar".` |
+| `limpiar` | `Limpiá el scrollback. No borra la partida.` |
+| `historial` | `Mostrá los comandos usados, numerados.` |
+| `historia` | `Listá o releé los diálogos desbloqueados: "historia" o "historia N".` |
+| `explorar` | `Entrá a una mazmorra: "explorar sala de reuniones".` |
+| `ir` | `Movete: "ir norte", "ir sur", "ir este", "ir oeste".` |
+| `salir` | `Salí de la mazmorra.` |
+| `mapa` | `Dibujá el mapa de la mazmorra.` |
+| `mazmorras` | `Listá mazmorras con estado y jefe.` |
+| `correo` | `Mandá un correo corporativo por café (cooldown 120 s).` |
+| `trabajar` | `Ganá café a mano (cooldown 5 s).` |
+| `donar` | `Doná 100 café por +25% de CPS durante 90 s.` |
+| `pelear` | `Atacá al enemigo o jefe activo.` |
+| `jueves` | `Activá o consultá el Feliz Jueves.` |
+| `bendicion` | `Gastá 30 FO en ×2 CPS por 10 min (1 activa).` |
+| `emergencia` | `Gastá 20 FO en café inmediato (cooldown 5 min).` |
+| `roguelike` | `Iniciá una partida de 5 eventos.` |
+| `arriesgar` | `Resolvé el evento actual arriesgando Reserva.` |
+| `cubrir` | `Resolvé el evento actual gastando Reserva.` |
+| `retirarse` | `Abandoná la partida sin recompensa (cooldown 10 min).` |
+| `creditos` | `Mostrá los créditos si completaste la historia.` |
+| `reparar` | `Normalizá valores inválidos del estado.` |
 
 ### 9.4 P2 — Pulido de balance y mensajes
 

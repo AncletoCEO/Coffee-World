@@ -8,11 +8,11 @@ Juego incremental basado en la idea de [Candy Box 2](https://github.com/candybox
 
 Escribí `trabajar` (o `work`) dos veces, comprá tu primera máquina con `comprar maquina` (o `buy machine`) y mirá el estado con `estado` (o `status`). `ayuda` (o `help`) muestra el onboarding y el catálogo completo; `ayuda comprar` explica un comando puntual.
 
-El primer jefe aparece a los **3.600 de café total**. La historia se imprime sola al cruzar cada umbral; `story` (o `story N`) permite releer los diálogos desbloqueados.
+El primer jefe aparece a los **3.600 de café total**. La historia se imprime sola al cruzar cada umbral; `historia` (o `story`) y `historia N` permiten releer los diálogos desbloqueados.
 
 ## Comandos (ES / EN)
 
-Los comandos aceptan **alias en español e inglés**, con o sin tildes. La forma recomendada es la española; `story` es la única excepción (se usa igual en ambos idiomas).
+Los comandos aceptan **alias en español e inglés**, con o sin tildes. La forma recomendada es la española.
 
 | Para | Español | English |
 |---|---|---|
@@ -31,7 +31,7 @@ Los comandos aceptan **alias en español e inglés**, con o sin tildes. La forma
 | Roguelike | `roguelike`, `arriesgar`, `cubrir`, `retirarse` | `rogue`, `risk`, `safe`, `endrun` |
 | Persistencia | `guardar`, `cargar`, `reiniciar confirmar` | `save`, `load`, `reset confirm` |
 | Terminal | `limpiar`, `historial`, `creditos`, `reparar` | `clear`, `history`, `credits`, `fixnan` |
-| Historia | `story`, `story N` | `story`, `story N` |
+| Historia | `historia`, `historia N` | `story`, `story N` |
 
 También funcionan `lista`/`listar` para listar y `mejoras`/`logros` solos. El modo desarrollo está oculto: escribí `ancletomejorceodelmundotestcafetero` y después `devhelp`.
 
