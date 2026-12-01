@@ -90,7 +90,7 @@ C:\repos\Coffee-World
 | **Design-Coffee** | textos y balance en `content.ts`, copy de `terminal.component.html`, `README.md` (contenido de producto) | lógica del motor, workflows, `angular.json` |
 | **Review-Coffee** | nada en `src/`; escribe revisiones en `aspec/changes/<change>/review.md` | código de producción |
 | **QA-Coffee** | `e2e/**` y `aspec/changes/<change>/qa.md` | código de producción |
-| **DevOps-Coffee** | `.github/workflows/**`, `angular.json`, `package.json` (scripts), config de deploy | lógica de juego, textos |
+| **DevOps-Coffee** | `.github/workflows/**`, `angular.json`, `angular-app/src/index.html`, `package.json` (scripts/engines), `scripts/**`, config de deploy | lógica de juego, textos |
 
 ### Reglas de trabajo
 
@@ -302,3 +302,4 @@ Además, como cierre:
 |---|---|---|
 | 2026-12-01 | Fase 1 — relevamiento | Repo inspeccionado; baseline: 47 tests de motor verdes, build de producción OK (211 KB), 13 tests Angular rojos en local, Pages en modo legacy. Handoffs de diagnóstico enviados a Design-Coffee y DevOps-Coffee. |
 | 2026-12-01 | Iteración 1 — diseño y pipeline | Diagnóstico de Design integrado (§5.2–5.5). Auditoría de DevOps integrada (§5.1): deploys que se pisan por falta de `concurrency`, `baseHref` dependiente del flag, guard de auto-version decorativo. Delegado: Dev (motor P0 + terminal UX), Design (balance y textos), DevOps (deploy confiable + entorno de tests), QA (protocolo E2E y harness). |
+| 2026-12-01 | Iteración 1 — merge parcial | Mergeados #22 y #23 (CONTRACT y spec), #21 (entorno de tests: 65/65 en Node 26) y #20 (auto-version). Review aprobó #20 y #21; #19 con cambios pedidos (concurrency a nivel workflow puede descartar un deploy en cola). QA entregó harness E2E (#24): 6 bosses alcanzables, post-game inalcanzable y roguelike stub confirmados; desktop aprobado, mobile rechazado. Dev entregó #26 (motor) y #25 (terminal), rebaseando sobre develop. |
