@@ -46,7 +46,80 @@ describe('CLI commands (Fase 5)', () => {
 
   it('dungeons lista la primera mazmorra del acto 1', () => {
     const out = runCommand(createInitialState(), 'dungeons', ctx());
-    expect(out.messages.join(' ')).toContain('salaReuniones');
+    expect(out.messages.join(' ')).toContain('Sala de Reuniones');
+  });
+
+  it('dungeons lista displayName, comando copiable y estado sin claves internas', () => {
+    const state = createInitialState();
+    const text = runCommand(state, 'dungeons', ctx()).messages.join('\n');
+    for (const key of Object.keys(state.dungeonMaps)) {
+      expect(text).not.toContain(key);
+    }
+    expect(text).toContain('Sala de Reuniones');
+    expect(text).toContain('explore sala de reuniones');
+    expect(text).toContain('🔒 acto 2');
+
+    state.defeatedBosses = ['Damián Rebelde'];
+    state.totalCoffee = 8100;
+    const advanced = runCommand(state, 'dungeons', ctx()).messages.join('\n');
+    expect(advanced).toContain('⚔️ jefe disponible');
+    expect(advanced).toContain('✅ completada');
+  });
+
+  it('explore acepta clave interna, displayName y alias con o sin tildes', () => {
+    for (const query of ['salaReuniones', 'Sala de Reuniones', 'sala reuniones', 'salareuniones']) {
+      const state = createInitialState();
+      runCommand(state, `explore ${query}`, ctx());
+      expect(state.inDungeon).toBe(true);
+      expect(state.currentDungeonKey).toBe('salaReuniones');
+    }
+
+    for (const query of ['cafetería oscura', 'cafeteria oscura', 'Cafetería Oscura', 'cafeteriaOscura']) {
+      const state = createInitialState();
+      state.defeatedBosses = ['Damián Rebelde'];
+      state.totalCoffee = 4000;
+      runCommand(state, `explore ${query}`, ctx());
+      expect(state.inDungeon).toBe(true);
+      expect(state.currentDungeonKey).toBe('cafeteriaOscura');
+    }
+  });
+
+  it('los avisos de jefe usan displayName y el comando copiable', () => {
+    const state = createInitialState();
+    state.totalCoffee = 3600;
+    const entering = runCommand(state, 'explore sala de reuniones', ctx()).messages.join('\n');
+    expect(entering).toContain('⚔️ Damián Rebelde te espera en Sala de Reuniones.');
+    expect(entering).toContain('Escribí: explore sala de reuniones');
+    expect(entering).not.toContain('salaReuniones');
+
+    const pending = runCommand(state, 'boss', ctx()).messages.join('\n');
+    expect(pending).toContain('Damián Rebelde te espera en Sala de Reuniones.');
+    expect(pending).toContain('Escribí: explore sala de reuniones');
+    expect(pending).not.toContain('salaReuniones');
+  });
+
+  it('status, map y boss muestran la vida del jugador', () => {
+    const state = createInitialState();
+    expect(runCommand(state, 'status', ctx()).messages.join('\n')).toContain('🫀 Vida: 100/100');
+
+    state.totalCoffee = 3600;
+    const entering = runCommand(state, 'explore sala de reuniones', ctx());
+    expect(entering.messages.join('\n')).toContain('🫀 Vida: 100/100');
+    runCommand(state, 'go north', ctx());
+
+    const bossState = runCommand(state, 'boss', ctx()).messages.join('\n');
+    expect(bossState).toContain('🫀 Vida: 100/100');
+    expect(state.currentBoss?.name).toBe('Damián Rebelde');
+  });
+
+  it('rogue con una run activa re-emite el evento actual', () => {
+    const state = createInitialState();
+    runCommand(state, 'setpostgame', ctx(true));
+    runCommand(state, 'rogue', ctx(true));
+    const again = runCommand(state, 'rogue', ctx(true)).messages.join('\n');
+    expect(again).toContain('Ya hay una partida en curso');
+    expect(again).toContain('Evento 1/5 — Reunión Urgente');
+    expect(again).toContain('Reserva: 80');
   });
 
   it('explore bloqueado no entra', () => {
