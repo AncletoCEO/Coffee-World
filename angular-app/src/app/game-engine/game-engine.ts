@@ -2,26 +2,39 @@
 import {
   ACTS,
   ACHIEVEMENTS,
-  BASE_FRIDAY_POINTS,
+  BLESSING_COST_FO,
+  BLESSING_DURATION_S,
+  BLESSING_MAX_ACTIVE,
   BOSS_DAMAGE_FACTOR,
   DIALOGUES,
   DONATE_COOLDOWN_MS,
   DONATE_DURATION_MS,
+  EMERGENCY_COOLDOWN_MS,
+  EMERGENCY_COST_FO,
   FIGHT_COOLDOWN_BOSS_MS,
   FIGHT_COOLDOWN_MONSTER_MS,
+  FO_MAX,
+  FO_PER_CURSE,
+  FO_PER_FRIDAY,
+  FO_PER_THURSDAY,
   FRIDAY_DURATION_MS,
+  FRIDAY_THRESHOLDS,
   INITIAL_BOSSES,
   INITIAL_UPGRADES,
   MAIL_COOLDOWN_MS,
   MONSTER_DAMAGE_FACTOR,
   POST_GAME_COMPLETION_FRIDAY_LEVEL,
   SAVE_VERSION,
+  THURSDAY_END,
   THURSDAY_EVENT_CHECK_INTERVAL,
   THURSDAY_EVENT_PROBABILITY,
   THURSDAY_EVENTS,
-  THURSDAY_TICK_SECONDS,
-  THURSDAY_POINTS,
+  THURSDAY_HOUR_POINTS,
   THURSDAY_POINT_RETENTION_RATIO,
+  THURSDAY_START,
+  THURSDAY_TICK_SECONDS,
+  THURSDAY_UPGRADE_POINTS,
+  THURSDAY_UPGRADE_POINTS_CAP,
   WORK_COOLDOWN_MS,
   actByNumber,
   cloneDungeonMap,
@@ -38,6 +51,7 @@ export interface ActiveEvent {
   duration: number;
   factor?: number;
   cooldownFactor?: number;
+  points?: number; // se acredita al expirar, nunca al empezar (§2.4)
 }
 
 export interface CurrentMonster extends DungeonMonster {
@@ -81,6 +95,10 @@ export interface GameState {
   dungeonMonsterHealth: Record<string, number>;
   thursdayModeUnlocked: boolean;
   thursdayTime: number;
+  thursdayHoursScored: number;
+  thursdayUpgradesScored: number;
+  favorOficina: number;
+  emergencyCooldownUntil: number;
   buenFindePoints: number;
   fridayLevel: number;
   fridayUnlocked: boolean;
@@ -147,6 +165,10 @@ export function createInitialState(): GameState {
     dungeonMonsterHealth: {},
     thursdayModeUnlocked: false,
     thursdayTime: 0,
+    thursdayHoursScored: 0,
+    thursdayUpgradesScored: 0,
+    favorOficina: 0,
+    emergencyCooldownUntil: 0,
     buenFindePoints: 0,
     fridayLevel: 0,
     fridayUnlocked: false,
@@ -185,6 +207,14 @@ export function validateGameValues(state: GameState): number {
   state.lastDonateTime = normalizeInteger(state.lastDonateTime);
   state.currentDialogueIndex = normalizeInteger(state.currentDialogueIndex);
   state.thursdayTime = normalizeInteger(state.thursdayTime);
+  // Migración v2/v3: los campos nuevos del jueves arrancan en 0 y el FO se clampea al tope.
+  state.thursdayHoursScored = Math.min(
+    normalizeInteger(state.thursdayHoursScored),
+    Math.floor((THURSDAY_END - THURSDAY_START) / 3600)
+  );
+  state.thursdayUpgradesScored = Math.min(normalizeInteger(state.thursdayUpgradesScored), THURSDAY_UPGRADE_POINTS_CAP);
+  state.favorOficina = Math.min(normalizeInteger(state.favorOficina), FO_MAX);
+  state.emergencyCooldownUntil = normalizeInteger(state.emergencyCooldownUntil);
   state.buenFindePoints = normalizeInteger(state.buenFindePoints);
   state.fridayLevel = normalizeInteger(state.fridayLevel);
   state.fridayEndTime = normalizeInteger(state.fridayEndTime);
@@ -212,6 +242,23 @@ export function validateGameValues(state: GameState): number {
     state.activeThursdayEvents = [];
     fixes += 1;
   }
+  // Normaliza eventos de saves v2/v3: nombre conocido, `duration` acotada a la del evento
+  // (tope 240 ticks), `type` válido y puntos de §2.4 cuando el save no los traía.
+  const knownThursdayEvents = new Map(THURSDAY_EVENTS.map(template => [template.name, template]));
+  state.activeThursdayEvents = state.activeThursdayEvents
+    .filter(event => Boolean(event) && typeof event === 'object' && (knownThursdayEvents.has(event.name) || event.name === 'Bendición'))
+    .map(event => {
+      const template = knownThursdayEvents.get(event.name);
+      const maxDuration = template ? template.duration : BLESSING_DURATION_S;
+      event.type = template ? template.type : 'blessing';
+      event.duration = Math.min(Math.max(normalizeInteger(event.duration, maxDuration), 1), maxDuration);
+      event.points = normalizeInteger(event.points, template?.points ?? 0);
+      if (event.factor !== undefined) event.factor = normalizeFloat(event.factor, template?.factor ?? 1);
+      if (event.cooldownFactor !== undefined) {
+        event.cooldownFactor = normalizeFloat(event.cooldownFactor, template?.cooldownFactor ?? 1);
+      }
+      return event;
+    });
   if (!state.persistentBonuses || typeof state.persistentBonuses !== 'object') {
     state.persistentBonuses = { cps: 1.0 };
     fixes += 1;
@@ -355,8 +402,10 @@ export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
   state.charisma += upgrade.charismaIncrease || 0;
   state.coffeeStrength += upgrade.coffeeStrengthIncrease || 0;
 
-  if (state.thursdayModeUnlocked) {
-    earnBuenFindePoints(state, 'completar_upgrade');
+  // §2.2: +30 por mejora comprada durante el jueves, con tope de 10 por jueves.
+  if (isThursdayActive(state) && state.thursdayUpgradesScored < THURSDAY_UPGRADE_POINTS_CAP) {
+    state.thursdayUpgradesScored += 1;
+    addThursdayPoints(state, THURSDAY_UPGRADE_POINTS);
   }
   return { ok: true, messages: [`Compraste ${upgrade.name}. CPS: ${state.cps}.`] };
 }
@@ -650,7 +699,6 @@ export function fightBoss(state: GameState, now = Date.now()): ActionResult {
     state.currentBoss = null;
     messages.push(`🏆 ¡Victoria! Derrotaste a ${boss.name}. +${boss.reward} café.`);
     messages.push(...checkAchievements(state));
-    if (state.thursdayModeUnlocked) earnBuenFindePoints(state, 'derrotar_boss');
   }
   return { ok: true, messages };
 }
@@ -690,7 +738,7 @@ export function toggleThursday(state: GameState): ActionResult {
     return { ok: false, messages: getThursdayLockedMessage(state) };
   }
   if (state.thursdayTime === 0) {
-    state.thursdayTime = 32400;
+    state.thursdayTime = THURSDAY_START;
     return {
       ok: true,
       messages: [
@@ -706,45 +754,70 @@ export function toggleThursday(state: GameState): ActionResult {
 }
 
 export function getRequiredFridayPoints(state: GameState): number {
-  return BASE_FRIDAY_POINTS * Math.pow(2, state.fridayLevel);
+  return FRIDAY_THRESHOLDS[Math.min(state.fridayLevel, FRIDAY_THRESHOLDS.length - 1)];
 }
 
-export function earnBuenFindePoints(state: GameState, action: string): void {
-  if (!state.thursdayModeUnlocked) return;
-  const points = THURSDAY_POINTS[action] ?? 0;
+// Jueves activo = reloj corriendo (§2.5); el Finde lo pausa y limpia los eventos.
+export function isThursdayActive(state: GameState): boolean {
+  return state.thursdayModeUnlocked && state.thursdayTime > 0 && state.thursdayTime < THURSDAY_END;
+}
+
+function addThursdayPoints(state: GameState, points: number): void {
+  if (points <= 0) return;
   state.buenFindePoints = Math.max(0, state.buenFindePoints + points);
   if (state.buenFindePoints > state.thursdayStats.bestPointsRecord) {
     state.thursdayStats.bestPointsRecord = state.buenFindePoints;
   }
 }
 
-// Un tick del jueves: avanza el reloj de juego una sola vez y resuelve eventos/ciclo.
+// El tope de §2.5 se aplica sobre el FO ya sumado: ningún ingreso puede pasar de FO_MAX.
+function addFavorOficina(state: GameState, amount: number): void {
+  state.favorOficina = Math.min(FO_MAX, normalizeInteger(state.favorOficina) + amount);
+}
+
+// +250 por cada hora de juego completada: floor((reloj − 09:00) / 3600) contra lo ya pagado.
+function scoreThursdayHours(state: GameState): void {
+  const hoursTotal = Math.floor((THURSDAY_END - THURSDAY_START) / 3600);
+  const hoursElapsed = Math.min(Math.floor((state.thursdayTime - THURSDAY_START) / 3600), hoursTotal);
+  const pending = hoursElapsed - state.thursdayHoursScored;
+  if (pending <= 0) return;
+  state.thursdayHoursScored += pending;
+  addThursdayPoints(state, pending * THURSDAY_HOUR_POINTS);
+}
+
+function eventEndMessage(event: ActiveEvent): string {
+  const template = THURSDAY_EVENTS.find(t => t.name === event.name);
+  return template ? template.onEnd : `✅ Terminó ${event.name}.`;
+}
+
+// Un tick del jueves: reloj +30 s de juego, expiraciones, horas, evento y cierre.
 // El reloj se pausa durante el Buen Finde (design §2.1).
 export function tickThursday(state: GameState, random: () => number = Math.random): string[] {
   if (!state.thursdayModeUnlocked || state.thursdayTime === 0) return [];
   if (state.fridayUnlocked) return [];
   const messages: string[] = [];
   state.thursdayTime += THURSDAY_TICK_SECONDS;
-  state.thursdayStats.totalThursdayTime += THURSDAY_TICK_SECONDS;
+  // Se cuentan ticks reales (1 por tick); las duraciones de evento no se escalan (§2.4).
+  state.thursdayStats.totalThursdayTime += 1;
 
   state.activeThursdayEvents = state.activeThursdayEvents.filter(event => {
-    // duration se expresa en segundos reales (1 por tick); los valores nuevos llegan en la iteración 2 (design §2.4)
     event.duration -= 1;
-    if (event.duration <= 0) {
-      messages.push(`✅ Evento terminado: ${event.name}`);
-      return false;
-    }
-    return true;
+    if (event.duration > 0) return true;
+    // Los puntos (y el FO de la maldición) se acreditan al expirar, nunca al empezar.
+    addThursdayPoints(state, event.points ?? 0);
+    if (event.type === 'curse') addFavorOficina(state, FO_PER_CURSE);
+    messages.push(eventEndMessage(event));
+    return false;
   });
 
-  // Un chequeo cada THURSDAY_EVENT_CHECK_INTERVAL ticks (el intervalo está en ticks,
-  // el reloj en segundos de juego: 60 ticks × 30 s = 1.800 s de juego → 30 chequeos).
-  const eventCheckSeconds = THURSDAY_EVENT_CHECK_INTERVAL * THURSDAY_TICK_SECONDS;
-  if (state.thursdayTime % eventCheckSeconds === 0 && random() < THURSDAY_EVENT_PROBABILITY) {
+  scoreThursdayHours(state);
+
+  // 30 chequeos por jueves: 1.800 ticks / 60 (§2.4).
+  if (state.thursdayStats.totalThursdayTime % THURSDAY_EVENT_CHECK_INTERVAL === 0 && random() < THURSDAY_EVENT_PROBABILITY) {
     messages.push(...triggerThursdayEvent(state, random));
   }
 
-  if (state.thursdayTime >= 86400) {
+  if (state.thursdayTime >= THURSDAY_END) {
     messages.push(...completeThursday(state));
   }
   return messages;
@@ -756,41 +829,55 @@ export function triggerThursdayEvent(state: GameState, random: () => number = Ma
   for (const template of THURSDAY_EVENTS) {
     cumulative += template.probability;
     if (rand <= cumulative) {
+      // Máximo 1 activo por tipo: el chequeo se descarta, no se reemplaza por otro (§2.4).
+      if (state.activeThursdayEvents.some(event => event.name === template.name)) return [];
       state.activeThursdayEvents.push({
         name: template.name,
         type: template.type,
         duration: template.duration,
         factor: template.factor,
-        cooldownFactor: template.cooldownFactor
+        cooldownFactor: template.cooldownFactor,
+        points: template.points
       });
       state.thursdayStats.eventsEncountered[template.name] = (state.thursdayStats.eventsEncountered[template.name] || 0) + 1;
-      if (template.type === 'curse') {
-        earnBuenFindePoints(state, 'sobrevivir_evento');
-      }
-      return [template.message];
+      return [template.onStart];
     }
   }
   return [];
 }
 
-export function completeThursday(state: GameState): string[] {
+export function completeThursday(state: GameState, now = Date.now()): string[] {
   state.thursdayStats.thursdaysSurvived += 1;
-  if (state.buenFindePoints >= getRequiredFridayPoints(state)) {
-    return unlockFriday(state);
+  const points = state.buenFindePoints;
+  const required = getRequiredFridayPoints(state);
+  addFavorOficina(state, FO_PER_THURSDAY);
+  if (points >= required) {
+    return unlockFriday(state, now);
   }
-  return resetThursday(state);
+  // Fallo: arrastre del 30% y reloj a las 09:00; los eventos se limpian (§2.3).
+  state.buenFindePoints = Math.floor(points * THURSDAY_POINT_RETENTION_RATIO);
+  resetThursdayClock(state);
+  return [
+    `🕛 Se terminó el jueves. Juntaste ${points} de ${required} puntos.`,
+    `Te quedan ${state.buenFindePoints} puntos de arrastre para el próximo intento.`,
+    'El reloj vuelve a las 09:00. El jueves nunca termina.'
+  ];
 }
 
-export function unlockFriday(state: GameState): string[] {
+export function unlockFriday(state: GameState, now = Date.now()): string[] {
+  const points = state.buenFindePoints;
+  const required = getRequiredFridayPoints(state);
   state.fridayUnlocked = true;
   state.fridayLevel += 1;
   state.thursdayStats.fridaysUnlocked += 1;
-  state.fridayEndTime = Date.now() + FRIDAY_DURATION_MS;
-  state.thursdayTime = 32400; // reinicia el ciclo para no re-desbloquear
-  state.activeThursdayEvents = [];
+  state.buenFindePoints = 0;
+  addFavorOficina(state, FO_PER_FRIDAY);
+  resetThursdayClock(state);
+  state.fridayEndTime = now + FRIDAY_DURATION_MS;
   const messages = [
     '🎉 ¡BUEN FINDE DESBLOQUEADO!',
-    `Has alcanzado el nivel ${state.fridayLevel} de Buen Finde (+200% CPS por 2 horas).`
+    `Cerraste el jueves con ${points} puntos (umbral ${required}). Nivel ${state.fridayLevel} de Finde.`,
+    'Ahora sí: 10 minutos de ×3 CPS. Aprovechá.'
   ];
   messages.push(...checkPostGameCompletion(state));
   return messages;
@@ -807,15 +894,33 @@ function checkPostGameCompletion(state: GameState): string[] {
 export function endFriday(state: GameState): string[] {
   state.fridayUnlocked = false;
   state.fridayEndTime = 0;
-  return ['⏰ El Buen Finde ha terminado. Vuelta al jueves...', ...resetThursday(state)];
+  const messages = [
+    '⏰ Se terminó el Buen Finde. Vuelta al jueves.',
+    // TODO(design): §4.2 pide "Café producido durante el finde: {cafe}". El motor no
+    // trackea esa producción y el contador no está entre los campos de §6.
+    `Nivel ${state.fridayLevel} conservado.`
+  ];
+  return [...messages, ...resetThursday(state)];
 }
 
 export function resetThursday(state: GameState): string[] {
-  state.thursdayTime = 32400;
-  state.buenFindePoints = Math.floor(state.buenFindePoints * THURSDAY_POINT_RETENTION_RATIO);
-  state.activeThursdayEvents = [];
+  // §2.3: después del Finde se vuelve a las 09:00 con 0 puntos; el 30% de retención
+  // es solo para un jueves fallido (lo aplica completeThursday).
+  state.buenFindePoints = 0;
   state.fridayEndTime = 0;
-  return [`🔄 Nuevo jueves. Puntos Buen Finde: ${state.buenFindePoints}/${getRequiredFridayPoints(state)}.`];
+  resetThursdayClock(state);
+  return [
+    `🔄 Nuevo jueves, 09:00. Arrastre: ${state.buenFindePoints} puntos.`,
+    'Eventos limpios. A darle otra vez.'
+  ];
+}
+
+// Vuelve el reloj a las 09:00 sin tocar puntos ni nivel de Finde.
+function resetThursdayClock(state: GameState): void {
+  state.thursdayTime = THURSDAY_START;
+  state.activeThursdayEvents = [];
+  state.thursdayHoursScored = 0;
+  state.thursdayUpgradesScored = 0;
 }
 
 export function getThursdayClock(state: GameState): string {
@@ -839,24 +944,26 @@ export function getThursdayReport(state: GameState, now = Date.now()): string[] 
     return getThursdayLockedMessage(state);
   }
 
-  const required = getRequiredFridayPoints(state);
-  const remainingThursday = 86400 - state.thursdayTime;
-  const lines: string[] = [
-    `⏰ FELIZ JUEVES — ${getThursdayClock(state)} (faltan ${formatGameDuration(remainingThursday)})`,
-    `Buen Finde: ${state.buenFindePoints}/${required} puntos | Nivel ${state.fridayLevel}`
-  ];
-  // TODO(iteración 2): Favor de Oficina (design §2.5)
-
   const fridayActive = state.fridayUnlocked && state.fridayEndTime > now;
   if (fridayActive) {
-    // Design §4.1 (Finde activo): el reloj del jueves está pausado y no hay eventos.
+    // Design §4.1 (Finde activo): reloj pausado y sin eventos, panel de tres líneas.
     const remainingFriday = Math.max(0, Math.ceil((state.fridayEndTime - now) / 1000));
     const minutes = String(Math.floor(remainingFriday / 60)).padStart(2, '0');
     const seconds = String(remainingFriday % 60).padStart(2, '0');
-    lines.push(`🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan ${minutes}:${seconds}`);
-    // TODO(iteración 2): Favor de Oficina | Nivel {n} de Finde (design §2.5).
-    lines.push(`Al terminar volvés al jueves a las 09:00 con 0 puntos. El nivel ${state.fridayLevel} se conserva.`);
+    return [
+      `🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan ${minutes}:${seconds}`,
+      `Favor de Oficina: ${state.favorOficina}/${FO_MAX} | Nivel ${state.fridayLevel} de Finde`,
+      `Al terminar volvés al jueves a las 09:00 con 0 puntos. El nivel ${state.fridayLevel} se conserva.`
+    ];
   }
+
+  const required = getRequiredFridayPoints(state);
+  const remainingThursday = THURSDAY_END - state.thursdayTime;
+  const lines: string[] = [
+    `⏰ FELIZ JUEVES — ${getThursdayClock(state)} (faltan ${formatGameDuration(remainingThursday)})`,
+    `Buen Finde: ${state.buenFindePoints}/${required} puntos | Nivel ${state.fridayLevel}`,
+    `Favor de Oficina: ${state.favorOficina}/${FO_MAX}`
+  ];
 
   lines.push('Eventos activos:');
   if (state.activeThursdayEvents.length) {
@@ -884,21 +991,49 @@ function describeEventEffect(event: ActiveEvent): string {
 }
 
 export function useBlessing(state: GameState): ActionResult {
-  if (!state.thursdayModeUnlocked) return { ok: false, messages: ['El Feliz Jueves Mode no está activo.'] };
-  if (state.buenFindePoints < 100) return { ok: false, messages: ['Necesitas 100 puntos Buen Finde para una bendición.'] };
-  state.buenFindePoints -= 100;
-  state.activeThursdayEvents.push({ name: 'Bendición', type: 'blessing', duration: 600, factor: 2.0 });
-  return { ok: true, messages: ['🙏 Bendición usada: +100% CPS por 10 min.'] };
+  if (!isThursdayActive(state)) return { ok: false, messages: ['El Feliz Jueves Mode no está activo.'] };
+  const activeBlessings = state.activeThursdayEvents.filter(event => event.name === 'Bendición').length;
+  if (activeBlessings >= BLESSING_MAX_ACTIVE) {
+    return { ok: false, messages: ['🙏 Ya hay una bendición activa. Esperá a que termine.'] };
+  }
+  if (state.favorOficina < BLESSING_COST_FO) {
+    return {
+      ok: false,
+      messages: [`🙏 Necesitás ${BLESSING_COST_FO} de Favor de Oficina (tenés ${state.favorOficina}). Sobreviví maldiciones para ganarlo.`]
+    };
+  }
+  state.favorOficina -= BLESSING_COST_FO;
+  state.activeThursdayEvents.push({
+    name: 'Bendición',
+    type: 'blessing',
+    duration: BLESSING_DURATION_S,
+    factor: 2.0,
+    points: 0
+  });
+  return {
+    ok: true,
+    messages: [`🙏 Bendición usada: ×2 CPS por 10 minutos. Favor de Oficina: ${state.favorOficina}/${FO_MAX}.`]
+  };
 }
 
-export function emergencyCoffee(state: GameState): ActionResult {
-  if (!state.thursdayModeUnlocked) return { ok: false, messages: ['El Feliz Jueves Mode no está activo.'] };
-  if (state.buenFindePoints < 50) return { ok: false, messages: ['Necesitas 50 puntos Buen Finde.'] };
-  state.buenFindePoints -= 50;
+export function emergencyCoffee(state: GameState, now = Date.now()): ActionResult {
+  if (!isThursdayActive(state)) return { ok: false, messages: ['El Feliz Jueves Mode no está activo.'] };
+  if (now < state.emergencyCooldownUntil) {
+    const remaining = Math.ceil((state.emergencyCooldownUntil - now) / 1000);
+    return { ok: false, messages: [`⏳ El café de emergencia está en enfriamiento: ${remaining}s.`] };
+  }
+  if (state.favorOficina < EMERGENCY_COST_FO) {
+    return { ok: false, messages: [`☕ Necesitás ${EMERGENCY_COST_FO} de Favor de Oficina (tenés ${state.favorOficina}).`] };
+  }
+  state.favorOficina -= EMERGENCY_COST_FO;
+  state.emergencyCooldownUntil = now + EMERGENCY_COOLDOWN_MS;
   const amount = 100 + Math.floor(state.cps * 60);
+  // Rescate, no progreso: suma a `coffee` pero nunca a `totalCoffee` (§2.5).
   state.coffee += amount;
-  state.totalCoffee += amount;
-  return { ok: true, messages: [`☕ Café de emergencia: +${amount} café.`] };
+  return {
+    ok: true,
+    messages: [`☕ Café de emergencia: +${amount} café. Favor de Oficina: ${state.favorOficina}/${FO_MAX}.`]
+  };
 }
 
 // ── Roguelike post-postgame ───────────────────────────────────────────
