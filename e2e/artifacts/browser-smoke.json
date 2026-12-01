@@ -1,5 +1,7 @@
 {
-  "generatedAt": "2026-12-01T15:54:35.805Z",
+  "generatedAt": "2026-12-01T15:58:12.303Z",
+  "baseCommit": "edefcaf",
+  "baseBranch": "develop",
   "url": "http://127.0.0.1:8123/Coffee-World/",
   "distDir": "angular-app\\dist\\angular-app\\browser",
   "browser": "Edg/158.0.4370.45",
