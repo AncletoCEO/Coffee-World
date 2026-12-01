@@ -26,9 +26,19 @@ Baseline de tests que **no** son de QA:
 
 | Suite | Comando | Resultado |
 |---|---|---|
-| Motor (raíz) | `npm.cmd test` | **47/47 ✅** |
-| Angular | `cd angular-app; npm.cmd test -- --watch=false` | **65/65 ✅** |
+| Motor (raíz) | `npm.cmd test` | **78/78 ✅** (47 de `game-engine.spec` + 31 de `commands.spec`) |
+| Angular | `cd angular-app; npm.cmd test -- --watch=false` | **132/132 ✅** (78 del motor duplicados por P1-06 + 54 de Angular/terminal) |
 | Build producción | `npm.cmd run build -- --base-href ./` | ✅ 211 kB, `<base href="./">` |
+
+**Delta de tests E2E entre cf4f474 y f4838d5 (para Review):** se pasó de 19 a
+22 tests. Los 3 nuevos son:
+
+1. `G-P1-8`: el monstruo conserva la vida por tile y no se ataca desde lejos.
+2. `G-P0-4`: el guion imprime el mensaje completo y `story N` lo relee.
+3. `G-P0-2/G-P1-11`: el jueves corre a 30 s por tick (1.800 ticks) y el panel informa.
+
+Los 19 anteriores ya estaban en cf4f474 (14 de partida/persistencia + 5 de
+transcripción); no se eliminó ni relajó ninguno.
 
 El harness corre en ~1,5 s, no requiere navegador y no mockea reglas: importa
 `createInitialState`, `produceCoffee`, `tickThursday`, `serializeState`,
@@ -150,8 +160,8 @@ Leyenda: ✅ cumple · ❌ falla · ⚠️ cumple con observación.
 
 | ID | Caso | Esperado | Obtenido | Estado |
 |---|---|---|---|---|
-| QA-49 | Tests de motor | 47 ✅ | ✅ | ✅ |
-| QA-50 | Tests Angular | 65 ✅ | ✅ | ✅ |
+| QA-49 | Tests de motor | 78 ✅ | ✅ 78/78 | ✅ |
+| QA-50 | Tests Angular | 132 ✅ | ✅ 132/132 | ✅ |
 | QA-51 | Build de producción | 211 kB, base relativa | ✅ | ✅ |
 | QA-52 | CI en PR | `pull_request` a main/develop | ✅ presente | ✅ |
 | QA-53 | Deploys serializados | `concurrency` + dispatch | ✅ presentes | ✅ |
@@ -178,7 +188,7 @@ continuo. Estado al `edefcaf`: 9 cerrados, 5 abiertos.
 | B-11 | `jueves` no informa (G-P1-11) | P1 | Dev | **Cerrado** (#26: panel con hora, puntos, eventos y Finde) |
 | B-12 | `reset confirm` duplicado | P2 | Dev | **Abierto** |
 | B-13 | CI sin `pull_request`/`concurrency` (P0-02/P0-03) | P0 pipeline | DevOps | **Cerrado** (#19) |
-| B-14 | `README.md` desactualizado (P1-04) | P1 | Design | **Abierto**: dice 60 tests de Angular; hoy son 65 |
+| B-14 | `README.md` desactualizado (P1-04) | P1 | Design | **Abierto**: dice 60 tests de Angular; hoy son 132 |
 
 ### 4.1 Detalle de los abiertos
 
@@ -214,7 +224,7 @@ continuo. Estado al `edefcaf`: 9 cerrados, 5 abiertos.
 - **Obtenido:** comando (`Juego reseteado.`) + servicio (`Juego reseteado. Nueva partida.`).
 
 #### B-14 — `README.md` desactualizado (P1-04)
-- **Obtenido:** `README.md:77` dice “Angular: 60 tests”; la medición es 65/65.
+- **Obtenido:** `README.md:77` dice “Angular: 60 tests”; la medición es 132/132.
 
 ### 4.2 Cerrados y verificados por QA
 
