@@ -1,12 +1,15 @@
 // Procesador de comandos de la terminal CLI. Puro respecto del DOM.
 import {
   DIALOGUES,
-  DUNGEON_ALIASES,
   INITIAL_UPGRADES,
   POST_GAME_COMPLETION_FRIDAY_LEVEL,
   UPGRADE_ALIASES,
   DEV_SECRET,
-  actByNumber
+  actByNumber,
+  findDungeonKey,
+  getDungeonAlias,
+  getDungeonByKey,
+  getDungeonList
 } from './content';
 import {
   GameState,
@@ -14,6 +17,7 @@ import {
   buyUpgrade,
   checkAchievements,
   checkThursdayUnlock,
+  describeRogueEvent,
   donate,
   emergencyCoffee,
   enterDungeon,
@@ -26,11 +30,14 @@ import {
   getDungeonMap,
   getMailCooldown,
   getPendingBoss,
+  getPlayerDamage,
+  getPlayerMaxHealth,
   getRequiredFridayPoints,
   getThursdayClock,
   getThursdayReport,
   getUpgradeCost,
   isBossAvailable,
+  isBossDefeated,
   isDungeonUnlocked,
   movePlayer,
   processRoguelikeEvent,
@@ -116,7 +123,13 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     case 'blessing': return merge(useBlessing(state), { save: true });
     case 'emergency': return merge(emergencyCoffee(state, ctx.now), { save: true });
     case 'rogue':
-    case 'buenf': return merge(enterRoguelikeMode(state, ctx.now), { save: true });
+    case 'buenf': {
+      const result = enterRoguelikeMode(state, ctx.now);
+      const messages = [...result.messages];
+      // Review #39: con una run activa, además del aviso se re-emite el evento en curso.
+      if (!result.ok && state.roguelikeModeActive) messages.push(...describeRogueEvent(state));
+      return { messages, save: true };
+    }
     case 'risk': return merge(processRoguelikeEvent(state, true, ctx.random, ctx.now), { save: true });
     case 'safe': return merge(processRoguelikeEvent(state, false, ctx.random, ctx.now), { save: true });
     case 'endrun': return merge(retireRoguelikeRun(state, ctx.now), { save: true });
@@ -162,6 +175,7 @@ function status(state: GameState): CommandResult {
   const lines = [
     `Café: ${Math.floor(state.coffee)} | CPS: ${Math.floor(state.cps)} | Total: ${Math.floor(state.totalCoffee)}`,
     `Carisma: ${state.charisma} | Fuerza Cafetera: ${state.coffeeStrength}`,
+    `🫀 Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`,
     `Acto ${act}: ${actByNumber(act).name} (${progress}%) | Bosses derrotados: ${state.defeatedBosses.length}/6`,
     `Logros: ${state.achievements.length}`
   ];
@@ -202,13 +216,25 @@ function list(state: GameState, target: string): CommandResult {
 }
 
 function boss(state: GameState): CommandResult {
+  const health = `🫀 Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`;
   if (state.currentBoss) {
-    const dps = Math.max(1, Math.floor((state.charisma + state.coffeeStrength) * 0.5));
-    return { messages: [`Boss: ${state.currentBoss.name} | Vida: ${state.currentBoss.health}/${state.currentBoss.maxHealth} | Daño: ${dps}`] };
+    const damage = getPlayerDamage(state, true);
+    return {
+      messages: [
+        `Boss: ${state.currentBoss.name} | Vida: ${state.currentBoss.health}/${state.currentBoss.maxHealth} | Daño: ${damage}`,
+        health
+      ]
+    };
   }
   const pending = getPendingBoss(state);
-  if (pending) return { messages: [`Boss pendiente: ${pending.name} en ${pending.dungeon}. ¡Ve a enfrentarlo!`] };
-  return { messages: ['No hay boss activo.'] };
+  if (pending) {
+    const dungeon = getDungeonByKey(pending.dungeon);
+    const messages = [`👑 ${pending.name} te espera en ${dungeon ? dungeon.displayName : 'su mazmorra'}.`];
+    if (dungeon) messages.push(`   Escribí: explore ${getDungeonAlias(dungeon)}`);
+    messages.push(health);
+    return { messages };
+  }
+  return { messages: ['No hay boss activo.', health] };
 }
 
 function reset(state: GameState, target: string): CommandResult {
@@ -254,9 +280,11 @@ function map(state: GameState): CommandResult {
 }
 
 function explore(state: GameState, target: string): CommandResult {
-  const key = DUNGEON_ALIASES[target.toLowerCase()];
+  // §5.2: una sola resolución para clave interna, `displayName` y alias (con o sin tildes).
+  const key = findDungeonKey(target);
   if (!key) {
-    return { messages: ['Mazmorras: sala reuniones, cafeteria oscura, casa damian, bodega secreta, posada perros, oficina central.'] };
+    const names = getDungeonList().map(dungeon => getDungeonAlias(dungeon)).join(', ');
+    return { messages: [`Mazmorras: ${names}.`] };
   }
   return merge(enterDungeon(state, key), { save: true });
 }
@@ -271,14 +299,24 @@ function go(state: GameState, target: string): CommandResult {
 }
 
 function dungeons(state: GameState): CommandResult {
-  const entries = Object.keys(state.dungeonMaps).filter(key => isDungeonUnlocked(state, key));
-  if (!entries.length) return { messages: ['Ninguna mazmorra disponible aún.'] };
-  const lines = entries.map(key => {
+  // §5.2: `displayName` + comando copiable + estado; nunca la clave interna.
+  const lines = Object.keys(state.dungeonMaps).map(key => {
+    const dungeon = getDungeonByKey(key);
     const boss = state.bosses.find(b => b.dungeon === key);
-    const flag = boss && isBossAvailable(state, boss) ? ' ⚔️' : '';
-    return `- ${key}${flag}`;
+    const displayName = dungeon ? dungeon.displayName : key;
+    const command = dungeon ? `explore ${getDungeonAlias(dungeon)}` : key;
+    let statusLine = '';
+    if (boss && isBossDefeated(state, boss.name)) {
+      statusLine = '✅ completada';
+    } else if (!isDungeonUnlocked(state, key)) {
+      statusLine = `🔒 acto ${boss ? boss.act : 1}`;
+    } else if (boss && isBossAvailable(state, boss)) {
+      statusLine = '⚔️ jefe disponible';
+    }
+    // TODO(design): §5.2 no fija el estado de una mazmorra abierta con el jefe aún sin spawnear.
+    return `- ${displayName} — ${command}${statusLine ? ` — ${statusLine}` : ''}`;
   });
-  return { messages: ['Mazmorras disponibles:', ...lines] };
+  return { messages: ['Mazmorras:', ...lines] };
 }
 
 function fight(state: GameState, ctx: CommandContext): CommandResult {
@@ -305,11 +343,13 @@ function runDevCommand(state: GameState, action: string, target: string, ctx: Co
         '🔧 addachievement [n] | clearachievements | godmode | devinfo',
         '🔧 tickthursday | setpostgame'
       ] };
-    case 'devinfo':
+    case 'devinfo': {
+      const dungeon = state.currentDungeonKey ? getDungeonByKey(state.currentDungeonKey) : undefined;
       return { messages: [
-        `🔧 Dev: ON | Dungeon: ${state.currentDungeonKey ?? 'ninguna'} | Boss: ${state.currentBoss?.name ?? 'ninguno'}`,
+        `🔧 Dev: ON | Dungeon: ${dungeon ? dungeon.displayName : 'ninguna'} | Boss: ${state.currentBoss?.name ?? 'ninguno'}`,
         `🔧 Bosses: ${state.defeatedBosses.length}/6 | Acto: ${getCurrentAct(state)} | Logros: ${state.achievements.length}`
       ] };
+    }
     case 'setcoffee': state.coffee = parseInt(target, 10) || 0; return { messages: [`🔧 Café = ${state.coffee}`], save: true };
     case 'settotal': state.totalCoffee = parseInt(target, 10) || 0; return { messages: [`🔧 Total = ${state.totalCoffee}`], save: true };
     case 'setcps': state.cps = parseInt(target, 10) || 0; return { messages: [`🔧 CPS = ${state.cps}`], save: true };
@@ -328,7 +368,8 @@ function runDevCommand(state: GameState, action: string, target: string, ctx: Co
       state.currentBoss = { ...boss, health: boss.maxHealth };
       state.inDungeon = true;
       state.currentDungeonKey = boss.dungeon;
-      return { messages: [`🔧 ${boss.name} spawneado en ${boss.dungeon}.`], save: true };
+      const dungeon = getDungeonByKey(boss.dungeon);
+      return { messages: [`🔧 ${boss.name} spawneado en ${dungeon ? dungeon.displayName : boss.dungeon}.`], save: true };
     }
     case 'defeatboss': {
       const boss = state.bosses.find(b => b.name.toLowerCase().includes(target.toLowerCase()));

@@ -52,6 +52,8 @@ export interface Dialogue {
   message: string;
   narrator: string;
   threshold: number; // café total absoluto para mostrarlo
+  // Gate opcional por jefes derrotados (design §5.1): el epílogo del acto 6 usa 6.
+  requiresBosses?: number;
 }
 
 // ── Actos ─────────────────────────────────────────────────────────────
@@ -100,11 +102,11 @@ export const UPGRADE_ALIASES: Record<string, string> = {
 
 // ── Bosses ────────────────────────────────────────────────────────────
 export const INITIAL_BOSSES: Boss[] = [
-  { name: 'Damián Rebelde', health: 200, maxHealth: 200, reward: 100, spawnAt: 750, dungeon: 'salaReuniones', act: 1 },
-  { name: 'Crisis de Arganaraz', health: 400, maxHealth: 400, reward: 200, spawnAt: 4000, dungeon: 'cafeteriaOscura', act: 2 },
-  { name: 'Minion de Lucía', health: 600, maxHealth: 600, reward: 400, spawnAt: 8500, dungeon: 'casaDamian', act: 3 },
-  { name: 'Sonrisa Inquebrantable', health: 1000, maxHealth: 1000, reward: 800, spawnAt: 17500, dungeon: 'bodegaSecreta', act: 4 },
-  { name: 'Niebla Azul', health: 1500, maxHealth: 1500, reward: 1200, spawnAt: 27500, dungeon: 'posadaPerros', act: 5 },
+  { name: 'Damián Rebelde', health: 200, maxHealth: 200, reward: 100, spawnAt: 3600, dungeon: 'salaReuniones', act: 1 },
+  { name: 'Crisis de Arganaraz', health: 400, maxHealth: 400, reward: 200, spawnAt: 8100, dungeon: 'cafeteriaOscura', act: 2 },
+  { name: 'Minion de Lucía', health: 600, maxHealth: 600, reward: 400, spawnAt: 17100, dungeon: 'casaDamian', act: 3 },
+  { name: 'Sonrisa Inquebrantable', health: 1000, maxHealth: 1000, reward: 800, spawnAt: 27100, dungeon: 'bodegaSecreta', act: 4 },
+  { name: 'Niebla Azul', health: 1500, maxHealth: 1500, reward: 1200, spawnAt: 47100, dungeon: 'posadaPerros', act: 5 },
   { name: 'Lucía Final', health: 3000, maxHealth: 3000, reward: 2000, spawnAt: 47500, dungeon: 'oficinaCentral', act: 6 }
 ];
 
@@ -251,6 +253,44 @@ export const DUNGEON_ALIASES: Record<string, string> = {
   'oficina central': 'oficinaCentral'
 };
 
+// ── Resolución de mazmorras (design §5.2) ─────────────────────────────
+// Una sola normalización para clave interna, `displayName` y alias:
+// minúsculas, sin tildes, espacios colapsados y `trim`.
+export function normalizeText(value: string): string {
+  return String(value)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function getDungeonByKey(key: string): DungeonDef | undefined {
+  return DUNGEON_SOURCES.find(dungeon => dungeon.key === key);
+}
+
+// Lista de mazmorras en orden de creación (sin clonar: solo lectura).
+export function getDungeonList(): DungeonDef[] {
+  return DUNGEON_SOURCES;
+}
+
+// Comando copiable de la tabla de §5.2: `explore` + `displayName` en minúsculas.
+export function getDungeonAlias(dungeon: DungeonDef): string {
+  return dungeon.displayName.toLowerCase();
+}
+
+export function findDungeonKey(query: string): string | undefined {
+  const normalized = normalizeText(query);
+  if (!normalized) return undefined;
+  // Clave interna: `salaReuniones` → `salareuniones`.
+  const byKey = DUNGEON_SOURCES.find(dungeon => normalizeText(dungeon.key) === normalized);
+  if (byKey) return byKey.key;
+  const byDisplayName = DUNGEON_SOURCES.find(dungeon => normalizeText(dungeon.displayName) === normalized);
+  if (byDisplayName) return byDisplayName.key;
+  const alias = Object.entries(DUNGEON_ALIASES).find(([name]) => normalizeText(name) === normalized);
+  return alias ? alias[1] : undefined;
+}
+
 // ── Diálogos ──────────────────────────────────────────────────────────
 // `threshold` es café total absoluto (no relativo) para eliminar la
 // ambigüedad entre tablas de actos.
@@ -263,7 +303,7 @@ export const DIALOGUES: Dialogue[] = [
   { act: 1, threshold: 600, title: 'Guerra al Diccionario', narrator: 'Ancleto', message: "Su nueva respuesta fue 'yo havlo como quiero'. Ahora declara la guerra a la colaboración y a la gramática básica." },
   { act: 1, threshold: 750, title: 'Llamado a la Responsabilidad', narrator: 'Ancleto', message: 'He decidido crear la Lista de la Vergüenza. No como castigo, sino como recordatorio de que todos remamos juntos.' },
   { act: 1, threshold: 1000, title: 'Cruzada Global por la Excelencia', narrator: 'Ancleto', message: 'He recorrido el mundo buscando la cafetera perfecta. En Estambul negocié con comerciantes, en Kioto probé sifones alquímicos.' },
-  { act: 1, threshold: 2000, title: 'Boss del Acto 1: Damián Rebelde', narrator: 'Sistema', message: '¡Hemos completado el Acto 1! Enfrenta a Damián Rebelde en la Sala de Reuniones para desbloquear el Acto 2.' },
+  { act: 1, threshold: 3600, title: 'Boss del Acto 1: Damián Rebelde', narrator: 'Sistema', message: 'El jefe de este acto te espera: Sala de Reuniones. Escribí: explore sala de reuniones' },
 
   { act: 2, threshold: 4000, title: 'Renuncia Operística', narrator: 'Ancleto', message: 'Recibí una renuncia de Arganaraz: quiere desvincularse pero seguir cobrando. Una ópera barroca de emociones.' },
   { act: 2, threshold: 4200, title: 'Tómate un Café y Respirá', narrator: 'Ancleto', message: "Le sugerí a Arganaraz: 'Tómate un café, preparalo bien, sentate tranquilo y respirá.'" },
@@ -275,33 +315,38 @@ export const DIALOGUES: Dialogue[] = [
   { act: 2, threshold: 6800, title: 'Rituales Sufíes del Siglo XV', narrator: 'Ancleto', message: 'En Yemen, los sufíes usaban café para vigilia. El café como activo social.' },
   { act: 2, threshold: 7200, title: 'Escuelas de Sabios', narrator: 'Ancleto', message: "Siglo XVI: nacen las cafeterías en Constantinopla, centros de debate y poesía." },
   { act: 2, threshold: 7800, title: 'Integración Uruguaya', narrator: 'Ancleto', message: 'Ofrecí a Damián un equipo uruguayo de Salesforce: arquitectos, consultores y desarrolladores.' },
+  { act: 2, threshold: 8100, title: 'Boss del Acto 2: Crisis de Arganaraz', narrator: 'Sistema', message: 'El jefe de este acto te espera: Cafetería Oscura. Escribí: explore cafetería oscura' },
   { act: 2, threshold: 8200, title: 'Orden Tácita de Alejamiento', narrator: 'Arganaraz', message: "Arganaraz rechazó Salesforce: 'Me mudé a Posadas con 19 perros guardianes.'" },
   { act: 2, threshold: 8400, title: 'La Infiltración Silenciosa', narrator: 'Ancleto', message: 'Debo confesar algo terrible: Lucía lleva un año hospedándose en casa de Damián.' },
 
-  { act: 3, threshold: 8500, title: 'Sonrisa Inquebrantable', narrator: 'Ancleto', message: 'Lucía no solo vive en casa de Damián: su sonrisa inquebrantable se ha instalado en hogares de todos los empleados.' },
+  { act: 3, threshold: 8500, title: 'La Sonrisa se Instala', narrator: 'Ancleto', message: 'Lucía no solo vive en casa de Damián: su sonrisa inquebrantable se ha instalado en hogares de todos los empleados.' },
   { act: 3, threshold: 10000, title: 'También Estoy Asustado', narrator: 'Ancleto', message: 'Debo confesarte algo: también estoy asustado. Lucía posa con su sonrisa indestructible.' },
   { act: 3, threshold: 12000, title: 'Pedido de Auxilio Cafetero', narrator: 'Ancleto', message: 'Prepárate un espresso triple, necesitamos fuerza. Tu experiencia con perros guardianes es nuestra esperanza.' },
   { act: 3, threshold: 14000, title: 'Lealtad en el Universo Cafetero', narrator: 'Arganaraz', message: "Arganaraz respondió: 'No voy a soltarte la mano. Nos queda la lealtad entre quienes distinguimos un ristretto de una sonrisa falsa.'" },
   { act: 3, threshold: 16000, title: 'Resistencia con Blend Propio', narrator: 'Arganaraz', message: "'Vamos a resistir con blend propio, temple y convicción.'" },
+  { act: 3, threshold: 17100, title: 'Boss del Acto 3: Minion de Lucía', narrator: 'Sistema', message: 'El jefe de este acto te espera: Casa de Damián. Escribí: explore casa de damián' },
 
   { act: 4, threshold: 17500, title: 'El 900% de Aportes', narrator: 'Ancleto', message: 'Buenos días Damián: tu generosísima transferencia del 900% llegó con retraso por coordinación bancaria.' },
   { act: 4, threshold: 19000, title: 'Ascenso de Damián', narrator: 'Ancleto', message: 'Serás Vicepresidente Junior de Cultura Cafetera. Validarás el primer espresso y supervisarás la Lista de Vergüenza.' },
   { act: 4, threshold: 21000, title: 'Aclaración de Identidad', narrator: 'Ancleto', message: "Soy 100% real, no fake. Mi nombre es Ancleto con 'n', legalmente distinto de cualquier Anacleto." },
   { act: 4, threshold: 24000, title: 'La Pérdida de Todo', narrator: 'Ancleto', message: 'Lucía hizo desaparecer a mi esposa, mis hijos... incluso mi hámster con ojitos de espuma.' },
   { act: 4, threshold: 26000, title: 'Cuídate, No Te Queda Mucho', narrator: 'Ancleto', message: 'Te lo digo con el corazón en la mano: cuídate. Ella avanza sin prisa con esa sonrisa inquebrantable.' },
+  { act: 4, threshold: 27100, title: 'Boss del Acto 4: Sonrisa Inquebrantable', narrator: 'Sistema', message: 'El jefe de este acto te espera: Bodega Secreta. Escribí: explore bodega secreta' },
 
   { act: 5, threshold: 27500, title: 'Respuesta Automática', narrator: 'Sistema', message: 'Ancleto no está disponible. Se encuentra en misión crítica: contener la infiltración de Lucía.' },
   { act: 5, threshold: 31000, title: 'Mensaje desde las Sombras', narrator: 'Ancleto', message: 'Me escondo en la bodega, aferrado a mi taza rota. Pero sepan que Ancleto está vivo.' },
   { act: 5, threshold: 36000, title: 'Volveré con Ristretto Doble', narrator: 'Ancleto', message: 'Volveré para vengar cada grano robado y honrar la memoria de mi hámster.' },
   { act: 5, threshold: 42000, title: 'Fondos para la Victoria', narrator: 'Ancleto', message: 'Con el 900% de Damián, reforzamos defensas: tamper de acero, café colombiano y 19 perros entrenados.' },
+  { act: 5, threshold: 47100, title: 'Boss del Acto 5: Niebla Azul', narrator: 'Sistema', message: 'El jefe de este acto te espera: Posada de los Perros. Escribí: explore posada de los perros' },
 
   { act: 6, threshold: 47500, title: 'Lucía Ha Sido Neutralizada', narrator: 'Ancleto', message: '¡Misión cumplida! La amenaza de Lucía ha quedado hecha añicos. ¡Gracias Damián!' },
-  { act: 6, threshold: 55000, title: 'Defensas Baristas Exitosas', narrator: 'Ancleto', message: 'Con tamper de acero y vigilancia perruna, el último bastión de Lucía cayó esta madrugada.' },
-  { act: 6, threshold: 62000, title: 'Damián, Héroe Cafeteril', narrator: 'Ancleto', message: 'Damián, tu 900% fue la chispa de nuestra victoria. Disfruta cada sorbo como VP Junior.' },
-  { act: 6, threshold: 70000, title: 'Renacimiento de la Cultura', narrator: 'Ancleto', message: 'Los Viernes de Cupping renacieron y la cultura del café está más viva que nunca.' },
-  { act: 6, threshold: 80000, title: 'Dónde Están Ahora', narrator: 'Ancleto', message: "Recuperé mi despacho y dicto masterclasses de latte art. El hámster patrulla la Moka Express." },
-  { act: 6, threshold: 90000, title: 'Niebla Azul Misteriosa', narrator: 'Ancleto', message: 'En la última molienda, alguien divisó una ligera niebla azul sobre la pila de posos.' },
-  { act: 6, threshold: 100000, title: 'El Café es un Viaje Sin Fin', narrator: 'Ancleto', message: 'El café es un viaje sin fin. Y tal vez aquella niebla azul nos susurre que la verdadera aventura apenas comienza...' }
+  { act: 6, threshold: 47500, title: 'Boss del Acto 6: Lucía Final', narrator: 'Sistema', message: 'El jefe de este acto te espera: Oficina Central. Escribí: explore oficina central' },
+  { act: 6, threshold: 55000, title: 'Defensas Baristas Exitosas', narrator: 'Ancleto', message: 'Con tamper de acero y vigilancia perruna, el último bastión de Lucía cayó esta madrugada.', requiresBosses: 6 },
+  { act: 6, threshold: 62000, title: 'Damián, Héroe Cafeteril', narrator: 'Ancleto', message: 'Damián, tu 900% fue la chispa de nuestra victoria. Disfruta cada sorbo como VP Junior.', requiresBosses: 6 },
+  { act: 6, threshold: 70000, title: 'Renacimiento de la Cultura', narrator: 'Ancleto', message: 'Los Viernes de Cupping renacieron y la cultura del café está más viva que nunca.', requiresBosses: 6 },
+  { act: 6, threshold: 80000, title: 'Dónde Están Ahora', narrator: 'Ancleto', message: "Recuperé mi despacho y dicto masterclasses de latte art. El hámster patrulla la Moka Express.", requiresBosses: 6 },
+  { act: 6, threshold: 90000, title: 'La Niebla Azul Volvió', narrator: 'Ancleto', message: 'La niebla azul volvió a posarse sobre los posos. Esta vez no parece un jefe… parece una invitación.', requiresBosses: 6 },
+  { act: 6, threshold: 100000, title: 'El Café es un Viaje Sin Fin', narrator: 'Ancleto', message: 'El café es un viaje sin fin. Y tal vez aquella niebla azul nos susurre que la verdadera aventura apenas comienza...', requiresBosses: 6 }
 ];
 
 // ── Eventos del Feliz Jueves ──────────────────────────────────────────
@@ -333,15 +378,27 @@ export const THURSDAY_EVENTS: ThursdayEventDef[] = [
 ];
 
 // ── Constantes de juego ───────────────────────────────────────────────
-export const SAVE_VERSION = 5;   // v5: estado de la run roguelike (§3.1, §6)
+export const SAVE_VERSION = 6;   // v6: vida del jugador (§9.1) y lastSeen offline (§9.2)
 export const MAIL_COOLDOWN_MS = 120000;
 export const WORK_COOLDOWN_MS = 5000;
 export const DONATE_COOLDOWN_MS = 300000;
 export const DONATE_DURATION_MS = 60000;
 export const FIGHT_COOLDOWN_MONSTER_MS = 1000;
 export const FIGHT_COOLDOWN_BOSS_MS = 2000;
-export const MONSTER_DAMAGE_FACTOR = 0.3;
-export const BOSS_DAMAGE_FACTOR = 0.5;
+// Combate con riesgo (design §9.1): daño del jugador y contrataque del enemigo.
+export const MONSTER_DAMAGE_FACTOR = 0.4;
+export const BOSS_DAMAGE_FACTOR = 0.6;
+export const MONSTER_DAMAGE_MIN = 10;
+export const BOSS_DAMAGE_MIN = 14;
+export const PLAYER_BASE_HEALTH = 100;
+export const PLAYER_HEALTH_PER_STAT = 5;
+export const MONSTER_COUNTER_BASE = 2;
+export const MONSTER_COUNTER_PER_ACT = 2;
+export const BOSS_COUNTER_BASE = 6;
+export const BOSS_COUNTER_PER_ACT = 3;
+// Progreso offline (design §9.2): tope de 8 h y umbral de aviso de 60 s.
+export const OFFLINE_MAX_MS = 8 * 60 * 60 * 1000;
+export const OFFLINE_MIN_SECONDS = 60;
 // Reloj del Feliz Jueves (design §2.1 / §6): segundos de juego que avanza el reloj
 // por cada tick real de 1 s. 09:00→24:00 = 54.000 s / 30 = 1.800 ticks = 30 min reales.
 export const THURSDAY_START = 32400;              // 09:00
