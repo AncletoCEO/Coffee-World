@@ -692,15 +692,17 @@ describe('Roguelike (design §3)', () => {
     const messages: string[] = [];
     for (let i = 0; i < 4; i++) {
       messages.push(...processRoguelikeEvent(state, true, () => 0.99, 1000).messages);
+      if (!state.roguelikeModeActive) break;
     }
 
     expect(state.roguelikeResource).toBe(-10);    // 80 −20 −25 −30 −15
-    expect(state.roguelikeEventIndex).toBe(4);    // el quinto evento nunca se resuelve
+    expect(state.roguelikeEventIndex).toBe(ROGUE_EVENTS); // run cerrada, sin evento pendiente
     expect(state.roguelikeModeActive).toBe(false);
     expect(state.roguelikeWins).toBe(0);
     expect(state.roguelikeDefeats).toBe(1);
     expect(state.persistentBonuses.cps).toBe(1);
     expect(messages.join('\n')).toContain('💀 PARTIDA PERDIDA en "Oportunidad de Boost": la Reserva llegó a 0.');
+    expect(messages.join('\n')).not.toContain('PARTIDA GANADA');
     expect(state.roguelikeCooldownUntil).toBe(1000 + ROGUE_DEFEAT_COOLDOWN_MS);
     expect(processRoguelikeEvent(state, true, () => 0.99, 1000).ok).toBe(false);
   });

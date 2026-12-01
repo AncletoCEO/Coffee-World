@@ -1142,6 +1142,13 @@ export function enterRoguelikeMode(state: GameState, now = Date.now()): ActionRe
   return { ok: true, messages: [...messages, ...describeRogueEvent(state)] };
 }
 
+// Cierra la run por cualquier motivo (victoria, derrota o retiro): no queda evento pendiente,
+// así que el índice queda al final. `roguelikeModeActive` es el único gate para continuar.
+function closeRoguelikeRun(state: GameState): void {
+  state.roguelikeModeActive = false;
+  state.roguelikeEventIndex = ROGUE_EVENTS;
+}
+
 export function processRoguelikeEvent(
   state: GameState,
   risk: boolean,
@@ -1164,8 +1171,9 @@ export function processRoguelikeEvent(
   state.roguelikeEventIndex += 1;
   const messages = [outcome.message];
 
+  // Derrota inmediata si la Reserva llega a 0: la run se corta y no paga bonus (§3.1 / §3.3).
   if (state.roguelikeResource <= 0) {
-    state.roguelikeModeActive = false;
+    closeRoguelikeRun(state);
     state.roguelikeDefeats += 1;
     state.roguelikeCooldownUntil = now + ROGUE_DEFEAT_COOLDOWN_MS;
     return {
@@ -1173,6 +1181,7 @@ export function processRoguelikeEvent(
       messages: [...messages, ...ROGUE_MESSAGES.defeat.map(line => formatRogueText(line, { evento: event.name }))]
     };
   }
+  // La run se cierra sola al resolver el quinto evento con Reserva > 0.
   if (state.roguelikeEventIndex >= ROGUE_EVENTS) {
     return { ok: true, messages: [...messages, ...closeRoguelikeVictory(state)] };
   }
@@ -1182,17 +1191,15 @@ export function processRoguelikeEvent(
 export function retireRoguelikeRun(state: GameState, now = Date.now()): ActionResult {
   if (!state.roguelikeModeActive) return { ok: false, messages: [ROGUE_MESSAGES.noRun] };
   // Retiro voluntario: 0 recompensa y cooldown de 10 min (§3.1 / §3.3).
-  state.roguelikeModeActive = false;
+  closeRoguelikeRun(state);
   state.roguelikeRetired += 1;
   state.roguelikeCooldownUntil = now + ROGUE_RETIRE_COOLDOWN_MS;
-  // Run cerrada: no queda evento pendiente, el índice queda al final (igual que en la victoria).
-  state.roguelikeEventIndex = ROGUE_EVENTS;
   return { ok: true, messages: [...ROGUE_MESSAGES.retire] };
 }
 
 // Cierra la run con victoria: es el único punto donde se paga el bonus permanente (§3.3).
 function closeRoguelikeVictory(state: GameState): string[] {
-  state.roguelikeModeActive = false;
+  closeRoguelikeRun(state);
   state.roguelikeWins += 1;
   const runBonus = state.roguelikeScore >= ROGUE_HIGH_SCORE
     ? ROGUE_WIN_BONUS + ROGUE_HIGH_SCORE_BONUS
