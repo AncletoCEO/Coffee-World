@@ -130,6 +130,17 @@ Reglas:
 - Texto al activarse: `⚠️ Reunión Improvisada: -50% CPS por 4 min.` (y equivalente por evento).
 - Texto al expirar: `✅ Sobreviviste Reunión Improvisada: +120 puntos.`
 
+**Copy final de los 5 eventos (`onStart` / `onEnd`)** — cierra el `TODO(design)` de #36;
+estos strings son los definitivos:
+
+| Evento | `onStart` | `onEnd` |
+|---|---|---|
+| Reunión Improvisada | `⚠️ Reunión Improvisada: -50% CPS por 4 min.` | `✅ Sobreviviste Reunión Improvisada: +120 puntos.` |
+| Mail del Jefe | `📧 Mail del Jefe: cooldown de correo ×2 por 3 min.` | `✅ Sobreviviste Mail del Jefe: +90 puntos.` |
+| Café Agotado | `☕ Café Agotado: -70% CPS por 2 min.` | `✅ Sobreviviste Café Agotado: +150 puntos.` |
+| Hora Feliz | `🎉 Hora Feliz: +100% CPS por 2 min.` | `✅ Terminó Hora Feliz.` |
+| Home Office | `🏠 Home Office: +50% CPS por 3 min.` | `✅ Terminó Home Office.` |
+
 ### 2.5 Favor de Oficina (bendición y emergencia)
 
 Moneda separada para que las acciones no compitan con el umbral del Finde (G-P1-13).
@@ -142,9 +153,9 @@ Bendición ("blessing"): cuesta 30 FO → CPS ×2 durante 600 ticks (10 min real
 Café de emergencia ("emergency"): cuesta 20 FO → +100 + (CPS × 60) de café.
 ```
 
-- El tope **200** se aplica **después** de sumar todos los ingresos del jueves (maldiciones +
-  cierre + Finde). Un jueves normal cierra en **160** (120 + 15 + 25), así que ningún bonus de
-  cierre se pierde; el margen de 40 absorbe un jueves con 16 maldiciones.
+- El tope **200** se aplica **en cada suma** (cada ingreso clampea a 200). Un jueves normal
+  **sin arrastre** cierra en **160** (120 + 15 + 25) sin recorte; el margen de 40 absorbe un
+  jueves con 16 maldiciones. Si venías con saldo alto, el excedente se pierde al llegar a 200.
 - Con 160 FO alcanza para **3 bendiciones (90) + 3 emergencias (60)** en el mismo jueves, con
   10 de resto. El FO que sobra se acumula hasta 200 (no se resetea entre jueves).
 - **Bendición: máximo 1 activa.** Si ya hay una, `blessing` rechaza el uso y no descuenta FO.
@@ -172,15 +183,17 @@ Margen:              5.510 − 4.200         = 1.310  (+31,2%)
 ```
 
 > El cuadro es una **esperanza** (12,375 maldiciones). Con **12 maldiciones exactas** el
-> total es **5.466** = 12 × 118 + 3.750 + 300; el test 2 usa ese número exacto.
+> total siempre es múltiplo de 30: `3.750 + 300 + 30(4a+3b+5c)`. El reparto **5 Reunión +
+> 4 Mail + 3 Café** da `5×120 + 4×90 + 3×150 = 1.410`, o sea **5.460**; **5.466 no es
+> alcanzable** porque 1.416 no es múltiplo de 30. El test 2 usa 5.460.
 > No se suman puntos por jefes: `derrotar_boss` se elimina por inalcanzable (§2.2).
 
-**Caso conservador (10 maldiciones por solapamiento/descartes, sin compras):**
+**Caso conservador (10 maldiciones: 3 Reunión + 4 Mail + 3 Café, sin compras):**
 
 ```
-Maldiciones: 10 × 118 = 1.180
-Supervivencia:        3.750
-Total:                4.930  > 4.200  ✔
+Maldiciones: 360 + 360 + 450 = 1.170
+Supervivencia:                3.750
+Total:                        4.920  > 4.200  ✔
 ```
 
 **Piso absoluto (0 eventos, 0 compras):** `3.750`. Solo el nivel 5 (4.200) puede fallar:
@@ -205,8 +218,9 @@ peor caso está acotado a 230 min y el esperado es 200 min.
 **Tests que Dev debe escribir:**
 
 1. `tickThursday` avanza el reloj 30 por tick; 1.800 ticks completan el jueves.
-2. Con **12 maldiciones exactas** y 10 compras, la puntuación es **5.466**
-   (12 × 118 + 3.750 + 300) y se alcanzan los 5 niveles. (La esperanza con 12,375 es 5.510.)
+2. Con 12 maldiciones en el reparto **5 Reunión + 4 Mail + 3 Café** (1.410 puntos) y 10
+   compras, el total es **5.460** (1.410 + 3.750 + 300) y se alcanzan los 5 niveles. 5.510 es
+   la esperanza con 12,375; 5.466 no es alcanzable (1.416 no es múltiplo de 30).
 3. Un jueves con 0 eventos y 0 compras deja 3.750; al fallar el nivel 5, el arrastre es
    1.125 y el segundo intento pasa.
 4. Una maldición activa no se duplica; sus puntos se acreditan al expirar, no al empezar.
@@ -275,6 +289,22 @@ Valores: `RR` = Reserva, `PTS` = puntuación de la run. `random()` inyectado, un
 |---|---|
 | **A) Enfrentarlo** (`risk`) | 50%: `+50 PTS` — "Se fue sin decir nada: +50 puntos." / 50%: `−35 RR` — "Te dejó hablando solo: −35 de Reserva." |
 | **B) Negociar** (`safe`) | `−25 RR`, `+25 PTS` — "Negociaste un aplazamiento: −25 de Reserva, +25 puntos." |
+
+**Presentación de cada evento (final, cierra el `TODO(design)` de `describeRogueEvent`):**
+
+```
+🎮 Evento {i}/5 — {nombre}
+"{intro}"
+Arriesgar (risk): {label} — {p}% {good} / {100−p}% {bad}
+Cubrirte (safe): {label} — {outcome}
+Reserva: {rr} | Puntos: {pts}
+```
+
+- `{i}` es 1-based; `{nombre}` es el nombre del evento.
+- `{good}`/`{bad}` muestran solo los deltas distintos de 0 (`+25 PTS`, `−20 RR`); si ambos son
+  0, `sin cambios`.
+- `{outcome}` de `safe` muestra su delta: `−15 RR +10 PTS`, `+10 RR` o `−25 RR +25 PTS`.
+- La línea de estado va siempre al final, después de las dos opciones.
 
 **Apertura de la run:**
 
@@ -431,8 +461,13 @@ El reloj vuelve a las 09:00. El jueves nunca termina.
 
 ```
 ⏰ Se terminó el Buen Finde. Vuelta al jueves.
-Café producido durante el finde: {cafe}. Nivel {n} conservado.
+Nivel {n} conservado.
 ```
+
+> **Decisión (cierra el `TODO(design)` de `endFriday`):** se **omite** la línea "Café
+> producido durante el finde". No se agrega `fridayCoffeeProduced` en 2.4: sería un campo de
+> estado + migración solo para una línea cosmética, y el café ya está visible en el HUD. Si se
+> quiere en el futuro, va con su propio cambio de esquema.
 
 **Reset de jueves (helper `resetThursday`):**
 
@@ -1001,9 +1036,9 @@ coffeeGained = floor(offlineCps × offlineSeconds)
 ```
 
 - Si `lastSeen` es `null` (partida nueva o save migrado), **no hay catch-up**.
-- **Migración:** `SAVE_VERSION` sube en 1 (hoy **3 → 4**, salvo que 2.1/2.2 la hayan movido).
-  En saves previos: `playerHealth = playerMaxHealth` y `lastSeen = null` (no `0`: un `0`
-  otorgaría 8 h falsas a cualquier save viejo).
+- **Migración:** `SAVE_VERSION` sube en 1 sobre la versión actual (hoy **5 → 6**; 2.1/2.2 ya
+  la llevaron a 5). En saves previos: `playerHealth = playerMaxHealth` y `lastSeen = null`
+  (no `0`: un `0` otorgaría 8 h falsas a cualquier save viejo).
 
 - **Sí:** CPS base (`state.cps`) y bonus permanente del roguelike (`persistentBonuses.cps`).
 - **No:** donación (+10%), Finde (×3), eventos del jueves (maldiciones/bendiciones) ni
