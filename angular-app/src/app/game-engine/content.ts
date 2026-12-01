@@ -319,11 +319,11 @@ export interface ThursdayEventDef {
 }
 
 export const THURSDAY_EVENTS: ThursdayEventDef[] = [
-  { name: 'Reunión Improvisada', type: 'curse', duration: 240, factor: 0.5, probability: 0.3, message: '⚠️ Reunión improvisada! -50% producción por 30 min' },
-  { name: 'Mail del Jefe', type: 'curse', duration: 180, cooldownFactor: 2, probability: 0.25, message: '📧 Mail urgente del jefe! Cooldowns duplicados' },
-  { name: 'Café Agotado', type: 'curse', duration: 120, factor: 0.3, probability: 0.2, message: '☕❌ ¡Máquinas rotas! -70% producción por 10 min' },
-  { name: 'Hora Feliz', type: 'blessing', duration: 120, factor: 2.0, probability: 0.15, message: '🎉 ¡Hora Feliz! +100% producción por 10 min' },
-  { name: 'Home Office', type: 'blessing', duration: 180, factor: 1.5, probability: 0.1, message: '🏠 ¡Home Office! +50% producción por 20 min' }
+  { name: 'Reunión Improvisada', type: 'curse', duration: 240, factor: 0.5, probability: 0.3, message: '⚠️ Reunión Improvisada: -50% CPS por 4 min.' },
+  { name: 'Mail del Jefe', type: 'curse', duration: 180, cooldownFactor: 2, probability: 0.25, message: '📧 Mail del Jefe: cooldown de correo ×2 por 3 min.' },
+  { name: 'Café Agotado', type: 'curse', duration: 120, factor: 0.3, probability: 0.2, message: '☕❌ Café Agotado: -70% CPS por 2 min.' },
+  { name: 'Hora Feliz', type: 'blessing', duration: 120, factor: 2.0, probability: 0.15, message: '🎉 Hora Feliz: +100% CPS por 2 min.' },
+  { name: 'Home Office', type: 'blessing', duration: 180, factor: 1.5, probability: 0.1, message: '🏠 Home Office: +50% CPS por 3 min.' }
 ];
 
 // ── Constantes de juego ───────────────────────────────────────────────
