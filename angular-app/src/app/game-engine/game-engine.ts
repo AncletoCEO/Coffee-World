@@ -757,9 +757,13 @@ export function getRequiredFridayPoints(state: GameState): number {
   return FRIDAY_THRESHOLDS[Math.min(state.fridayLevel, FRIDAY_THRESHOLDS.length - 1)];
 }
 
-// Jueves activo = reloj corriendo (§2.5); el Finde lo pausa y limpia los eventos.
+// Jueves activo = reloj corriendo y sin Finde (§2.5): el Finde lo pausa y limpia los eventos,
+// así que bendición, emergencia y compras puntuadas quedan bloqueadas mientras dura.
 export function isThursdayActive(state: GameState): boolean {
-  return state.thursdayModeUnlocked && state.thursdayTime > 0 && state.thursdayTime < THURSDAY_END;
+  return state.thursdayModeUnlocked
+    && !state.fridayUnlocked
+    && state.thursdayTime > 0
+    && state.thursdayTime < THURSDAY_END;
 }
 
 function addThursdayPoints(state: GameState, points: number): void {
@@ -872,7 +876,9 @@ export function unlockFriday(state: GameState, now = Date.now()): string[] {
   state.thursdayStats.fridaysUnlocked += 1;
   state.buenFindePoints = 0;
   addFavorOficina(state, FO_PER_FRIDAY);
-  resetThursdayClock(state);
+  // §2.1: el reloj del jueves queda pausado donde cerró y sin eventos; el reset a las
+  // 09:00 con 0 puntos lo hace `endFriday` (así no se reabre el jueves durante el Finde).
+  state.activeThursdayEvents = [];
   state.fridayEndTime = now + FRIDAY_DURATION_MS;
   const messages = [
     '🎉 ¡BUEN FINDE DESBLOQUEADO!',

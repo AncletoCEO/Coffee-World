@@ -25,6 +25,7 @@ import {
   getUpgradeCost,
   isBossAvailable,
   isDungeonUnlocked,
+  isThursdayActive,
   movePlayer,
   processRoguelikeEvent,
   sendMail,
@@ -193,7 +194,8 @@ describe('Feliz Jueves (Fase 2)', () => {
     // Sin eventos ni compras solo queda el piso de supervivencia: 15 h × 250 = 3.750.
     expect(state.fridayUnlocked).toBe(true);
     expect(state.fridayLevel).toBe(1);
-    expect(state.thursdayTime).toBe(THURSDAY_START);
+    // §2.1: el reloj queda pausado en el cierre; el reset a las 09:00 lo hace endFriday.
+    expect(state.thursdayTime).toBe(THURSDAY_END);
   });
 
   it('el reloj se pausa durante el Buen Finde', () => {
@@ -258,7 +260,8 @@ describe('Feliz Jueves (Fase 2)', () => {
     state.buenFindePoints = getRequiredFridayPoints(state) + 100;
     tickThursday(state, () => 1);
     expect(state.fridayLevel).toBe(1);
-    expect(state.thursdayTime).toBe(THURSDAY_START);
+    // §2.1: el reloj queda pausado en el cierre; el reset a las 09:00 lo hace endFriday.
+    expect(state.thursdayTime).toBe(THURSDAY_END);
     tickThursday(state, () => 1);
     tickThursday(state, () => 1);
     expect(state.fridayLevel).toBe(1);
@@ -458,7 +461,7 @@ describe('Feliz Jueves (Fase 2)', () => {
     expect(state.favorOficina).toBe(FO_MAX); // 195 + 10 = 205 → 200
   });
 
-  it('§2.5: un FO alto se clampa recién al cerrar el jueves, no antes', () => {
+  it('§2.5: el tope de 200 se aplica en cada suma de FO', () => {
     const state = activeThursday();
     state.favorOficina = 190;
     state.buenFindePoints = 4200;
@@ -502,6 +505,26 @@ describe('Feliz Jueves (Fase 2)', () => {
     expect(emergencyCoffee(state).messages.join(' ')).toContain('Necesitás 20 de Favor de Oficina (tenés 0)');
   });
 
+  it('durante el Finde no se puede usar FO ni sumar puntos o cupo del jueves', () => {
+    const state = activeThursday();
+    state.fridayUnlocked = true;
+    state.fridayEndTime = 600000;
+    state.favorOficina = FO_MAX;
+    state.coffee = 1000;
+    state.totalCoffee = 0;
+
+    expect(isThursdayActive(state)).toBe(false);
+    expect(useBlessing(state).ok).toBe(false);
+    expect(emergencyCoffee(state).ok).toBe(false);
+    expect(state.activeThursdayEvents).toHaveLength(0);
+    expect(state.favorOficina).toBe(FO_MAX);
+
+    const result = buyUpgrade(state, 'upgrade1');
+    expect(result.ok).toBe(true);
+    expect(state.buenFindePoints).toBe(0);
+    expect(state.thursdayUpgradesScored).toBe(0);
+  });
+
   it('derrotar jefes durante el jueves no otorga puntos de Buen Finde', () => {
     const state = activeThursday();
     state.charisma = 5000;
@@ -527,6 +550,7 @@ describe('Feliz Jueves (Fase 2)', () => {
     const messages = completeThursday(state);
     expect(messages.join(' ')).toContain('BUEN FINDE');
     expect(state.fridayLevel).toBe(1);
+    // Acá se llama completeThursday directo, sin avanzar el reloj: queda en 09:00.
     expect(state.thursdayTime).toBe(THURSDAY_START);
   });
 });
