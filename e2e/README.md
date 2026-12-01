@@ -4,8 +4,8 @@ Este directorio es el arnés de QA. Permite **jugar la partida completa de forma
 reproducible** (a mano y en automatización), y deja evidencia numérica de dónde
 se rompe.
 
-- **Bajo prueba:** `origin/develop` @ `edefcaf` (2026-12-01), con #25 (terminal),
-  #26 (motor) y #19 (pipeline) mergeados.
+- **Bajo prueba:** `origin/develop` @ `bc07ace` (2026-12-01), con #24 (harness),
+  #25 (terminal), #26 (motor) y #19 (pipeline) mergeados.
 - **Motor:** `angular-app/src/app/game-engine/{game-engine,commands,content}.ts`.
 - **Dueño de este directorio:** QA-Coffee. No se toca código de producción.
 - **Resultado:** 20 de 22 tests E2E verdes. Quedan **G-P0-1** (post-game) y
