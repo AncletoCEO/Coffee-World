@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Harness E2E headless de Coffee World (Iteración 1 de QA).
  *
  * Corre una partida completa con el motor real y reloj/azar controlados.
@@ -12,8 +12,8 @@
  *   npx.cmd vitest run --config e2e/vitest.config.ts
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ACTS, DIALOGUES, INITIAL_BOSSES, MONSTER_DAMAGE_FACTOR, POST_GAME_COMPLETION_FRIDAY_LEVEL, SAVE_VERSION, THURSDAY_TICK_SECONDS, createDungeons } from '../angular-app/src/app/game-engine/content';
-import { deserializeState, getThursdayClock, serializeState } from '../angular-app/src/app/game-engine/game-engine';
+import { ACTS, DIALOGUES, FRIDAY_THRESHOLDS, INITIAL_BOSSES, MONSTER_DAMAGE_FACTOR, POST_GAME_COMPLETION_FRIDAY_LEVEL, SAVE_VERSION, THURSDAY_HOUR_POINTS, THURSDAY_POINT_RETENTION_RATIO, THURSDAY_TICK_SECONDS, createDungeons } from '../angular-app/src/app/game-engine/content';
+import { deserializeState, getRequiredFridayPoints, getThursdayClock, serializeState } from '../angular-app/src/app/game-engine/game-engine';
 import { CoffeeWorldSim, FullRunReport, runFullGame } from './sim';
 
 const SEED = 20261201;
@@ -257,12 +257,15 @@ describe('Motor — fixes de la iteración 1 (G-P1-8, G-P0-4, G-P0-2/G-P1-11)', 
       const healthAfterHit = sim.state.currentMonster?.health ?? -1;
       expect(healthAfterHit).toBe(monster.health - expectedDamage);
 
-      sim.cmd('go east'); // vuelve al pasillo, fuera del tile del monstruo
+      // Salir del tile por la misma dirección por la que se entró (siempre transitable).
+      const exitDirection =
+        direction === 'east' ? 'west' : direction === 'west' ? 'east' : direction === 'north' ? 'south' : 'north';
+      sim.cmd(`go ${exitDirection}`);
       expect(sim.state.currentMonster).toBeNull();
       const healthWhileAway = sim.state.currentMonster?.health ?? -1;
       expect(healthWhileAway).toBe(-1);
 
-      sim.cmd('go west'); // vuelve al mismo tile
+      sim.cmd(`go ${direction}`); // vuelve al mismo tile
       expect(sim.state.currentMonster?.health).toBe(healthAfterHit);
     } finally {
       sim.dispose();
@@ -291,7 +294,7 @@ describe('Motor — fixes de la iteración 1 (G-P1-8, G-P0-4, G-P0-2/G-P1-11)', 
     }
   });
 
-  it('G-P0-2/G-P1-11: el jueves corre a 30 s por tick (1.800 ticks) y el panel informa', () => {
+  it('G-P0-2/G-P1-11: 1.800 ticks de 30 s, nivel 0 desbloquea Finde y nivel 4 falla por umbral', () => {
     const sim = new CoffeeWorldSim(29);
     try {
       sim.state.thursdayModeUnlocked = true;
@@ -304,11 +307,41 @@ describe('Motor — fixes de la iteración 1 (G-P1-8, G-P0-4, G-P0-2/G-P1-11)', 
       const cycle = sim.playThursdayCycle(1);
       expect(cycle.simSeconds).toBe(expectedTicks);
       expect(cycle.simSeconds).toBe(1800);
-      // Sin puntos no desbloquea Finde: vuelve a las 09:00 del jueves.
-      expect(sim.state.thursdayTime).toBe(32400);
-      expect(sim.state.fridayUnlocked).toBe(false);
+      // §2.2: 15 h × 250 = 3.750 puntos base > umbral nivel 0 (1.000).
+      expect(cycle.pointsAtEnd).toBe(0); // se resetea al desbloquear Finde
+      expect(cycle.unlockedFriday).toBe(true);
+      expect(sim.state.fridayLevel).toBe(1);
+      expect(sim.state.fridayUnlocked).toBe(true);
     } finally {
       sim.dispose();
+    }
+
+    // Escenario de fallo real: nivel 4 (umbral 4.200), sin eventos ni compras.
+    // 3.750 < 4.200 → no desbloquea y retiene el 30 %.
+    const failing = new CoffeeWorldSim(31);
+    try {
+      failing.disableThursdayEvents = true;
+      failing.state.thursdayModeUnlocked = true;
+      failing.state.fridayLevel = 4;
+      failing.state.buenFindePoints = 0;
+      failing.state.thursdayHoursScored = 0;
+      const required = FRIDAY_THRESHOLDS[4];
+      expect(getRequiredFridayPoints(failing.state)).toBe(required);
+      failing.cmd('jueves');
+
+      const failedCycle = failing.playThursdayCycle(1);
+      expect(failedCycle.simSeconds).toBe(1800);
+      expect(failedCycle.required).toBe(required);
+      expect(failedCycle.unlockedFriday).toBe(false);
+      expect(failing.state.fridayUnlocked).toBe(false);
+      expect(failing.state.fridayLevel).toBe(4);
+      expect(failing.state.thursdayTime).toBe(32400);
+      expect(failedCycle.pointsAtEnd).toBe(
+        Math.floor(15 * THURSDAY_HOUR_POINTS * THURSDAY_POINT_RETENTION_RATIO),
+      );
+      expect(failedCycle.pointsAtEnd).toBe(1125);
+    } finally {
+      failing.dispose();
     }
   });
 });
