@@ -100,15 +100,15 @@ describe('CLI commands (Fase 5)', () => {
 
   it('status, map y boss muestran la vida del jugador', () => {
     const state = createInitialState();
-    expect(runCommand(state, 'status', ctx()).messages.join('\n')).toContain('🫀 Vida: 100/100');
+    expect(runCommand(state, 'status', ctx()).messages.join('\n')).toContain('❤️ Vida: 100/100');
 
     state.totalCoffee = 3600;
     const entering = runCommand(state, 'explore sala de reuniones', ctx());
-    expect(entering.messages.join('\n')).toContain('🫀 Vida: 100/100');
+    expect(entering.messages.join('\n')).toContain('❤️ Vida: 100/100');
     runCommand(state, 'go north', ctx());
 
     const bossState = runCommand(state, 'boss', ctx()).messages.join('\n');
-    expect(bossState).toContain('🫀 Vida: 100/100');
+    expect(bossState).toContain('❤️ Vida: 100/100');
     expect(state.currentBoss?.name).toBe('Damián Rebelde');
   });
 

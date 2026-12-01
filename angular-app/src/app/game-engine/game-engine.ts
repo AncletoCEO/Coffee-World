@@ -727,7 +727,7 @@ export function renderMap(state: GameState): string {
   if (state.currentBoss) {
     lines.push(`👑 Boss: ${state.currentBoss.name} (${Math.max(0, state.currentBoss.health)}/${state.currentBoss.maxHealth} HP)`);
   }
-  lines.push(`🫀 Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`);
+  lines.push(`❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`);
   return lines.join('\n');
 }
 

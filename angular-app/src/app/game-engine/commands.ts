@@ -175,7 +175,7 @@ function status(state: GameState): CommandResult {
   const lines = [
     `Café: ${Math.floor(state.coffee)} | CPS: ${Math.floor(state.cps)} | Total: ${Math.floor(state.totalCoffee)}`,
     `Carisma: ${state.charisma} | Fuerza Cafetera: ${state.coffeeStrength}`,
-    `🫀 Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`,
+    `❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`,
     `Acto ${act}: ${actByNumber(act).name} (${progress}%) | Bosses derrotados: ${state.defeatedBosses.length}/6`,
     `Logros: ${state.achievements.length}`
   ];
@@ -216,7 +216,7 @@ function list(state: GameState, target: string): CommandResult {
 }
 
 function boss(state: GameState): CommandResult {
-  const health = `🫀 Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`;
+  const health = `❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`;
   if (state.currentBoss) {
     const damage = getPlayerDamage(state, true);
     return {
