@@ -100,16 +100,23 @@ jueves → **16,5 eventos esperados**. Distribución: 75% maldiciones, 25% bendi
 **Máximo 1 evento activo por tipo**: si el tipo sorteado ya está activo, se descarta ese
 chequeo (no se reemplaza por otro tipo, para que la cuenta de 2.6 sea conservadora).
 
-| Evento | Tipo | Efecto | Duración real | Puntos al terminar | Prob. |
+**Duración en ticks, no en segundos de reloj.** `content.ts` guarda las duraciones como
+ticks del loop y **1 tick = 1 s real**. Por eso se cargan **240 / 180 / 120 / 120 / 180
+ticks** (4 / 3 / 2 / 2 / 3 min reales) y el chequeo es cada **60 ticks** (30 por jueves).
+El reloj del jueves avanza 30 s de juego por tick (§2.1), pero las duraciones de evento no
+se escalan: se cuentan en ticks reales.
+
+| Evento | Tipo | Efecto | Duración (ticks = s reales) | Puntos al terminar | Prob. |
 |---|---|---|---|---|---|
-| Reunión Improvisada | maldición | CPS ×0,5 | 240 s (4 min) | **+120** | 0,30 |
-| Mail del Jefe | maldición | cooldown de correo ×2 | 180 s (3 min) | **+90** | 0,25 |
-| Café Agotado | maldición | CPS ×0,3 | 120 s (2 min) | **+150** | 0,20 |
-| Hora Feliz | bendición | CPS ×2,0 | 120 s (2 min) | 0 | 0,15 |
-| Home Office | bendición | CPS ×1,5 | 180 s (3 min) | 0 | 0,10 |
+| Reunión Improvisada | maldición | CPS ×0,5 | 240 (4 min) | **+120** | 0,30 |
+| Mail del Jefe | maldición | cooldown de correo ×2 | 180 (3 min) | **+90** | 0,25 |
+| Café Agotado | maldición | CPS ×0,3 | 120 (2 min) | **+150** | 0,20 |
+| Hora Feliz | bendición | CPS ×2,0 | 120 (2 min) | 0 | 0,15 |
+| Home Office | bendición | CPS ×1,5 | 180 (3 min) | 0 | 0,10 |
 
 Reglas:
-- Duración máxima: **240 s (4 min)**, por debajo del tope de 5 min de G-P1-12.
+- Duración máxima: **240 ticks (240 s reales / 4 min)**, por debajo del tope de 5 min de
+  G-P1-12.
 - Los efectos se aplican **multiplicativamente** solo entre eventos de distinto tipo; como
   hay 1 por tipo, el peor caso real es ×0,5 × 0,3 = **×0,15** y dura como máximo mientras
   se solapan (≤ 4 min), no media hora.
@@ -126,7 +133,7 @@ Moneda separada para que las acciones no compitan con el umbral del Finde (G-P1-
 favorOficina (FO): entero, arranca en 0, tope 120.
 Gana: +10 por maldición superada (al expirar), +15 por completar el jueves (haya o no Finde),
       +25 extra si además alcanzás el Finde.
-Bendición ("blessing"): cuesta 30 FO → CPS ×2 durante 600 s (10 min).
+Bendición ("blessing"): cuesta 30 FO → CPS ×2 durante 600 ticks (10 min reales).
 Café de emergencia ("emergency"): cuesta 20 FO → +100 + (CPS × 60) de café.
 ```
 
@@ -138,20 +145,23 @@ Café de emergencia ("emergency"): cuesta 20 FO → +100 + (CPS × 60) de café.
 
 ### 2.6 Verificación numérica (debe cerrar)
 
-**Jueves esperado (30 min):**
+**Jueves esperado (30 min, esperanza con 12,375 maldiciones):**
 
 ```
 Chequeos:            30
 Eventos:             30 × 0,55             = 16,5
-Maldiciones:         16,5 × 0,75           = 12,4
+Maldiciones:         16,5 × 0,75           = 12,375
 Puntos por maldición: 0,40×120 + 0,33×90 + 0,27×150 = 118,0
 Puntos de eventos:   12,375 × 118          = 1.460
 Puntos de supervivencia: 15 h × 250        = 3.750
 Puntos de mejoras:   10 × 30               =   300
-TOTAL ESPERADO:                             = 5.510
+TOTAL ESPERADO (E):                         = 5.510
 Umbral nivel 5:                             = 4.200
 Margen:              5.510 − 4.200         = 1.310  (+31,2%)
 ```
+
+> El cuadro es una **esperanza** (12,375 maldiciones). Con **12 maldiciones exactas** el
+> total es **5.466** = 12 × 118 + 3.750 + 300; el test 2 usa ese número exacto.
 
 **Caso conservador (10 maldiciones por solapamiento/descartes, sin compras):**
 
@@ -183,10 +193,14 @@ peor caso está acotado a 230 min y el esperado es 200 min.
 **Tests que Dev debe escribir:**
 
 1. `tickThursday` avanza el reloj 30 por tick; 1.800 ticks completan el jueves.
-2. Con 12 maldiciones y 10 compras, la puntuación es 5.510 y se alcanzan los 5 niveles.
+2. Con **12 maldiciones exactas** y 10 compras, la puntuación es **5.466**
+   (12 × 118 + 3.750 + 300) y se alcanzan los 5 niveles. (La esperanza con 12,375 es 5.510.)
 3. Un jueves con 0 eventos y 0 compras deja 3.750; al fallar el nivel 5, el arrastre es
    1.125 y el segundo intento pasa.
 4. Una maldición activa no se duplica; sus puntos se acreditan al expirar, no al empezar.
+5. Los eventos se cargan con duración **240/180/120/120/180 ticks** y el chequeo corre cada
+   **60 ticks**: 30 chequeos por jueves. 1 tick = 1 s real (el reloj del jueves sí avanza 30 s
+   de juego por tick).
 
 ---
 
@@ -719,7 +733,7 @@ export const ROGUE_DEFEAT_COOLDOWN_MS = 300000;    // 5 min
 export interface ThursdayEventDef {
   name: string;
   type: 'curse' | 'blessing';
-  duration: number;        // segundos reales
+  duration: number;        // ticks de 1 s real: 240/180/120/120/180
   factor?: number;
   cooldownFactor?: number;
   points: number;          // se acredita al expirar
@@ -754,8 +768,13 @@ roguelikeCooldownUntil: number;     // 0
 `getLatestDialogueIndex` (los del acto 6 usan 6).
 
 **Logros nuevos:** `Leyenda Cafetera` (6 jefes), `Finde Diamante` (nivel 5 de Finde),
-`Superviviente` (primera victoria roguelike), `Doble o Nada` (victoria con score ≥ 140).
+`Superviviente` (primera victoria roguelike), `Doble o Nada` (victoria con score ≥ 120).
 Los dos últimos requieren una condición especial en `checkAchievements`.
+
+`Doble o Nada` usa **120**, no 140: es el **82,8% del máximo teórico (145)** y se alcanza sin
+la run perfecta. Con 4 riesgos exitosos + 1 opción segura el score queda en 120–130; con 4
+aciertos y 1 fallo, en 120–125 (salvo fallar el evento 3 o el 5, que dan 115 y 95). Exige una
+buena run, pero no los 5 aciertos seguidos.
 
 ---
 
@@ -766,7 +785,7 @@ Los dos últimos requieren una condición especial en `checkAchievements`.
 - [ ] `THURSDAY_TICK_SECONDS = 30` y pausa del reloj durante el Finde.
 - [ ] `FRIDAY_THRESHOLDS` + reset a 0 al subir de nivel + retención 30% al fallar.
 - [ ] Puntos por hora (250), por maldición al expirar (120/90/150) y por mejora (30, tope 10).
-- [ ] 1 evento activo por tipo, duración ≤ 240 s, puntos al expirar.
+- [ ] 1 evento activo por tipo, duración ≤ 240 ticks (4 min reales), puntos al expirar.
 - [ ] `favorOficina` + costos 30/20; emergencia no suma a `totalCoffee`.
 - [ ] Run roguelike de 5 eventos, Reserva 80, derrota/victoria, recompensa solo al cerrar.
 - [ ] `roguelikeWins` (no `roguelikeRuns`) para el bonus; cap +40%.
@@ -799,7 +818,8 @@ Los dos últimos requieren una condición especial en `checkAchievements`.
    subir; retención del **30%** al fallar; el nivel 5 se alcanza en **200 min** (230 con un
    fallo) y ningún nivel puede fallar dos veces.
 3. Puntos: **250/hora**, **120/90/150** por maldición al expirar, **30** por mejora (tope 10).
-4. Maldiciones: **1 activa por tipo**, duración máxima **240 s**, puntos al terminar.
+4. Maldiciones: **1 activa por tipo**, duración máxima **240 ticks (4 min reales)**, puntos al
+   terminar.
 5. Bendición/emergencia se pagan con **Favor de Oficina** (tope 120; 30/20), no con la
    puntuación del Finde.
 6. Roguelike: **5 eventos**, Reserva **80**, derrota si llega a 0, victoria al cerrar los 5;
