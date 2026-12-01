@@ -33,6 +33,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const portFlag = argv.indexOf('--port');
 const PORT = portFlag >= 0 ? Number(argv[portFlag + 1]) : 8123;
+const SAVE_SCREENSHOTS = argv.includes('--screenshots');
+const repoRoot = path.join(__dirname, '..');
 const distDir = path.resolve(
   argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--port') ??
     path.join(__dirname, '..', 'angular-app', 'dist', 'angular-app', 'browser'),
@@ -60,16 +62,28 @@ function sleep(ms) {
 
 function findBrowser() {
   const candidates = [
+    // Overrides explícitos (útiles en CI y en otras máquinas).
+    process.env.BROWSER_PATH,
+    process.env.CHROME_PATH,
     process.env.EDGE_PATH,
+    // Windows
     'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
     'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+    process.env.LOCALAPPDATA ? `${process.env.LOCALAPPDATA}/Google/Chrome/Application/chrome.exe` : undefined,
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
     'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    // Linux / macOS
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   ].filter(Boolean);
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) return candidate;
   }
-  throw new Error('No se encontró Edge ni Chrome instalado. Probá EDGE_PATH=<ruta>.');
+  throw new Error(
+    'No se encontró Chrome/Edge. Definí BROWSER_PATH, CHROME_PATH o EDGE_PATH con la ruta al ejecutable.',
+  );
 }
 
 // ── Servidor estático del build de producción ─────────────────────────
@@ -238,7 +252,7 @@ const readHud = (cdp) => evaluate(cdp, `document.querySelector('.status-bar')?.t
 const report = {
   generatedAt: new Date().toISOString(),
   url: URL_UNDER_TEST,
-  distDir,
+  distDir: path.relative(repoRoot, distDir),
   browser: null,
   checks: [],
   consoleErrors: [],
@@ -335,12 +349,14 @@ try {
   check('sin excepciones JS', report.exceptions.length === 0, report.exceptions.join(' ; ') || 'ninguna');
   check('sin respuestas HTTP >= 400', report.httpErrors.length === 0, JSON.stringify(report.httpErrors));
 
-  // Screenshot desktop
-  fs.mkdirSync(ARTIFACTS, { recursive: true });
-  const desktopShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-  const desktopPath = path.join(ARTIFACTS, 'desktop-1280x900.png');
-  fs.writeFileSync(desktopPath, Buffer.from(desktopShot.data, 'base64'));
-  report.screenshots.push(desktopPath);
+  // Screenshot desktop (opt-in: no se commitean binarios)
+  if (SAVE_SCREENSHOTS) {
+    fs.mkdirSync(ARTIFACTS, { recursive: true });
+    const desktopShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    const desktopPath = path.join(ARTIFACTS, 'desktop-1280x900.png');
+    fs.writeFileSync(desktopPath, Buffer.from(desktopShot.data, 'base64'));
+    report.screenshots.push(path.relative(repoRoot, desktopPath));
+  }
 
   // ── Viewport móvil 390x844 ──────────────────────────────────────────
   await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -356,6 +372,34 @@ try {
       const prompt = document.querySelector('.prompt').getBoundingClientRect();
       const host = getComputedStyle(document.querySelector('app-terminal'));
       const input = getComputedStyle(document.querySelector('#cli-input'));
+
+      // El height computado siempre resuelve a px, así que no sirve para saber
+      // si la regla fuente usa dvh/svh. Se leen las declaraciones CSS reales:
+      // Angular compila \`:host { height: ... }\` a \`[_nghost-xxx] { height: ... }\`.
+      const hostEl = document.querySelector('app-terminal');
+      const hostAttribute = Array.from(hostEl.attributes)
+        .map((attribute) => attribute.name)
+        .find((name) => name.startsWith('_nghost')) || null;
+      const declaredHeights = [];
+      const visit = (rules) => {
+        for (const rule of rules) {
+          if (rule.selectorText && rule.style) {
+            const targetsHost = hostAttribute
+              ? rule.selectorText.includes('[' + hostAttribute + ']')
+              : /(_nghost|app-terminal|:host)/.test(rule.selectorText);
+            if (targetsHost) {
+              const value = rule.style.getPropertyValue('height');
+              if (value) declaredHeights.push({ selector: rule.selectorText, height: value.trim() });
+            }
+            continue;
+          }
+          if (rule.cssRules) visit(rule.cssRules);
+        }
+      };
+      for (const sheet of document.styleSheets) {
+        try { visit(sheet.cssRules); } catch { /* hoja cross-origin */ }
+      }
+
       return {
         innerHeight: window.innerHeight,
         visualViewportHeight: window.visualViewport ? window.visualViewport.height : null,
@@ -363,7 +407,8 @@ try {
         promptBottom: Math.round(prompt.bottom),
         promptVisible: prompt.bottom <= window.innerHeight + 1 && prompt.top >= 0,
         hostHeight: host.height,
-        hostHeightStyle: host.height,
+        declaredHeights,
+        hostAttribute,
         inputFontSize: input.fontSize,
         docScrollHeight: document.documentElement.scrollHeight,
       };
@@ -376,19 +421,24 @@ try {
     parseFloat(mobile.inputFontSize) >= 16,
     `font-size: ${mobile.inputFontSize}`,
   );
+  const heightDeclarations = (mobile.declaredHeights ?? []).map((entry) => entry.height);
   check(
-    'alto del host usa dvh/svh (no 100vh fijo)',
-    /dvh|svh/.test(mobile.hostHeightStyle),
-    `height computado: ${mobile.hostHeight} (la causa raíz es \`height:100vh\` en terminal.component.css:3)`,
+    'alto del host declarado con dvh/svh (no 100vh fijo)',
+    heightDeclarations.some((value) => /(dvh|svh)/.test(value)),
+    heightDeclarations.length
+      ? `declaraciones: ${heightDeclarations.join(', ')}`
+      : 'no se encontró una regla de height para app-terminal',
   );
   report.keyboardNote =
     'El teclado virtual real no se puede emular con CDP headless: al achicar el device metrics también achica el layout viewport, así que el prompt "seguiría visible". ' +
-    'Por eso la verificación es por causa raíz (100vh y font-size 14px) y queda pendiente la pasada manual en iOS/Android que pide G-P1-18.';
+    'Por eso la verificación es por causa raíz (dvh y font-size 14px) y queda pendiente la pasada manual en iOS/Android que pide G-P1-18.';
 
-  const mobileShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-  const mobilePath = path.join(ARTIFACTS, 'mobile-390x844.png');
-  fs.writeFileSync(mobilePath, Buffer.from(mobileShot.data, 'base64'));
-  report.screenshots.push(mobilePath);
+  if (SAVE_SCREENSHOTS) {
+    const mobileShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    const mobilePath = path.join(ARTIFACTS, 'mobile-390x844.png');
+    fs.writeFileSync(mobilePath, Buffer.from(mobileShot.data, 'base64'));
+    report.screenshots.push(path.relative(repoRoot, mobilePath));
+  }
 
   check('assets del build servidos bajo /Coffee-World/ sin 404', report.httpErrors.length === 0, JSON.stringify(report.httpErrors));
 

@@ -1,7 +1,7 @@
 # QA — Iteración 1: protocolo E2E, harness headless y smoke de navegador
 
-- **Change:** `qa-e2e-iteration-1` (nombre propuesto por QA; Lead puede renombrarlo)
-- **Rama:** `test/e2e-protocol` (base `origin/develop` @ `fb8e93a`, v2.1.128)
+- **Change:** `production-ready` (slug definido por Lead)
+- **Rama:** `test/e2e-protocol` (base `origin/develop` @ `b58795d`, rebasada 2026-12-01)
 - **Fecha:** 2026-12-01
 - **Autor:** QA-Coffee
 - **Alcance escrito:** `e2e/**` y este archivo. Cero cambios en producción.
@@ -10,8 +10,8 @@
   - `e2e/README.md` — protocolo manual paso a paso (comando / esperado / observado).
   - `e2e/full-run.spec.ts` + `e2e/sim.ts` — partida completa con reloj simulado y azar sembrado.
   - `e2e/transcript.spec.ts` — transcripción literal de los pasos del protocolo.
-  - `e2e/browser-smoke.mjs` — smoke real en Edge headless vía CDP (sin Playwright).
-  - `e2e/artifacts/browser-smoke.json`, `desktop-1280x900.png`, `mobile-390x844.png`.
+  - `e2e/browser-smoke.mjs` - smoke real en Edge headless vía CDP (sin Playwright); capturas opt-in con `--screenshots`.
+  - `e2e/artifacts/browser-smoke.json` - último resultado del smoke, con rutas relativas.
 
 ---
 
@@ -20,7 +20,7 @@
 ```powershell
 cd C:\repos\CW-qa
 npm.cmd ci
-npx.cmd vitest run --config e2e/vitest.config.ts e2e/full-run.spec.ts   # 10 tests, 8 ✅ / 2 ❌
+npx.cmd vitest run --config e2e/vitest.config.ts e2e/full-run.spec.ts   # 14 tests: 10 ✅ / 4 ❌
 npx.cmd vitest run --config e2e/vitest.config.ts e2e/transcript.spec.ts # 5 ✅
 cd angular-app; npm.cmd run build -- --base-href ./
 cd ..; node e2e/browser-smoke.mjs                                     # 13 checks, 11 ✅ / 2 ❌
@@ -30,8 +30,8 @@ Baseline de tests que **no** son de QA (verificación de contexto):
 
 | Suite | Comando | Resultado |
 |---|---|---|
-| Motor (raíz) | `npm.cmd test` | **47/47 ✅** (6,4 s) |
-| Angular | `cd angular-app; npm.cmd test -- --watch=false` | **65/65 ✅** (27 s; P0-01 ya no reproduce en Node 26) |
+| Motor (raíz) | `npm.cmd test` | **47/47 ✅** (5,6 s) |
+| Angular | `cd angular-app; npm.cmd test -- --watch=false` | **65/65 ✅** (8,4 s en Node 26) |
 | Build producción | `npm.cmd run build -- --base-href ./` | ✅ 211,12 kB, `index.html` con `<base href="./">` |
 
 El harness corre en ~7 s, no requiere navegador y no mockea reglas: importa
@@ -48,18 +48,32 @@ El harness corre en ~7 s, no requiere navegador y no mockea reglas: importa
 |---|---|---|
 | Primer arranque / onboarding | **PARCIAL** | Arranca y responde; no explica `work` ni tiene "Empezar acá". |
 | Actos 1–6 | **APROBADO** | Los 6 bosses alcanzables y derrotables con el build que arma un jugador. |
-| Persistencia (`save`/`load`/`reset`) | **RECHAZADO** | La vida del boss no persiste y `load` miente sin partida. |
+| Persistencia (`save`/`load`/`reset`) | **RECHAZADO en develop** | La vida del boss no persiste y `load` miente sin partida. Con `fix/engine-p0` los 5 tests de persistencia pasan (verificado). |
 | Feliz Jueves / Buen Finde | **RECHAZADO (P0)** | Nivel 5 inalcanzable: se estanca en nivel 3. Un jueves = 15 h reales. |
 | Roguelike | **RECHAZADO (P0)** | No se puede entrar sin post-game; forzado, es un stub con farmeo de bonus. |
 | Créditos / post-game | **RECHAZADO** | Créditos de una línea, sin transición; post-game inalcanzable. |
 | Navegador desktop | **APROBADO** | Sin errores de consola, sin 404, prompt y HUD funcionan. |
-| Navegador mobile 390×844 | **RECHAZADO** | `100vh` y `font-size:14px` (G-P1-18). |
+| Navegador mobile 390×844 | **RECHAZADO en develop** | `100vh` y `font-size:14px` (G-P1-18). Con `feat/terminal-ux` el smoke da 13/13. |
 | Pipeline (contexto) | **RECHAZADO** | `deploy-pages.yml` sigue sin `pull_request` ni `concurrency`. |
 
-**Resultado del harness:** `8 de 10` tests E2E verdes. Los 2 rojos son
-exactamente G-P0-1 y G-P0-3 (post-game y roguelike). El veredicto no depende de
-un test aislado: cada bloque tiene su propio `it`, así que el diagnóstico
-numérico se emite completo aunque falle uno.
+**Resultado del harness:** `15 de 19` tests E2E verdes en develop. Los 4 rojos
+son G-P0-1, G-P0-3, G-P1-7 y G-P1-6. Los dos últimos son los que Review pidió
+asertar y **ya están verdes en `fix/engine-p0`** (corrí el mismo harness sobre esa
+rama: los 5 tests de persistencia pasan). Cuando esa rama se mergee, quedan
+exactamente los 2 rojos esperados: G-P0-1 y G-P0-3. El veredicto no depende de un
+test aislado: cada bloque tiene su propio `it`, así que el diagnóstico numérico
+se emite completo aunque falle uno.
+
+### 2.1 Verificación contra las ramas de Dev (preview del merge)
+
+| Rama | Qué se corrió | Resultado |
+|---|---|---|
+| `fix/engine-p0` (`6ab2dd5`) | `full-run.spec.ts -t Persistencia` | **5/5 ✅** (G-P1-6 y G-P1-7 pasan) |
+| `fix/engine-p0` | `full-run.spec.ts` completo | 12 ✅ / 2 ❌: siguen G-P0-1 (150/1000 en los 10 jueves) y G-P0-3 |
+| `feat/terminal-ux` (`edbbd39`) | `browser-smoke.mjs` sobre su build | **13/13 ✅** (`font-size:16px`, `height:100dvh`) |
+
+Conclusión: el harness no se acopla a copy ni a implementaciones; cuando las
+ramas de Dev se mergeen, los checks correspondientes pasan solos.
 
 ---
 
@@ -101,12 +115,16 @@ Leyenda: ✅ cumple · ❌ falla · ⚠️ cumple con observación.
 
 | ID | Caso | Cómo | Esperado | Obtenido | Estado |
 |---|---|---|---|---|---|
-| QA-21 | `save` | `save` | Confirma y guarda | `Juego guardado.` (localStorage) | ✅ |
-| QA-22 | `load` con partida | F5 + `load` | Restaura estado | Restaura; repite bienvenida/objetivo | ⚠️ |
-| QA-23 | `load` sin partida | `load` en partida nueva | Avisa que no hay save | `Juego cargado.` | ❌ |
-| QA-24 | Recarga a mitad de boss | boss 200→199 + F5 | Persiste el daño | `currentBoss = null` → 200/200 | ❌ |
+| QA-21 | `save` + roundtrip | `serializeState` → `deserializeState` | Conserva café, total, upgrades y `SAVE_VERSION` | ✅ | ✅ |
+| QA-22 | `load` con partida | guardar + `load` | Restaura y pide cargar | ✅ `result.load = true` | ✅ |
+| QA-23 | `load` sin partida | `load` en partida nueva | Avisa que no hay save, no pide cargar | `result.load = true` (falso éxito) | ❌ |
+| QA-24 | Recarga a mitad de boss | boss 200→199 + save/load + re-entrar | Persiste el daño | 200 (se curó) | ❌ |
 | QA-25 | `reset` sin confirmar | `reset` | Pide confirmación | `⚠️ Esto borra toda la partida…` | ✅ |
 | QA-26 | `reset confirm` | `reset confirm` | Resetea una sola vez | Comando + servicio = mensaje duplicado | ⚠️ |
+| QA-26b | Migración de save | payload con `SAVE_VERSION - 1` y sin campos nuevos | Migra a `SAVE_VERSION` y defaultea los campos | ✅ 5000 café, Finde 750/nivel 2, `roguelikeWins 0` | ✅ |
+
+> QA-23 y QA-24 son los que Review pidió probar de verdad. En develop fallan;
+> con `fix/engine-p0` los 5 tests de persistencia pasan (ver §2.1).
 
 ### 3.4 Feliz Jueves / Buen Finde
 
@@ -209,7 +227,9 @@ Leyenda: ✅ cumple · ❌ falla · ⚠️ cumple con observación.
 - **Esperado:** conservar el daño o avisar el reinicio.
 - **Obtenido:** `exitDungeon` (`game-engine.ts:441-447`) y `deserializeState`
   (`:779-782`) ponen `currentBoss = null`; al volver está 200/200.
-- **Evidencia:** `e2e/full-run.spec.ts` → Persistencia (“200 → 199 → sin boss activo”).
+- **Evidencia:** `e2e/full-run.spec.ts` → “G-P1-7” (200 → 199 → 200).
+- **Verificado:** con `fix/engine-p0` el test pasa (el daño se sincroniza en
+  `state.bosses` y se restaura al pisar `B`).
 
 ### B-06 — Los avisos de boss dan la clave interna
 - **Severidad:** P1 (G-P1-1)
@@ -227,7 +247,10 @@ Leyenda: ✅ cumple · ❌ falla · ⚠️ cumple con observación.
   `exit` fuera de dungeon → `Saliendo de la mazmorra.` (`commands.ts:92` → `game-engine.ts:441-447`);
   `map` fuera de dungeon → línea vacía (`commands.ts:93` → `renderMap` devuelve `''`);
   `fixnan` no valida (`commands.ts:108-109`): con `cps = NaN` responde “corregidos” y sigue NaN.
-- **Evidencia:** `e2e/full-run.spec.ts` → “Probes de estado conocido” (5/5 reproducidos).
+- **Evidencia:** `e2e/full-run.spec.ts` → “G-P1-6” (assert de `result.load`) y
+  “Probes de estado conocido” (exit/map/fixnan).
+- **Verificado:** con `fix/engine-p0` el test de `load` sin partida pasa
+  (`CommandContext.hasSave`); `exit`/`map`/`fixnan` siguen como probes.
 
 ### B-08 — Créditos de una línea, sin logro ni transición
 - **Severidad:** P1 (G-P1-15)
@@ -242,7 +265,9 @@ Leyenda: ✅ cumple · ❌ falla · ⚠️ cumple con observación.
   `terminal.component.css:3` y `font-size:14px` en el input (`:67`). El prompt entra
   en el viewport estático (`promptBottom 832`), pero con el teclado abierto el
   `100vh` no se reduce y el zoom automático de iOS (por < 16 px) tapa el prompt.
-- **Evidencia:** `e2e/browser-smoke.mjs` → checks QA-47/QA-48 + `mobile-390x844.png`.
+- **Evidencia:** `e2e/browser-smoke.mjs` → checks de `font-size` y `dvh`.
+- **Verificado:** con `feat/terminal-ux` el smoke da 13/13 (`font-size:16px`,
+  `height:100dvh` leído de las reglas CSS reales).
 - **Límite:** CDP headless no puede achicar solo el visual viewport; el smoke
   verifica la causa raíz y queda la pasada manual iOS/Android.
 
@@ -324,13 +349,14 @@ porque el umbral 8.000 es inalcanzable con la retención del 30 %.
 | Compuerta | Veredicto | Condición para pasar |
 |---|---|---|
 | Partida completa de principio a fin | **RECHAZADO** | Cerrar B-01, B-03, B-04 (P0) |
-| Persistencia | **RECHAZADO** | B-05, B-07 |
-| Mobile | **RECHAZADO** | B-09 |
+| Persistencia | **RECHAZADO en develop** | B-05, B-07 (verdes en `fix/engine-p0`) |
+| Mobile | **RECHAZADO en develop** | B-09 (verde en `feat/terminal-ux`) |
 | Desktop | **APROBADO** | — |
 | Pipeline | **RECHAZADO** | B-13 |
 
-**QA no aprueba esta iteración.** El juego es jugable de punta a punta hasta los
-créditos y los 6 bosses, pero el post-game (jueves nivel 5 → roguelike) es
-matemáticamente inalcanzable y el roguelike no existe como loop. Re-ejecutar
-`e2e/full-run.spec.ts` y `e2e/browser-smoke.mjs` después de los fixes de Dev y
-DevOps; los dos rojos actuales marcan exactamente la condición de cierre.
+**QA no aprueba esta iteración en develop.** El juego es jugable de punta a
+punta hasta los créditos y los 6 bosses, pero el post-game (jueves nivel 5 →
+roguelike) es matemáticamente inalcanzable y el roguelike no existe como loop.
+Después de mergear `fix/engine-p0` y `feat/terminal-ux`, el harness deja
+exactamente 2 rojos: G-P0-1 y G-P0-3. Re-ejecutar `e2e/full-run.spec.ts` y
+`e2e/browser-smoke.mjs` en ese punto: esos dos rojos marcan la condición de cierre.

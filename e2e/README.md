@@ -4,11 +4,13 @@ Este directorio es el arnés de QA. Permite **jugar la partida completa de forma
 reproducible** (a mano y en automatización) antes de que Dev/DevOps cierren sus
 fixes, y deja evidencia numérica de dónde se rompe.
 
-- **Bajo prueba:** `origin/develop` @ `fb8e93a` (versión 2.1.128, 2026-12-01).
+- **Bajo prueba:** `origin/develop` @ `b58795d` (2026-12-01).
 - **Motor:** `angular-app/src/app/game-engine/{game-engine,commands,content}.ts`.
 - **Dueño de este directorio:** QA-Coffee. No se toca código de producción.
-- **Resultado de esta iteración:** 8 de 10 tests E2E verdes, **2 rojos** (post-game y
-  roguelike). Detalle y severidades en `aspec/changes/qa-e2e-iteration-1/qa.md`.
+- **Resultado en develop:** 15 de 19 tests E2E verdes. Rojos: G-P0-1 (post-game) y
+  G-P0-3 (roguelike) + G-P1-7 y G-P1-6, que ya están verdes en `fix/engine-p0`.
+  Smoke: 11/13 checks (fallan `font-size:14px` y `100vh`); con `feat/terminal-ux`
+  quedan 13/13. Detalle en `aspec/changes/production-ready/qa.md`.
 
 ---
 
@@ -40,15 +42,16 @@ Salidas:
 
 | Archivo | Qué deja |
 |---|---|
-| `e2e/full-run.spec.ts` | Tablas de bosses, jueves, estado final y veredicto por bloque. Falla hoy en G-P0-1 y G-P0-3. |
-| `e2e/transcript.spec.ts` | Mensajes exactos del motor para cada paso manual. |
-| `e2e/browser-smoke.mjs` | `e2e/artifacts/browser-smoke.json` + capturas desktop/mobile. |
+| `e2e/full-run.spec.ts` | Tablas de bosses, jueves, estado final y persistencia. Falla hoy en G-P0-1, G-P0-3, G-P1-7 y G-P1-6. |
+| `e2e/transcript.spec.ts` | Mensajes exactos del motor para cada paso manual, con una aserción por bloque. |
+| `e2e/browser-smoke.mjs` | `e2e/artifacts/browser-smoke.json` (rutas relativas). Las capturas se generan solo con `--screenshots` y no se commitean. |
 | `e2e/sim.ts` | El "bot": usa el parser real y el motor real, sin mocks de reglas. |
 
 > El harness reemplaza `Date.now` por un reloj simulado (1 tick = 1 s) y
-> `Math.random` por un PRNG con semilla (`mulberry32(20261201)`). Las únicas
-> funciones que se llaman son las reales de `game-engine.ts`/`commands.ts`, igual
-> que el loop de `game-engine.service.ts`.
+> `Math.random` por un PRNG con semilla (`mulberry32(20261201)`), y lo restaura
+> en `finally`. Las únicas funciones que se llaman son las reales de
+> `game-engine.ts`/`commands.ts`, igual que el loop de `game-engine.service.ts`.
+> Las aserciones son sobre estado del motor, no sobre copy.
 
 ---
 
@@ -158,13 +161,14 @@ cuando el acto recién se cierra al derrotarlo. Reproducir: con `totalCoffee` en
 | 3.2 | Recargar la página (F5) | Misma partida, sin repetir objetivo | Estado restaurado; **vuelve a imprimir** bienvenida y objetivo (G-P1-… "Al cargar partida existente se repite Bienvenido") |
 | 3.3 | `load` con partida | Carga el save | `Juego cargado.` |
 | 3.4 | `load` **sin** partida | Avisar que no hay nada | `Juego cargado.` (falso éxito, G-P1-6) |
-| 3.5 | Pelear el boss 1, bajarle vida y recargar | La vida acumulada persiste (o avisa el reinicio) | `deserializeState` pone `currentBoss = null`: el boss vuelve a **200/200**. Reproducido en el harness: `200 → 199 → sin boss activo` (G-P1-7) |
+| 3.5 | Pelear el boss 1, bajarle vida y recargar | La vida acumulada persiste (o avisa el reinicio) | `deserializeState` pone `currentBoss = null` y `state.bosses[].health` queda intacto: al re-entrar, el boss vuelve a **200/200**. Test `G-P1-7`: `200 → 199 → 200` (G-P1-7) |
 | 3.6 | `exit` en mitad de pelea y volver a entrar | Conserva daño o avisa | `exitDungeon` limpia `currentBoss`: se cura a full (G-P1-7) |
 | 3.7 | `reset` | Pide confirmación | `⚠️ Esto borra toda la partida. Escribe "reset confirm" para confirmar.` |
 | 3.8 | `reset confirm` | Resetea y avisa | El comando devuelve `Juego reseteado.` y el servicio agrega `Juego reseteado. Nueva partida.` + objetivo: **mensaje duplicado** (G-P2) |
 
-**Veredicto del bloque: RECHAZADO** por G-P1-7 (la vida del boss no persiste) y
-G-P1-6 (`load` miente). El guardado en sí funciona.
+**Veredicto del bloque: RECHAZADO en develop** por G-P1-7 (la vida del boss no
+persiste) y G-P1-6 (`load` miente). El guardado en sí funciona. Con
+`fix/engine-p0` los 5 tests de persistencia pasan.
 
 ---
 
@@ -246,23 +250,32 @@ transición). El desbloqueo en sí funciona.
 | Errores de consola / excepciones JS | ✅ ninguno |
 | Respuestas HTTP ≥ 400 (incluye assets bajo subpath) | ✅ ninguna |
 | 390×844: prompt dentro del viewport | ✅ (`promptBottom 832 ≤ 844`) |
-| 390×844: `font-size` del input ≥ 16 px | ❌ 14 px → zoom automático en iOS |
-| 390×844: alto con `dvh/svh` | ❌ `height:100vh` (`terminal.component.css:3`) |
+| 390×844: `font-size` del input ≥ 16 px | ❌ 14 px en develop; ✅ 16 px con `feat/terminal-ux` |
+| 390×844: alto declarado con `dvh/svh` | ❌ `height:100vh` en develop; ✅ `100dvh` con `feat/terminal-ux` |
 
-Capturas: `e2e/artifacts/desktop-1280x900.png`, `e2e/artifacts/mobile-390x844.png`.
+El check de `dvh` lee las declaraciones CSS reales (las reglas `[_nghost-…]` que
+genera Angular), no el `height` computado: eso siempre resuelve a px y nunca
+podría detectar `dvh`. Así el check falla por el bug real y pasa solo cuando la
+regla fuente usa `dvh`/`svh`.
+
+Las capturas son opt-in (`node e2e/browser-smoke.mjs --screenshots`) y quedan
+fuera del repo (`.gitignore`); el JSON guarda rutas relativas.
 
 **Por qué no Playwright:** ya hay Edge y Chrome instalados y Node 26 trae
 `WebSocket`, así que el smoke corre sin instalar nada. Si el equipo quiere
 Playwright, la instalación (`npm i -D @playwright/test` + `npx playwright install`)
-toca `package.json` (dueño DevOps) y debe coordinarse.
+toca `package.json` (dueño DevOps) y debe coordinarse. El ejecutable se puede
+forzar con `CHROME_PATH`, `EDGE_PATH` o `BROWSER_PATH` (también busca rutas
+típicas de Windows, Linux y macOS).
 
 **Teclado móvil:** CDP headless no puede achicar solo el *visual viewport*; al
 achicar el device metrics también se achica el layout viewport y el prompt
-"seguiría visible". Por eso el smoke verifica la causa raíz (100vh y 14 px) y
+"seguiría visible". Por eso el smoke verifica la causa raíz (dvh y font-size) y
 queda pendiente la pasada manual en iOS/Android que pide G-P1-18.
 
-**Veredicto del bloque: RECHAZADO** por G-P1-18 (mobile), aunque el juego
-funciona sin errores en desktop.
+**Veredicto del bloque: RECHAZADO en develop** por G-P1-18 (mobile), aunque el
+juego funciona sin errores en desktop. Con `feat/terminal-ux` aplicado, 13/13
+checks verdes.
 
 ---
 
@@ -272,12 +285,12 @@ funciona sin errores en desktop.
 |---|---|---|
 | Primer arranque / onboarding | PARCIAL | G-P1-17 |
 | Actos 1–6 | **APROBADO** | observaciones G-P1-1/7/10 |
-| Persistencia | RECHAZADO | G-P1-7, G-P1-6 |
+| Persistencia | RECHAZADO en develop | G-P1-7 y G-P1-6 (verdes en `fix/engine-p0`) |
 | Feliz Jueves / Buen Finde | RECHAZADO (P0) | G-P0-1, G-P0-2 |
 | Roguelike | RECHAZADO (P0) | G-P0-3 |
 | Créditos / post-game | RECHAZADO | G-P1-15, G-P0-1 |
 | Navegador (desktop) | **APROBADO** | — |
-| Navegador (mobile 390×844) | RECHAZADO | G-P1-18 |
+| Navegador (mobile 390×844) | RECHAZADO en develop | G-P1-18 (verde en `feat/terminal-ux`) |
 
 Matriz completa, evidencia y archivo:línea en
-`aspec/changes/qa-e2e-iteration-1/qa.md`.
+`aspec/changes/production-ready/qa.md`.

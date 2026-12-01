@@ -10,6 +10,12 @@
  * El objetivo es que este archivo sea el "bot" de QA: recorre la partida como
  * un jugador (work, buy, explore, go, fight, jueves, rogue) y devuelve un
  * reporte numérico que el spec convierte en veredicto.
+ *
+ * Reglas de diseño del harness:
+ *   - Las aserciones del spec se hacen sobre ESTADO (campos del motor), nunca
+ *     sobre copy, para no atarse a los textos que Design todavía cambia.
+ *   - La persistencia se prueba con `serializeState`/`deserializeState` reales,
+ *     no con los flags `save`/`load`.
  */
 import {
   GameState,
@@ -25,8 +31,10 @@ import {
   getUpgradeCost,
   getCurrentAct,
   getRequiredFridayPoints,
+  serializeState,
+  deserializeState,
 } from '../angular-app/src/app/game-engine/game-engine';
-import { runCommand } from '../angular-app/src/app/game-engine/commands';
+import { runCommand, CommandResult } from '../angular-app/src/app/game-engine/commands';
 import {
   Boss,
   DIALOGUES,
@@ -35,6 +43,25 @@ import {
   actByNumber,
   createDungeons,
 } from '../angular-app/src/app/game-engine/content';
+
+/**
+ * `hasSave` todavía no existe en `CommandContext` de develop: Dev lo agrega en
+ * `fix/engine-p0` (G-P1-6). Se tipa opcional para que el harness compile antes y
+ * después del merge; el motor viejo simplemente lo ignora.
+ */
+type SimContext = Parameters<typeof runCommand>[2] & { hasSave?: () => boolean };
+
+/** Campos que el motor agrega con G-P0-3; opcionales hasta que se mergee. */
+interface RoguelikeFields {
+  roguelikeWins?: number;
+  roguelikeDefeats?: number;
+  roguelikeRetired?: number;
+  roguelikeEventIndex?: number;
+  roguelikeResource?: number;
+  roguelikeCooldownUntil?: number;
+}
+
+type StateWithRoguelike = GameState & RoguelikeFields;
 
 // ── Tipos del reporte ─────────────────────────────────────────────────
 export interface BossCheckpoint {
@@ -69,6 +96,22 @@ export interface ProbeResult {
   messages: string[];
 }
 
+export interface RogueRunReport {
+  accepted: boolean;
+  activeAfterEnter: boolean;
+  runsAfterEnter: number;
+  bonusBefore: number;
+  bonusAfterEnter: number;
+  eventsPlayed: number;
+  eventIndex: number;
+  autoClosed: boolean;
+  wins: number;
+  bonusAfter: number;
+  /** 10 × (entrar + endrun): el bonus no debe moverse (anti-farmeo G-P0-3). */
+  farmWins: number;
+  farmBonus: number;
+}
+
 export interface FullRunReport {
   seed: number;
   totalSimSeconds: number;
@@ -78,17 +121,8 @@ export interface FullRunReport {
   thursdays: ThursdayCheckpoint[];
   fridayCycles: number;
   postGameCompleted: boolean;
-  rogueAccepted: boolean;
-  rogueRun: {
-    started: boolean;
-    events: number;
-    coffeeBefore: number;
-    coffeeAfter: number;
-    bonusBefore: number;
-    bonusAfter: number;
-    completed: boolean;
-  };
-  credits: { available: boolean; messages: string[] };
+  rogueRun: RogueRunReport;
+  credits: { messages: string[]; lineCount: number };
   final: {
     coffee: number;
     totalCoffee: number;
@@ -96,6 +130,7 @@ export interface FullRunReport {
     charisma: number;
     coffeeStrength: number;
     bosses: number;
+    bossCount: number;
     act: number;
     achievements: number;
     thursdayUnlocked: boolean;
@@ -107,7 +142,7 @@ export interface FullRunReport {
 }
 
 // ── Utilidades ────────────────────────────────────────────────────────
-const START_WALL_CLOCK = Date.parse('2026-12-01T09:00:00Z'); // martes 09:00 local-ish
+const START_WALL_CLOCK = Date.parse('2026-12-01T09:00:00Z');
 const MAX_SIM_SECONDS = 2_000_000; // techo de seguridad (≈23 días simulados)
 
 export function mulberry32(seed: number): () => number {
@@ -174,9 +209,14 @@ function has(messages: string[], needle: string): boolean {
   return messages.some((message) => message.includes(needle));
 }
 
+function rogueFields(state: GameState): RoguelikeFields {
+  return state as StateWithRoguelike;
+}
+
 // ── Simulador ─────────────────────────────────────────────────────────
 export class CoffeeWorldSim {
-  readonly state: GameState;
+  /** Mutable: `load` reemplaza el estado igual que `GameStateService.setState`. */
+  state: GameState;
   readonly log: string[] = [];
   readonly commands: Record<string, number> = {};
   readonly probes: ProbeResult[] = [];
@@ -184,9 +224,12 @@ export class CoffeeWorldSim {
   elapsedSeconds = 0;
 
   private readonly rng: () => number;
+  private readonly previousDateNow: typeof Date.now;
   private todos: string[] = [];
   private lastAct = 1;
   private lastBossName: string | null = null;
+  /** Espejo del localStorage de la UI: solo se llena cuando un comando pide save. */
+  private saveSlot: string | null = null;
 
   constructor(readonly seed = 20261201) {
     this.rng = mulberry32(seed);
@@ -195,22 +238,47 @@ export class CoffeeWorldSim {
     this.lastBossName = getPendingBoss(this.state)?.name ?? null;
     // La UI llama Date.now() para timers de estado (p. ej. unlockFriday). Se
     // reemplaza por el reloj simulado para que la partida sea determinista.
+    this.previousDateNow = Date.now;
     Date.now = () => this.now;
   }
 
-  /** Ejecuta un comando real del parser. */
-  cmd(line: string): string[] {
+  /** Restaura `Date.now`. Obligatorio en `finally` (ver `runFullGame`). */
+  dispose(): void {
+    Date.now = this.previousDateNow;
+  }
+
+  /** Ejecuta un comando real del parser y devuelve el resultado completo. */
+  cmdResult(line: string): CommandResult {
     const action = line.split(/\s+/)[0];
     this.commands[action] = (this.commands[action] ?? 0) + 1;
     this.todos.push(`> ${line}`);
-    const result = runCommand(this.state, line, {
+    const ctx: SimContext = {
       devMode: false,
       now: this.now,
       random: this.rng,
-    });
+      hasSave: () => this.saveSlot !== null,
+    };
+    const result = runCommand(this.state, line, ctx);
+    // Mismos efectos que `GameEngineService.applyResult`.
+    if (result.save) this.saveSlot = serializeState(this.state);
+    if (result.load && this.saveSlot) this.state = deserializeState(this.saveSlot);
     this.log.push(...this.todos, ...result.messages);
     this.todos = [];
-    return result.messages;
+    return result;
+  }
+
+  /** Igual que `cmdResult` pero devuelve solo los mensajes. */
+  cmd(line: string): string[] {
+    return this.cmdResult(line).messages;
+  }
+
+  hasSavedGame(): boolean {
+    return this.saveSlot !== null;
+  }
+
+  /** Simula `load` sobre un slot arbitrario (para pruebas de migración). */
+  loadFrom(json: string): void {
+    this.state = deserializeState(json);
   }
 
   /** Un tick del loop de la UI (1 s): producción, jueves, narrativa, logros. */
@@ -288,20 +356,12 @@ export class CoffeeWorldSim {
     return false;
   }
 
-  /** Entra a la dungeon del boss, navega hasta la casilla B y pelea hasta matarlo. */
-  defeatBoss(boss: Boss): BossCheckpoint {
-    const before = {
-      simSeconds: this.elapsedSeconds,
-      totalCoffee: this.state.totalCoffee,
-      charisma: this.state.charisma,
-      coffeeStrength: this.state.coffeeStrength,
-    };
+  /** Entra a la dungeon, camina hasta la casilla `B` y devuelve si encontró al boss. */
+  walkToBoss(boss: Boss): boolean {
     const dkey = boss.dungeon;
     const dungeons = createDungeons();
     const dungeon = dungeons[dkey];
-
     this.cmd(`explore ${firstAlias(DUNGEON_ALIASES, dkey)}`);
-    // Navegación por el mapa real persistido en el estado.
     const map = this.state.dungeonMaps[dkey] ?? dungeon.map;
     const path = pathTo(map, this.state.playerPos, dungeon.boss);
     for (let i = 1; i < path.length; i++) {
@@ -310,9 +370,37 @@ export class CoffeeWorldSim {
       const dir = DIRECTIONS.find(([, ddx, ddy]) => ddx === dx && ddy === dy);
       if (dir) this.cmd(`go ${dir[0]}`);
     }
+    return this.state.currentBoss !== null;
+  }
 
+  /** Pelea contra el boss activo hasta derrotarlo. Devuelve los golpes usados. */
+  fightBossUntilDefeated(boss: Boss, maxHits = 2000): number {
     let hits = 0;
+    while (!this.state.defeatedBosses.includes(boss.name) && hits < maxHits) {
+      const messages = this.cmd('fight');
+      if (has(messages, 'Espera')) {
+        this.tick(1);
+        continue;
+      }
+      hits += 1;
+      this.tick(2); // cooldown de boss = 2 s
+    }
+    return hits;
+  }
+
+  /** Entra, navega y mata al boss. */
+  defeatBoss(boss: Boss): BossCheckpoint {
+    const before = {
+      simSeconds: this.elapsedSeconds,
+      totalCoffee: this.state.totalCoffee,
+      charisma: this.state.charisma,
+      coffeeStrength: this.state.coffeeStrength,
+    };
+    const dkey = boss.dungeon;
+
+    const reached = this.walkToBoss(boss);
     let healthAtFirstHit = this.state.currentBoss?.health ?? -1;
+    let hits = 0;
     while (!this.state.defeatedBosses.includes(boss.name) && hits < 2000) {
       const messages = this.cmd('fight');
       if (has(messages, 'Espera')) {
@@ -321,7 +409,7 @@ export class CoffeeWorldSim {
       }
       if (hits === 0) healthAtFirstHit = this.state.bosses.find((b) => b.name === boss.name)?.health ?? -1;
       hits += 1;
-      this.tick(2); // cooldown de boss = 2 s
+      this.tick(2);
     }
     const defeated = this.state.defeatedBosses.includes(boss.name);
     this.cmd('exit');
@@ -329,7 +417,7 @@ export class CoffeeWorldSim {
     return {
       boss: boss.name,
       act: boss.act,
-      reached: healthAtFirstHit >= 0,
+      reached,
       defeated,
       simSeconds: this.elapsedSeconds - before.simSeconds,
       hits,
@@ -343,7 +431,6 @@ export class CoffeeWorldSim {
 
   // ── Jueves / Finde ─────────────────────────────────────────────────
   playThursdayCycle(cycle: number): ThursdayCheckpoint {
-    const startLevel = this.state.fridayLevel;
     const pointsAtStart = this.state.buenFindePoints;
     const required = getRequiredFridayPoints(this.state);
     const eventsBefore = this.totalEvents();
@@ -385,31 +472,68 @@ export class CoffeeWorldSim {
     return Object.values(this.state.thursdayStats.eventsEncountered).reduce((a, b) => a + b, 0);
   }
 
-  // ── Roguelike ──────────────────────────────────────────────────────
-  playRogueRun(events = 5): FullRunReport['rogueRun'] {
-    const coffeeBefore = this.state.coffee;
+  // ── Roguelike (estado, sin acoplarse al copy) ──────────────────────
+  playRogueRun(events = 5): RogueRunReport {
     const bonusBefore = this.state.persistentBonuses.cps;
-    const started = has(this.cmd('rogue'), 'Run #');
-    let done = 0;
-    if (started) {
+
+    this.cmdResult('rogue');
+    const accepted = this.state.roguelikeModeActive;
+    const activeAfterEnter = this.state.roguelikeModeActive;
+    const runsAfterEnter = this.state.roguelikeRuns;
+    const bonusAfterEnter = this.state.persistentBonuses.cps;
+
+    let eventsPlayed = 0;
+    if (accepted) {
+      // Camino seguro del design: 5 × safe cierra con Reserva > 0 (victoria).
       for (let i = 0; i < events; i++) {
-        this.cmd(i % 2 === 0 ? 'risk' : 'safe');
-        done += 1;
+        this.cmd('safe');
+        eventsPlayed += 1;
+        if (!this.state.roguelikeModeActive) break; // se cierra solo en el evento 5
       }
     }
-    const completed = has(this.cmd('endrun'), 'Run completada');
+
+    const fieldsAfter = rogueFields(this.state);
+    const autoClosed = activeAfterEnter && !this.state.roguelikeModeActive;
+    if (this.state.roguelikeModeActive) {
+      // Motor viejo (stub): cerrar para no dejar la run abierta.
+      this.cmd('endrun');
+    }
+    const bonusAfter = this.state.persistentBonuses.cps;
+    const wins = fieldsAfter.roguelikeWins ?? 0;
+
+    // Anti-farmeo: 10 × (entrar + retirarse) no debe mover wins ni el bonus.
+    if (accepted) {
+      for (let i = 0; i < 10; i++) {
+        this.cmd('rogue');
+        this.cmd('endrun');
+      }
+    }
+    const farmFields = rogueFields(this.state);
+    const farmWins = farmFields.roguelikeWins ?? 0;
+    const farmBonus = this.state.persistentBonuses.cps;
+
     return {
-      started,
-      events: done,
-      coffeeBefore: Math.floor(coffeeBefore),
-      coffeeAfter: Math.floor(this.state.coffee),
+      accepted,
+      activeAfterEnter,
+      runsAfterEnter,
       bonusBefore,
-      bonusAfter: this.state.persistentBonuses.cps,
-      completed,
+      bonusAfterEnter,
+      eventsPlayed,
+      eventIndex: fieldsAfter.roguelikeEventIndex ?? 0,
+      autoClosed,
+      wins,
+      bonusAfter,
+      farmWins,
+      farmBonus,
     };
   }
 
-  // ── Probes de estado conocido (no fallan el harness) ───────────────
+  /** Snapshot del daño acumulado del boss (para pruebas de persistencia). */
+  bossHealth(bossName: string): number | null {
+    const boss = this.state.bosses.find((b) => b.name === bossName);
+    return boss ? boss.health : null;
+  }
+
   probe(command: string, probe: string): void {
     const messages = this.cmd(command);
     this.probes.push({ probe, command, messages });
@@ -436,116 +560,108 @@ export class CoffeeWorldSim {
   }
 }
 
-// `endFriday` se usa directo en `tick`: mismo efecto que el tick del servicio.
-
 // ── Partida completa ─────────────────────────────────────────────────
 export function runFullGame(seed = 20261201): FullRunReport {
   const sim = new CoffeeWorldSim(seed);
+  try {
+    // Fase 0 — primer arranque
+    sim.cmd('help');
+    sim.cmd('status');
 
-  // Fase 0 — primer arranque
-  sim.cmd('help');
-  sim.cmd('status');
+    // Fase 1 — primer work y primera compra (lo mínimo para que exista CPS)
+    sim.workIfReady();
+    sim.workIfReady();
+    sim.buyAllAffordable();
+    sim.cmd('status');
 
-  // Fase 1 — primer work y primera compra (lo mínimo para que exista CPS)
-  sim.workIfReady();
-  sim.workIfReady();
-  sim.buyAllAffordable();
-  sim.cmd('status');
-
-  // Fase 2 — bosses 1..6
-  const bosses: BossCheckpoint[] = [];
-  for (const boss of sim.state.bosses) {
-    const available = sim.playUntilBossAvailable(boss);
-    if (!available) {
-      bosses.push({
-        boss: boss.name,
-        act: boss.act,
-        reached: false,
-        defeated: false,
-        simSeconds: sim.elapsedSeconds,
-        hits: 0,
-        totalCoffeeAtSpawn: Math.floor(sim.state.totalCoffee),
-        charisma: sim.state.charisma,
-        coffeeStrength: sim.state.coffeeStrength,
-        bossHealthAtFirstHit: -1,
-        reward: boss.reward,
-      });
-      break;
-    }
-    bosses.push(sim.defeatBoss(boss));
-  }
-
-  // Fase 3 — desbloqueo del Feliz Jueves (totalCoffee >= 100.000 + 6 bosses)
-  let thursdayUnlockedAt: number | null = null;
-  if (sim.state.defeatedBosses.length >= 6) {
-    for (let i = 0; i < MAX_SIM_SECONDS; i++) {
-      if (sim.state.thursdayModeUnlocked) {
-        thursdayUnlockedAt = sim.elapsedSeconds;
+    // Fase 2 — bosses 1..6
+    const bosses: BossCheckpoint[] = [];
+    for (const boss of [...sim.state.bosses]) {
+      const available = sim.playUntilBossAvailable(boss);
+      if (!available) {
+        bosses.push({
+          boss: boss.name,
+          act: boss.act,
+          reached: false,
+          defeated: false,
+          simSeconds: sim.elapsedSeconds,
+          hits: 0,
+          totalCoffeeAtSpawn: Math.floor(sim.state.totalCoffee),
+          charisma: sim.state.charisma,
+          coffeeStrength: sim.state.coffeeStrength,
+          bossHealthAtFirstHit: -1,
+          reward: boss.reward,
+        });
         break;
       }
-      if (sim.buyAllAffordable() > 0) continue;
-      if (sim.workIfReady()) continue;
-      sim.tick(1);
+      bosses.push(sim.defeatBoss(boss));
     }
-  }
 
-  // Créditos (requisito declarado: historia completa)
-  const creditsMessages = sim.cmd('credits');
-  // Fase 4 — Feliz Jueves completo hasta desbloquear el post-game
-  const thursdays: ThursdayCheckpoint[] = [];
-  let fridayCycles = 0;
-  if (sim.state.thursdayModeUnlocked) {
-    sim.cmd('jueves');
-    for (let cycle = 1; cycle <= 10 && !sim.state.postGameCompleted; cycle++) {
-      const checkpoint = sim.playThursdayCycle(cycle);
-      thursdays.push(checkpoint);
-      if (checkpoint.unlockedFriday) {
-        fridayCycles += 1;
-        sim.playFriday();
-        // tras el Finde, el jueves sigue corriendo: activarlo de nuevo
-        sim.cmd('jueves');
-      } else if (!sim.state.postGameCompleted) {
-        // jueves fallido: resetThursday ya lo dejó en 9:00
-        sim.cmd('jueves');
+    // Fase 3 — desbloqueo del Feliz Jueves (historia + 100.000 café total)
+    let thursdayUnlockedAt: number | null = null;
+    if (sim.state.defeatedBosses.length >= sim.state.bosses.length) {
+      for (let i = 0; i < MAX_SIM_SECONDS; i++) {
+        if (sim.state.thursdayModeUnlocked) {
+          thursdayUnlockedAt = sim.elapsedSeconds;
+          break;
+        }
+        if (sim.buyAllAffordable() > 0) continue;
+        if (sim.workIfReady()) continue;
+        sim.tick(1);
       }
     }
-  }
 
-  // Fase 5 — roguelike y créditos finales
-  const rogueAccepted = has(sim.cmd('rogue'), 'Run #');
-  const rogueRun = sim.playRogueRun();
-  const finalCredits = sim.cmd('credits');
+    const creditsMessages = sim.cmd('credits');
 
-  // Probes de bugs conocidos (solo evidencia; no afectan veredicto)
-  const probes: ProbeResult[] = sim.probes;
+    // Fase 4 — Feliz Jueves completo hasta desbloquear el post-game
+    const thursdays: ThursdayCheckpoint[] = [];
+    let fridayCycles = 0;
+    if (sim.state.thursdayModeUnlocked) {
+      sim.cmd('jueves');
+      for (let cycle = 1; cycle <= 10 && !sim.state.postGameCompleted; cycle++) {
+        const checkpoint = sim.playThursdayCycle(cycle);
+        thursdays.push(checkpoint);
+        if (checkpoint.unlockedFriday) {
+          fridayCycles += 1;
+          sim.playFriday();
+        }
+        if (!sim.state.postGameCompleted) sim.cmd('jueves');
+      }
+    }
 
-  const report: FullRunReport = {
-    seed,
-    totalSimSeconds: sim.elapsedSeconds,
-    commands: sim.commands,
-    bosses,
-    thursdayUnlockedAt,
-    thursdays,
-    fridayCycles,
-    postGameCompleted: sim.state.postGameCompleted,
-    rogueAccepted,
-    rogueRun,
-    credits: { available: has(creditsMessages, 'Gracias por jugar'), messages: creditsMessages },
-    final: {
-      coffee: Math.floor(sim.state.coffee),
-      totalCoffee: Math.floor(sim.state.totalCoffee),
-      cps: Math.floor(sim.state.cps),
-      charisma: sim.state.charisma,
-      coffeeStrength: sim.state.coffeeStrength,
-      bosses: sim.state.defeatedBosses.length,
-      act: getCurrentAct(sim.state),
-      achievements: sim.state.achievements.length,
-      thursdayUnlocked: sim.state.thursdayModeUnlocked,
-      fridayLevel: sim.state.fridayLevel,
+    // Fase 5 — roguelike
+    const rogueRun = sim.playRogueRun();
+    sim.cmd('credits');
+
+    return {
+      seed,
+      totalSimSeconds: sim.elapsedSeconds,
+      commands: sim.commands,
+      bosses,
+      thursdayUnlockedAt,
+      thursdays,
+      fridayCycles,
       postGameCompleted: sim.state.postGameCompleted,
-      nonFiniteFields: sim.nonFiniteFields(),
-    },
-    probes,
-  };
-  return report;
+      rogueRun,
+      credits: { messages: creditsMessages, lineCount: creditsMessages.length },
+      final: {
+        coffee: Math.floor(sim.state.coffee),
+        totalCoffee: Math.floor(sim.state.totalCoffee),
+        cps: Math.floor(sim.state.cps),
+        charisma: sim.state.charisma,
+        coffeeStrength: sim.state.coffeeStrength,
+        bosses: sim.state.defeatedBosses.length,
+        bossCount: sim.state.bosses.length,
+        act: getCurrentAct(sim.state),
+        achievements: sim.state.achievements.length,
+        thursdayUnlocked: sim.state.thursdayModeUnlocked,
+        fridayLevel: sim.state.fridayLevel,
+        postGameCompleted: sim.state.postGameCompleted,
+        nonFiniteFields: sim.nonFiniteFields(),
+      },
+      probes: sim.probes,
+    };
+  } finally {
+    sim.dispose();
+  }
 }
