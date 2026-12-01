@@ -105,7 +105,87 @@ describe('GameEngineService', () => {
   });
 
   it('emits a kickoff objective line at startup', () => {
-    expect(service.log().some(line => line.includes('Objetivo'))).toBe(true);
+    expect(service.log().some(line => line.includes('Primer objetivo'))).toBe(true);
+    expect(service.log()).toContain('Escribí "work" para ganar 20 café. Con 10 comprás tu primera máquina: "buy machine".');
+  });
+
+  it('reset confirm imprime un solo mensaje de reset', () => {
+    service.execute('reset confirm');
+    expect(service.log().filter(line => line === 'Juego reseteado.')).toHaveLength(1);
+    service.stop();
+  });
+
+  it('guarda lastSeen al cerrar la pestaña y limpia el listener en stop', () => {
+    localStorage.clear();
+    service.start();
+    window.dispatchEvent(new Event('beforeunload'));
+    expect(localStorage.getItem('coffee-world-state')).not.toBeNull();
+
+    service.stop();
+    localStorage.clear();
+    window.dispatchEvent(new Event('beforeunload'));
+    expect(localStorage.getItem('coffee-world-state')).toBeNull();
+  });
+});
+
+describe('GameEngineService — onboarding (§4.6)', () => {
+  function injectEngine(): GameEngineService {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    return TestBed.inject(GameEngineService);
+  }
+
+  it('partida nueva: apertura accionable y objetivo inicial', () => {
+    localStorage.clear();
+    const service = injectEngine();
+
+    expect(service.log()).toEqual([
+      "Bienvenido a Ancleto's Coffee World.",
+      'Sos el nuevo barista del imperio y el café no se hace solo.',
+      'Escribí "work" para ganar 20 café. Con 10 comprás tu primera máquina: "buy machine".',
+      'Escribí "help" (o "ayuda") cuando quieras el listado completo.',
+      '🥅 Primer objetivo: 2 × "work" → "buy machine" → 3.600 de café total para que aparezca Damián.'
+    ]);
+  });
+
+  it('partida existente: bienvenida corta sin repetir "Bienvenido…" ni el objetivo', () => {
+    localStorage.clear();
+    const saved = createInitialState();
+    saved.coffee = 1234;
+    saved.cps = 10;
+    saved.defeatedBosses = ['Damián Rebelde'];
+    saved.totalCoffee = 4000;
+    localStorage.setItem('coffee-world-state', serializeState(saved));
+
+    const service = injectEngine();
+
+    expect(service.log()).toEqual([
+      '💾 Partida cargada. Café: 1234 | CPS: 10 | Acto 2: Crisis.',
+      'Escribí "status" para el detalle o "help" para los comandos.'
+    ]);
+    localStorage.clear();
+  });
+
+  it('el banner de load muestra el save cargado y no el estado previo', () => {
+    localStorage.clear();
+    const saved = createInitialState();
+    saved.coffee = 777;
+    saved.cps = 5;
+    saved.defeatedBosses = ['Damián Rebelde'];
+    saved.totalCoffee = 5000;
+    localStorage.setItem('coffee-world-state', serializeState(saved));
+
+    const service = injectEngine();
+    service.log.set([]);
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({ ...service.state, coffee: 1, cps: 0 });
+
+    const messages = service.execute('load').join(' ');
+
+    expect(messages).toContain('Café: 777');
+    expect(messages).toContain('Acto 2: Crisis');
+    expect(messages).not.toContain('Café: 1 ');
+    localStorage.clear();
   });
 });
 

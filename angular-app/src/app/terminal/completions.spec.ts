@@ -13,14 +13,14 @@ describe('COMMANDS_COMPLETIONS', () => {
 });
 
 describe('complete', () => {
-  it('completa el primer token contra los comandos', () => {
-    expect(complete('exp', state)).toEqual(['explore']);
-    expect(complete('his', state)).toEqual(['history']);
+  it('completa el primer token contra los comandos (canónicos y alias)', () => {
+    expect(complete('exp', state)).toEqual(['explorar', 'explore']);
+    expect(complete('his', state)).toEqual(['historial', 'history']);
   });
 
   it('devuelve varias coincidencias cuando el prefijo es ambiguo', () => {
     const candidates = complete('sta', state);
-    expect(candidates).toEqual(['status']);
+    expect(candidates).toEqual(['stats', 'status']);
     expect(complete('s', state).length).toBeGreaterThan(1);
   });
 
@@ -44,7 +44,14 @@ describe('complete', () => {
   });
 
   it('completa las categorías de list', () => {
-    expect(complete('list ', state)).toEqual(['list achievements', 'list upgrades']);
+    expect(complete('list a', state)).toEqual(['list achievements']);
+    expect(complete('list u', state)).toEqual(['list upgrades']);
+    expect(complete('list m', state)).toEqual(['list mejoras']);
+  });
+
+  it('completa los comandos de help <comando>', () => {
+    expect(complete('help com', state)).toEqual(['help comprar']);
+    expect(complete('help lista ', state)).toEqual(['help lista logros', 'help lista mejoras']);
   });
 
   it('no rompe cuando no hay candidato', () => {

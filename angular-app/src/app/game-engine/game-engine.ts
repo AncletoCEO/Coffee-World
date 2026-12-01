@@ -11,6 +11,8 @@ import {
   BOSS_DAMAGE_MIN,
   DIALOGUES,
   DONATE_COOLDOWN_MS,
+  DONATE_COST,
+  DONATE_CPS_BONUS,
   DONATE_DURATION_MS,
   EMERGENCY_COOLDOWN_MS,
   EMERGENCY_COST_FO,
@@ -448,11 +450,12 @@ export function getUpgradeCost(upgrade: Upgrade): number {
 
 export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
   const upgrade = state.upgrades[upgradeKey];
-  if (!upgrade) return { ok: false, messages: ['Upgrade no encontrado.'] };
+  if (!upgrade) return { ok: false, messages: [`❓ No existe "${upgradeKey}". Escribí "list upgrades".`] };
 
   const cost = getUpgradeCost(upgrade);
   if (state.coffee < cost) {
-    return { ok: false, messages: [`No tienes suficiente café (necesitas ${Math.floor(cost)}).`] };
+    // §4.5 `no_coffee`.
+    return { ok: false, messages: [`❌ No te alcanza: necesitás ${Math.round(cost)} café y tenés ${Math.floor(state.coffee)}.`] };
   }
 
   const act = getCurrentAct(state);
@@ -460,7 +463,8 @@ export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
   const pending = getPendingBoss(state);
   const combatUpgrade = Boolean(upgrade.coffeeStrengthIncrease || upgrade.charismaIncrease);
   if (state.totalCoffee >= end && !(pending && combatUpgrade)) {
-    return { ok: false, messages: [`Acto ${act} bloqueado: derrota a ${actByNumber(act).bossName} para seguir comprando.`] };
+    // §4.5 `act_locked`.
+    return { ok: false, messages: [`🔒 Acto ${act} cerrado. Derrotá a ${actByNumber(act).bossName} para comprar esto.`] };
   }
 
   state.coffee -= cost;
@@ -494,7 +498,7 @@ export function getCpsMultiplier(state: GameState): number {
 
 export function calculateEffectiveCPS(state: GameState, now = Date.now()): number {
   let effective = state.cps;
-  if (now < state.donateEndTime) effective *= 1.1;
+  if (now < state.donateEndTime) effective *= 1 + DONATE_CPS_BONUS;
   effective *= getCpsMultiplier(state);
   return effective;
 }
@@ -583,16 +587,19 @@ export function checkAchievements(state: GameState): string[] {
 }
 
 // ── Acciones económicas ───────────────────────────────────────────────
+// §9.4: el correo escala con la producción base: 50 + floor(cpsBase × 30).
 export function sendMail(state: GameState, now = Date.now()): ActionResult {
   const cooldown = getMailCooldown(state);
   const remaining = cooldown - (now - state.lastMailTime);
   if (remaining > 0) {
-    return { ok: false, messages: [`Espera ${Math.ceil(remaining / 1000)}s antes de enviar otro mail.`] };
+    // §4.5 `cooldown`.
+    return { ok: false, messages: [`⏳ Esperá ${Math.ceil(remaining / 1000)}s.`] };
   }
-  state.coffee += 50;
-  state.totalCoffee += 50;
+  const reward = 50 + Math.floor(state.cps * 30);
+  state.coffee += reward;
+  state.totalCoffee += reward;
   state.lastMailTime = now;
-  return { ok: true, messages: ['Mail corporativo enviado. +50 café.'] };
+  return { ok: true, messages: [`📧 Correo enviado: +${reward} café.`] };
 }
 
 export function getMailCooldown(state: GameState): number {
@@ -605,7 +612,7 @@ export function getMailCooldown(state: GameState): number {
 
 export function work(state: GameState, now = Date.now()): ActionResult {
   if (now - state.lastWorkTime < WORK_COOLDOWN_MS) {
-    return { ok: false, messages: ['Espera 5 segundos antes de trabajar de nuevo.'] };
+    return { ok: false, messages: [`⏳ Esperá ${Math.ceil((WORK_COOLDOWN_MS - (now - state.lastWorkTime)) / 1000)}s.`] };
   }
   const earned = 20 + Math.floor(state.charisma / 2);
   state.coffee += earned;
@@ -614,17 +621,26 @@ export function work(state: GameState, now = Date.now()): ActionResult {
   return { ok: true, messages: [`Trabajaste duro. Ganaste ${earned} café.`] };
 }
 
+// §9.4: cuesta 100 café y da +25% CPS por 90 s; se muestra el retorno con el CPS base
+// (sin buffs) y se avisa cuando el neto es negativo.
 export function donate(state: GameState, now = Date.now()): ActionResult {
   if (now - state.lastDonateTime < DONATE_COOLDOWN_MS) {
-    return { ok: false, messages: [`Espera ${Math.ceil((DONATE_COOLDOWN_MS - (now - state.lastDonateTime)) / 1000)}s antes de donar de nuevo.`] };
+    return { ok: false, messages: [`⏳ Esperá ${Math.ceil((DONATE_COOLDOWN_MS - (now - state.lastDonateTime)) / 1000)}s.`] };
   }
-  if (state.coffee < 100) {
-    return { ok: false, messages: ['Necesitas al menos 100 café para donar.'] };
+  if (state.coffee < DONATE_COST) {
+    return { ok: false, messages: [`❌ No te alcanza: necesitás ${DONATE_COST} café y tenés ${Math.floor(state.coffee)}.`] };
   }
-  state.coffee -= 100;
+  state.coffee -= DONATE_COST;
   state.donateEndTime = now + DONATE_DURATION_MS;
   state.lastDonateTime = now;
-  return { ok: true, messages: ['¡Gracias por donar! +10% de producción por 1 minuto.'] };
+  const retorno = Math.floor(state.cps * DONATE_CPS_BONUS * (DONATE_DURATION_MS / 1000));
+  const neto = retorno - DONATE_COST;
+  const messages = [
+    '☕ Donación aceptada: -100 café, +25% CPS por 90 s.',
+    `Retorno estimado: +${retorno} café (neto ${neto}).`
+  ];
+  if (neto < 0) messages.push('⚠️ Con tu CPS actual, esta donación pierde café.');
+  return { ok: true, messages };
 }
 
 // ── Dungeons y combate ────────────────────────────────────────────────
@@ -678,7 +694,11 @@ export function enterDungeon(state: GameState, key: string): ActionResult {
   const dungeons = createDungeons();
   const dungeon = dungeons[key];
   if (!dungeon) return { ok: false, messages: ['Mazmorra desconocida.'] };
-  if (!isDungeonUnlocked(state, key)) return { ok: false, messages: ['Mazmorra no disponible: derrota al boss del acto anterior.'] };
+  if (!isDungeonUnlocked(state, key)) {
+    // §4.5 `dungeon_locked`.
+    const boss = state.bosses.find(b => b.dungeon === key);
+    return { ok: false, messages: [`🔒 ${dungeon.displayName} se abre en el acto ${boss ? boss.act : 1}.`] };
+  }
 
   state.inDungeon = true;
   state.currentDungeonKey = key;
@@ -720,12 +740,12 @@ export function renderMap(state: GameState): string {
     }
     lines.push(row);
   }
-  lines.push('@ = Tú, M = Monstruo, B = Boss, E = Salida, # = Pared');
+  lines.push('@ = Tú, M = Monstruo, B = Jefe, E = Salida, # = Pared');
   if (state.currentMonster) {
     lines.push(`⚔️ En combate: ${state.currentMonster.name} (${Math.max(0, state.currentMonster.health)}/${state.currentMonster.maxHealth} HP)`);
   }
   if (state.currentBoss) {
-    lines.push(`👑 Boss: ${state.currentBoss.name} (${Math.max(0, state.currentBoss.health)}/${state.currentBoss.maxHealth} HP)`);
+    lines.push(`👑 Jefe: ${state.currentBoss.name} (${Math.max(0, state.currentBoss.health)}/${state.currentBoss.maxHealth} HP)`);
   }
   lines.push(`❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`);
   return lines.join('\n');
@@ -733,16 +753,17 @@ export function renderMap(state: GameState): string {
 
 export function movePlayer(state: GameState, dx: number, dy: number): ActionResult {
   if (!state.inDungeon || !state.currentDungeonKey) {
-    return { ok: false, messages: ['No estás en una mazmorra.'] };
+    return { ok: false, messages: ['🗺️ No estás en una mazmorra. Usá "dungeons" para ver las disponibles.'] };
   }
   const map = getDungeonMap(state, state.currentDungeonKey);
   const newX = state.playerPos.x + dx;
   const newY = state.playerPos.y + dy;
   if (newY < 0 || newY >= map.length || newX < 0 || newX >= map[0].length) {
-    return { ok: false, messages: ['No puedes ir ahí.'] };
+    // §4.5 `wall`.
+    return { ok: false, messages: ['🧱 Pared. Probá otra dirección.'] };
   }
   const tile = map[newY][newX];
-  if (tile === '#') return { ok: false, messages: ['¡Pared! No puedes pasar.'] };
+  if (tile === '#') return { ok: false, messages: ['🧱 Pared. Probá otra dirección.'] };
 
   state.playerPos = { x: newX, y: newY };
   const messages: string[] = [];
@@ -753,7 +774,7 @@ export function movePlayer(state: GameState, dx: number, dy: number): ActionResu
     const savedHealth = state.dungeonMonsterHealth[monsterKey(state.currentDungeonKey, newX, newY)];
     const health = typeof savedHealth === 'number' && savedHealth > 0 ? savedHealth : monster.health;
     state.currentMonster = { ...monster, health, x: newX, y: newY, maxHealth: monster.health };
-    messages.push(`¡Encuentras a ${monster.name}! (Vida: ${health}/${monster.health}). Usa 'fight'.`);
+    messages.push(`¡Encuentras a ${monster.name}! (Vida: ${health}/${monster.health}). Usá "pelear".`);
   } else {
     // Fuera del tile del monstruo no se puede seguir atacando a distancia.
     state.currentMonster = null;
@@ -761,14 +782,17 @@ export function movePlayer(state: GameState, dx: number, dy: number): ActionResu
       const boss = state.bosses.find(b => b.dungeon === state.currentDungeonKey);
       if (boss && isBossAvailable(state, boss)) {
         state.currentBoss = { ...boss };
-        messages.push(`⚔️ ¡Encuentras a ${boss.name}! Usa 'fight'.`);
+        messages.push(`⚔️ ¡Encuentras a ${boss.name}! Usá "pelear".`);
         if (boss.health < boss.maxHealth) {
           messages.push(`⚠️ ${boss.name} conserva ${Math.max(0, boss.health)}/${boss.maxHealth} HP.`);
         }
       } else if (boss && isBossDefeated(state, boss.name)) {
         messages.push(`El lugar donde derrotaste a ${boss.name}. Solo quedan recuerdos.`);
+      } else if (boss) {
+        // §4.4 "Jefe no disponible".
+        messages.push(`👑 ${boss.name} todavía no está disponible. Aparece a los ${boss.spawnAt} de café total.`);
       } else {
-        messages.push('El boss de esta mazmorra aún no está disponible.');
+        messages.push('👑 El jefe de esta mazmorra todavía no está disponible.');
       }
     } else if (newX === dungeonsExit(state).x && newY === dungeonsExit(state).y) {
       messages.push(...exitDungeon(state).messages);
@@ -792,10 +816,12 @@ function dungeonsExit(state: GameState): { x: number; y: number } {
 
 export function fightMonster(state: GameState, now = Date.now()): ActionResult {
   if (!state.inDungeon || !state.currentMonster) {
-    return { ok: false, messages: ['No hay monstruo para luchar.'] };
+    return { ok: false, messages: ['⚔️ No hay enemigo. Usá "explore" para entrar a una mazmorra.'] };
   }
   if (now - state.lastFightTime < FIGHT_COOLDOWN_MONSTER_MS) {
-    return { ok: false, messages: ['Espera antes de atacar de nuevo.'] };
+    // §9.4: el cooldown de pelea dice los segundos que faltan.
+    const seconds = Math.ceil((FIGHT_COOLDOWN_MONSTER_MS - (now - state.lastFightTime)) / 1000);
+    return { ok: false, messages: [`⏳ Esperá ${seconds}s para volver a atacar.`] };
   }
   const monster = state.currentMonster;
   const damage = getPlayerDamage(state, false);
@@ -830,10 +856,11 @@ export function fightMonster(state: GameState, now = Date.now()): ActionResult {
 
 export function fightBoss(state: GameState, now = Date.now()): ActionResult {
   if (!state.currentBoss || !state.inDungeon) {
-    return { ok: false, messages: ['No hay boss activo.'] };
+    return { ok: false, messages: ['⚔️ No hay enemigo. Usá "explore" para entrar a una mazmorra.'] };
   }
   if (now - state.lastFightTime < FIGHT_COOLDOWN_BOSS_MS) {
-    return { ok: false, messages: ['Espera antes de atacar de nuevo.'] };
+    const seconds = Math.ceil((FIGHT_COOLDOWN_BOSS_MS - (now - state.lastFightTime)) / 1000);
+    return { ok: false, messages: [`⏳ Esperá ${seconds}s para volver a atacar.`] };
   }
   const boss = state.currentBoss;
   const damage = getPlayerDamage(state, true);
@@ -1050,7 +1077,7 @@ export function unlockFriday(state: GameState, now = Date.now()): string[] {
 function checkPostGameCompletion(state: GameState): string[] {
   if (!state.postGameCompleted && state.fridayLevel >= POST_GAME_COMPLETION_FRIDAY_LEVEL) {
     state.postGameCompleted = true;
-    return ['🏆 ¡HAS COMPLETADO EL POST-GAME! Escribe "rogue" para el modo roguelike.'];
+    return ['🏆 ¡HAS COMPLETADO EL POST-GAME! Escribí "rogue" para el modo roguelike.'];
   }
   return [];
 }
@@ -1058,10 +1085,9 @@ function checkPostGameCompletion(state: GameState): string[] {
 export function endFriday(state: GameState): string[] {
   state.fridayUnlocked = false;
   state.fridayEndTime = 0;
+  // §4.2: la línea "Café producido durante el finde" se omite (decisión de #41).
   const messages = [
     '⏰ Se terminó el Buen Finde. Vuelta al jueves.',
-    // TODO(design): §4.2 pide "Café producido durante el finde: {cafe}". El motor no
-    // trackea esa producción y el contador no está entre los campos de §6.
     `Nivel ${state.fridayLevel} conservado.`
   ];
   return [...messages, ...resetThursday(state)];
@@ -1226,9 +1252,8 @@ function describeRogueRisk(option: RogueOptionDef): string {
   return `${chance}% ${describeRogueOutcome(option.good)} / ${100 - chance}% ${describeRogueOutcome(option.bad)}`;
 }
 
-// Presentación del evento en curso. TODO(design): §3.2 fija el intro y las etiquetas de cada
-// opción, pero no el formato del encabezado; acá solo se componen esos textos y los números
-// de la tabla (más una línea de datos con Reserva y puntos para poder jugar la run).
+// Presentación del evento en curso (§3.2, formato final de #41): encabezado 1-based,
+// intro entre comillas, las dos opciones y la línea de Reserva/puntos al final.
 export function describeRogueEvent(state: GameState): string[] {
   const event = ROGUE_EVENT_DEFS[state.roguelikeEventIndex];
   if (!event) return [];
@@ -1371,11 +1396,9 @@ export function deserializeState(jsonString: string): GameState {
   state.currentDungeonKey = null;
   state.currentMonster = null;
   state.currentBoss = null;
-  // Migración v2..v5 → v6 (§9.1): un save sin `playerHealth` arranca con la vida máxima
-  // de sus propias estadísticas.
-  const hadPlayerHealth = Object.prototype.hasOwnProperty.call(parsed, 'playerHealth');
   validateGameValues(state);
-  if (!hadPlayerHealth) state.playerHealth = getPlayerMaxHealth(state);
+  // §9.1: la vida arranca al máximo al cargar una partida.
+  state.playerHealth = getPlayerMaxHealth(state);
   // Migración: recalcular índice de diálogo desde el progreso real.
   state.currentDialogueIndex = getLatestDialogueIndex(state);
   return state;

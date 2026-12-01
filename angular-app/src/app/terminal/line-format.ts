@@ -6,11 +6,15 @@ export type LineSeverity = 'input' | 'error' | 'success' | 'warning' | 'info';
 const WARNING_MARKERS: readonly string[] = ['⚠'];
 const ERROR_MARKERS: readonly string[] = [
   '❌',
-  'Comando desconocido',
+  '🧱',
+  '❓',
+  'No conozco',
   'No hay',
-  'Necesitas',
-  'Espera',
-  'No puedes'
+  'No te alcanza',
+  'No existe',
+  'Necesitás',
+  'Esperá',
+  'se abre en el acto'
 ];
 // `bloqueado` pero no `desbloqueado` (que es un logro).
 const BLOCKED_PATTERN = /(?<!\w)bloquead[oa]/;

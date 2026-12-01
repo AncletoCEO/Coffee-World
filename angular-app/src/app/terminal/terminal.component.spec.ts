@@ -144,12 +144,13 @@ describe('TerminalComponent', () => {
       expect(engine.log()).toEqual([]);
     });
 
-    it('history imprime el historial numerado', async () => {
+    it('history imprime el historial numerado sin listarse a sí mismo', async () => {
       await submitCommand('help');
       await submitCommand('history');
 
       const lines = engine.log();
-      expect(lines.slice(-2)).toEqual(['1  help', '2  history']);
+      expect(lines[lines.length - 1]).toBe('1  help');
+      expect(lines).not.toContain('2  history');
     });
   });
 

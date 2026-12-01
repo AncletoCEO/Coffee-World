@@ -1,39 +1,10 @@
-// Candidatos de autocompletado de la terminal.
-// TODO(iteración 2): derivar de commands.ts cuando Dev-Coffee unifique el índice de comandos.
+// Candidatos de autocompletado de la terminal, derivados del índice de `commands.ts`.
 import { DUNGEON_ALIASES, UPGRADE_ALIASES } from '../game-engine/content';
+import { COMMAND_NAMES, HELP_COMMAND_NAMES } from '../game-engine/commands';
 
-export const COMMANDS_COMPLETIONS: readonly string[] = [
-  'status',
-  'list',
-  'buy',
-  'work',
-  'mail',
-  'donate',
-  'dungeons',
-  'explore',
-  'go',
-  'map',
-  'fight',
-  'exit',
-  'jueves',
-  'blessing',
-  'emergency',
-  'rogue',
-  'risk',
-  'safe',
-  'endrun',
-  'save',
-  'load',
-  'reset',
-  'credits',
-  'fixnan',
-  'help',
-  'story',
-  'clear',
-  'history'
-];
+export const COMMANDS_COMPLETIONS: readonly string[] = COMMAND_NAMES;
 
-const LIST_TARGETS: readonly string[] = ['upgrades', 'achievements'];
+const LIST_TARGETS: readonly string[] = ['achievements', 'logros', 'mejoras', 'upgrades'];
 
 // Estructural a propósito: acepta `GameState` sin depender de su forma completa.
 export interface CompletionState {
@@ -76,11 +47,21 @@ function argumentCompletions(
 function argumentPool(command: string, state: CompletionState): string[] {
   switch (command) {
     case 'explore':
+    case 'explorar':
+    case 'entrar':
       return Object.keys(DUNGEON_ALIASES);
     case 'buy':
+    case 'comprar':
+    case 'compra':
       return [...new Set([...Object.keys(UPGRADE_ALIASES), ...Object.keys(state.upgrades)])];
     case 'list':
+    case 'lista':
+    case 'listar':
       return [...LIST_TARGETS];
+    case 'help':
+    case 'ayuda':
+    case 'comandos':
+      return [...HELP_COMMAND_NAMES];
     default:
       return [];
   }

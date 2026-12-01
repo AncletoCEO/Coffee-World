@@ -88,7 +88,7 @@ export const INITIAL_UPGRADES: Record<string, Upgrade> = {
 };
 
 export const UPGRADE_ALIASES: Record<string, string> = {
-  machine: 'upgrade1', 'máquina verde': 'upgrade1', 'maquina verde': 'upgrade1',
+  machine: 'upgrade1', maquina: 'upgrade1', 'máquina verde': 'upgrade1', 'maquina verde': 'upgrade1',
   charlas: 'upgrade2', 'charlas motivacionales': 'upgrade2',
   tamper: 'upgrade3', 'tamper de acero': 'upgrade3',
   colombiano: 'upgrade4', 'café colombiano': 'upgrade4', 'cafe colombiano': 'upgrade4',
@@ -339,8 +339,8 @@ export const DIALOGUES: Dialogue[] = [
   { act: 5, threshold: 42000, title: 'Fondos para la Victoria', narrator: 'Ancleto', message: 'Con el 900% de Damián, reforzamos defensas: tamper de acero, café colombiano y 19 perros entrenados.' },
   { act: 5, threshold: 47100, title: 'Boss del Acto 5: Niebla Azul', narrator: 'Sistema', message: 'El jefe de este acto te espera: Posada de los Perros. Escribí: explore posada de los perros' },
 
-  { act: 6, threshold: 47500, title: 'Lucía Ha Sido Neutralizada', narrator: 'Ancleto', message: '¡Misión cumplida! La amenaza de Lucía ha quedado hecha añicos. ¡Gracias Damián!' },
   { act: 6, threshold: 47500, title: 'Boss del Acto 6: Lucía Final', narrator: 'Sistema', message: 'El jefe de este acto te espera: Oficina Central. Escribí: explore oficina central' },
+  { act: 6, threshold: 47500, title: 'Lucía Ha Sido Neutralizada', narrator: 'Ancleto', message: '¡Misión cumplida! La amenaza de Lucía ha quedado hecha añicos. ¡Gracias Damián!', requiresBosses: 6 },
   { act: 6, threshold: 55000, title: 'Defensas Baristas Exitosas', narrator: 'Ancleto', message: 'Con tamper de acero y vigilancia perruna, el último bastión de Lucía cayó esta madrugada.', requiresBosses: 6 },
   { act: 6, threshold: 62000, title: 'Damián, Héroe Cafeteril', narrator: 'Ancleto', message: 'Damián, tu 900% fue la chispa de nuestra victoria. Disfruta cada sorbo como VP Junior.', requiresBosses: 6 },
   { act: 6, threshold: 70000, title: 'Renacimiento de la Cultura', narrator: 'Ancleto', message: 'Los Viernes de Cupping renacieron y la cultura del café está más viva que nunca.', requiresBosses: 6 },
@@ -366,9 +366,7 @@ export interface ThursdayEventDef {
   onEnd: string;
 }
 
-// §2.4 solo fija el copy literal de Reunión Improvisada ("y equivalente por evento").
-// TODO(design): confirmar el copy de los otros cuatro eventos; acá se compone con los
-// números de la tabla de §2.4 y el mismo formato (al activarse / al expirar).
+// Copy final de §2.4 (cerrado en #41): `onStart`/`onEnd` definitivos de los 5 eventos.
 export const THURSDAY_EVENTS: ThursdayEventDef[] = [
   { name: 'Reunión Improvisada', type: 'curse', duration: 240, factor: 0.5, probability: 0.3, points: 120, onStart: '⚠️ Reunión Improvisada: -50% CPS por 4 min.', onEnd: '✅ Sobreviviste Reunión Improvisada: +120 puntos.' },
   { name: 'Mail del Jefe', type: 'curse', duration: 180, cooldownFactor: 2, probability: 0.25, points: 90, onStart: '📧 Mail del Jefe: cooldown de correo ×2 por 3 min.', onEnd: '✅ Sobreviviste Mail del Jefe: +90 puntos.' },
@@ -382,7 +380,9 @@ export const SAVE_VERSION = 6;   // v6: vida del jugador (§9.1) y lastSeen offl
 export const MAIL_COOLDOWN_MS = 120000;
 export const WORK_COOLDOWN_MS = 5000;
 export const DONATE_COOLDOWN_MS = 300000;
-export const DONATE_DURATION_MS = 60000;
+export const DONATE_COST = 100;
+export const DONATE_CPS_BONUS = 0.25;
+export const DONATE_DURATION_MS = 90000;
 export const FIGHT_COOLDOWN_MONSTER_MS = 1000;
 export const FIGHT_COOLDOWN_BOSS_MS = 2000;
 // Combate con riesgo (design §9.1): daño del jugador y contrataque del enemigo.
