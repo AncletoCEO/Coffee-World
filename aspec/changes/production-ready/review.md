@@ -28,6 +28,9 @@
 | #40 | `chore/ci-e2e-and-cleanup` | abierto (3ac592b) | **APROBADO** — sin hallazgos, 1 observación de proceso |
 | #42 | `feat/combat-offline-story` | abierto (58260f3) | **APROBADO** — 4 menores |
 | #43 | `feat/cli-es-credits-polish` | abierto (00e76d3) | **APROBADO** - sin hallazgos |
+| #45 | `docs/readme-and-postgame-docs` | abierto (0c25783) | **APROBADO** - 3 menores |
+| #46 | `test/qa-final-signoff` | abierto (a8ca915) | **APROBADO** - 1 menor |
+| #48 | `fix/voseo-help-and-story-alias` | abierto (2ff155d) | **APROBADO** - sin hallazgos |
 
 Los seis PRs de la iteración 1 quedan aprobados y mergeados. #33 es la deuda de #24 (iteración 2).
 
@@ -788,3 +791,97 @@ de cargar (con test), voseo en la transición al post-game y `history` sin autol
   los tests de migración dicen v6.
 - Las tres notas de Dev se cumplen: `save` con el texto nuevo, `list upgrades` sin columna de acto y
   `unlockall` dejando a Lucía pendiente.
+
+---
+
+## #45 — `docs: README, POSTGAME.md y voseo de §9.3`
+
+**Veredicto: APROBADO** (`0c25783`, base `develop`) — 3 menores. Solo documentación y CI verde
+(`Tests` y `Build` SUCCESS, `Deploy` SKIPPED).
+
+### Verificación contra el juego real
+
+- **Conteos**: motor 156, Angular 61, E2E 22 y total 239 coinciden con lo que medí en #43; el build
+  de ~241 kB también.
+- **Comandos**: la tabla ES/EN coincide con `COMMAND_ALIASES` de #43 (incluye `thursday`, `limpiar`,
+  `historial`, `lista`/`listar`, `mejoras`/`logros`).
+- **Actos, spawns y combate**: tabla de actos 0–4.000 … 47.500–100.000, spawns 3.600 / 8.100 /
+  17.100 / 27.100 / 47.100 / 47.500, fórmulas de vida y daño, contrataques por acto y expulsión sin
+  pérdida: todo coincide con §9.1 y el código.
+- **Economía, offline, Jueves y roguelike**: `work` +20 + carisma/2, `mail` 50 + CPS×30, `donate`
+  +25 % 90 s, offline 8 h con CPS base + bonus y pausa del jueves, umbrales 1.000–4.200, FO 200 con
+  30/20 y cooldown 5 min, reserva 80 y +2 %/+4 % con tope +40 %: coincide con §2, §3 y §9.
+- **Persistencia**: autosave 15 s, `save`/`load`/`reset confirm`, `SAVE_VERSION` con migraciones ✓.
+- **POSTGAME.md**: el rename aparece como tal (0/0) y `POSTGAME-PROPOSAL.md` quedó sin el NUL (0 bytes
+  NUL contra 1 en `develop`).
+- **§9.3**: voseo en los textos de `help <comando>` y alias `historia` para `story` con su línea en
+  el bloque de `help`.
+
+### Menores
+
+| Archivo:línea | Qué pasa | Qué debería pasar |
+|---|---|---|
+| `aspec/design/postgame-y-roguelike.md:894` | El checklist P2 del propio documento sigue con "Renombrar/encodear `POST POSTGAME.md`…" como pendiente, aunque este PR lo hace. | Marcarlo hecho en el mismo PR. |
+| `README.md` (créditos) | Dice que `creditos` "imprime los créditos y el logro Leyenda Cafetera"; el logro se otorga al derrotar al 6.º jefe, no al imprimir créditos. | Aclarar que el logro se desbloquea con el 6.º jefe. |
+| `README.md` y §9.3 | Documentan `historia` y el voseo nuevo de `help <comando>`, que todavía no están en el código; dependen del PR micro de Dev. | Mergear ambos juntos o advertir el orden. |
+
+Nota: `CONTRACT.md:243` sigue describiendo el ítem P2 con el estado viejo ("`POSTGAME.md` no existe…");
+eso lo cierra Lead en el update de contrato, no este PR.
+
+---
+
+## #46 — `test(e2e): signoff final de la iteración 2`
+
+**Veredicto: APROBADO** (`a8ca915`, base `f688a11`) — 1 menor. Alcance correcto: solo `e2e/**` y
+`aspec/changes/production-ready/qa.md`, cero código de producción; CI verde (`Tests` y `Build`
+SUCCESS, `Deploy` SKIPPED).
+
+### Verificación propia
+
+```
+npx.cmd vitest run --config e2e/vitest.config.ts   → 25/25
+cd angular-app && npm run build                    → OK
+node e2e/browser-smoke.mjs --full                  → verdict APROBADO, 15/15 checks, 0 fallas
+```
+
+El artefacto commiteado también es coherente: `baseCommit f688a11`, veredicto APROBADO, 15 checks y
+`fullFlow` con 27 pasos y `missing: []`.
+
+### Los 3 tests nuevos son significativos
+
+- **Alias ES**: ejercita `ayuda`, `trabajar` (+20 exacto), `comprar maquina`, `estado`, `mazmorras`,
+  `explorar`, `pelear`, `historial`, `guardar`, `cargar`, `limpiar` y `creditos` contra el motor real.
+- **Offline**: CPS 10 con `lastSeen` de 2 h → 72.000; de 20 h → tope de 8 h; de 30 s → nada y sin
+  mensaje. Cubre las tres reglas de §9.2 con números exactos.
+- **Derrota en combate**: con vida 1, el golpe del jefe expulsa, limpia `currentBoss`, restaura la
+  vida al máximo, deja daño acumulado en `state.bosses` y no marca al jefe como derrotado.
+- Además, `achievementKeys` en el reporte agrega la evidencia de `Leyenda Cafetera` tras los 6 jefes.
+
+El `--full` del smoke es un buen gate: 27 pasos por la UI real (combate, 6 jefes, Jueves, roguelike,
+créditos, logro, save/load, historial, reset) más el chequeo de `NaN`/`Infinity` en log y HUD.
+
+### Menor
+
+| Archivo:línea | Qué pasa | Qué debería pasar |
+|---|---|---|
+| `e2e/browser-smoke.mjs` (`--full`) | Los marcadores se buscan sobre el **log acumulado** de toda la sesión, así que un paso puede pasar con texto de un paso anterior (por ejemplo `derrotado`, `Reserva` o `Victoria` aparecen varias veces). | Comparar contra las líneas nuevas de cada paso (delta del log) en vez del log completo. No bloquea: hoy los 27 pasos se ejecutan y su texto se produce. |
+
+---
+
+## #48 — `fix(cli): voseo en help y alias historia para story`
+
+**Veredicto: APROBADO** (`2ff155d`, base `b3be557`) — sin hallazgos.
+
+Re-review exprés en `2ff155d`: los tres textos ahora coinciden **carácter por carácter** con §9.3
+(comparé extrayendo cada fila del doc y buscando el string en `commands.ts`: `comprar`, `historia`
+y la línea de `HELP_LINES` dan IGUAL), y las aserciones de `commands.spec.ts` quedaron alineadas.
+
+Verifiqué corriendo todo: **motor 157/157**, **Angular 61/61**, **E2E 25/25**, build OK y CI del PR
+verde (`Tests` y `Build` SUCCESS, `Deploy` SKIPPED). El alias `historia` está completo
+(`COMMAND_ALIASES`, `HELP_LINES`, `HELP_ENTRIES`, autocompletado con los tres de `his`, `historia` ≡
+`story`, `ayuda historia` ≡ `ayuda story`) y el placeholder quedó en "escribí un comando (help)".
+
+### Importante (de la pasada anterior, ya resuelto)
+
+Los tres strings parafraseados (`comprar`, `historia` y la línea de `HELP_LINES`) se corrigieron a la
+copia literal de §9.3 y los tests se actualizaron junto con ellos.
