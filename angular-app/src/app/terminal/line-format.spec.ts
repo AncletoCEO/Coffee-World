@@ -6,11 +6,12 @@ describe('classifyLine', () => {
   });
 
   it('marca como error los mensajes de fallo', () => {
-    expect(classifyLine('❌ No hay café suficiente.')).toBe('error');
-    expect(classifyLine('Comando desconocido: "foo". Escribe "help".')).toBe('error');
-    expect(classifyLine('Necesitas 100 de café.')).toBe('error');
-    expect(classifyLine('No puedes comprar eso todavía.')).toBe('error');
-    expect(classifyLine('El boss está bloqueado.')).toBe('error');
+    expect(classifyLine('❌ No te alcanza: necesitás 100 café y tenés 0.')).toBe('error');
+    expect(classifyLine('❓ No conozco "foo". Escribí "help" o "ayuda".')).toBe('error');
+    expect(classifyLine('Necesitás 100 de café.')).toBe('error');
+    expect(classifyLine('🧱 Pared. Probá otra dirección.')).toBe('error');
+    expect(classifyLine('🔒 Cafetería Oscura se abre en el acto 2.')).toBe('error');
+    expect(classifyLine('El jefe está bloqueado.')).toBe('error');
   });
 
   it('marca como warning los avisos', () => {
