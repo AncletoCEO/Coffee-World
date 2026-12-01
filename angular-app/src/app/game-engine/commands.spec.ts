@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { runCommand } from './commands';
-import { createInitialState, GameState } from './game-engine';
-import { DEV_SECRET } from './content';
+import { CANONICAL_COMMANDS, COMMAND_ALIASES, runCommand } from './commands';
+import { createInitialState, deserializeState, GameState, serializeState } from './game-engine';
+import { DEV_SECRET, DIALOGUES } from './content';
 
-function ctx(devMode = false) {
-  return { devMode, now: Date.now(), random: () => 1 };
+function ctx(devMode = false, hasSave?: () => boolean) {
+  return { devMode, now: Date.now(), random: () => 1, hasSave };
 }
 
 describe('CLI commands (Fase 5)', () => {
@@ -34,7 +34,7 @@ describe('CLI commands (Fase 5)', () => {
     const state = createInitialState();
     state.coffee = 1;
     const out = runCommand(state, 'buy machine', ctx());
-    expect(out.messages.join(' ')).toContain('suficiente');
+    expect(out.messages.join(' ')).toContain('No te alcanza');
     expect(out.messages.join(' ')).not.toContain('Compraste');
   });
 
@@ -46,13 +46,86 @@ describe('CLI commands (Fase 5)', () => {
 
   it('dungeons lista la primera mazmorra del acto 1', () => {
     const out = runCommand(createInitialState(), 'dungeons', ctx());
-    expect(out.messages.join(' ')).toContain('salaReuniones');
+    expect(out.messages.join(' ')).toContain('Sala de Reuniones');
+  });
+
+  it('dungeons lista displayName, comando copiable y estado sin claves internas', () => {
+    const state = createInitialState();
+    const text = runCommand(state, 'dungeons', ctx()).messages.join('\n');
+    for (const key of Object.keys(state.dungeonMaps)) {
+      expect(text).not.toContain(key);
+    }
+    expect(text).toContain('Sala de Reuniones');
+    expect(text).toContain('explore sala de reuniones');
+    expect(text).toContain('🔒 acto 2');
+
+    state.defeatedBosses = ['Damián Rebelde'];
+    state.totalCoffee = 8100;
+    const advanced = runCommand(state, 'dungeons', ctx()).messages.join('\n');
+    expect(advanced).toContain('⚔️ jefe disponible');
+    expect(advanced).toContain('✅ completada');
+  });
+
+  it('explore acepta clave interna, displayName y alias con o sin tildes', () => {
+    for (const query of ['salaReuniones', 'Sala de Reuniones', 'sala reuniones', 'salareuniones']) {
+      const state = createInitialState();
+      runCommand(state, `explore ${query}`, ctx());
+      expect(state.inDungeon).toBe(true);
+      expect(state.currentDungeonKey).toBe('salaReuniones');
+    }
+
+    for (const query of ['cafetería oscura', 'cafeteria oscura', 'Cafetería Oscura', 'cafeteriaOscura']) {
+      const state = createInitialState();
+      state.defeatedBosses = ['Damián Rebelde'];
+      state.totalCoffee = 4000;
+      runCommand(state, `explore ${query}`, ctx());
+      expect(state.inDungeon).toBe(true);
+      expect(state.currentDungeonKey).toBe('cafeteriaOscura');
+    }
+  });
+
+  it('los avisos de jefe usan displayName y el comando copiable', () => {
+    const state = createInitialState();
+    state.totalCoffee = 3600;
+    const entering = runCommand(state, 'explore sala de reuniones', ctx()).messages.join('\n');
+    expect(entering).toContain('⚔️ Damián Rebelde te espera en Sala de Reuniones.');
+    expect(entering).toContain('Escribí: explore sala de reuniones');
+    expect(entering).not.toContain('salaReuniones');
+
+    const pending = runCommand(state, 'boss', ctx()).messages.join('\n');
+    expect(pending).toContain('Damián Rebelde te espera en Sala de Reuniones.');
+    expect(pending).toContain('Escribí: explore sala de reuniones');
+    expect(pending).not.toContain('salaReuniones');
+  });
+
+  it('status, map y boss muestran la vida del jugador', () => {
+    const state = createInitialState();
+    expect(runCommand(state, 'status', ctx()).messages.join('\n')).toContain('❤️ Vida: 100/100');
+
+    state.totalCoffee = 3600;
+    const entering = runCommand(state, 'explore sala de reuniones', ctx());
+    expect(entering.messages.join('\n')).toContain('❤️ Vida: 100/100');
+    runCommand(state, 'go north', ctx());
+
+    const bossState = runCommand(state, 'boss', ctx()).messages.join('\n');
+    expect(bossState).toContain('❤️ Vida: 100/100');
+    expect(state.currentBoss?.name).toBe('Damián Rebelde');
+  });
+
+  it('rogue con una run activa re-emite el evento actual', () => {
+    const state = createInitialState();
+    runCommand(state, 'setpostgame', ctx(true));
+    runCommand(state, 'rogue', ctx(true));
+    const again = runCommand(state, 'rogue', ctx(true)).messages.join('\n');
+    expect(again).toContain('Ya hay una partida en curso');
+    expect(again).toContain('Evento 1/5 — Reunión Urgente');
+    expect(again).toContain('Reserva: 80');
   });
 
   it('explore bloqueado no entra', () => {
     const state = createInitialState();
     const out = runCommand(state, 'explore cafeteria oscura', ctx());
-    expect(out.messages.join(' ')).toContain('no disponible');
+    expect(out.messages.join(' ')).toContain('se abre en el acto 2');
     expect(state.inDungeon).toBe(false);
   });
 
@@ -69,14 +142,14 @@ describe('CLI commands (Fase 5)', () => {
 
   it('fight sin enemigos informa', () => {
     const out = runCommand(createInitialState(), 'fight', ctx());
-    expect(out.messages.join(' ')).toContain('No hay enemigos');
+    expect(out.messages.join(' ')).toContain('No hay enemigo');
   });
 
   it('mail respeta cooldown', () => {
     const state = createInitialState();
     runCommand(state, 'mail', ctx());
     const second = runCommand(state, 'mail', ctx());
-    expect(second.messages.join(' ')).toContain('Espera');
+    expect(second.messages.join(' ')).toContain('Esperá');
   });
 
   it('reset exige confirmación', () => {
@@ -87,7 +160,127 @@ describe('CLI commands (Fase 5)', () => {
 
   it('jueves bloqueado sin desbloqueo', () => {
     const out = runCommand(createInitialState(), 'jueves', ctx());
-    expect(out.messages.join(' ')).toContain('Debes completar');
+    expect(out.messages[0]).toBe('⏰ El Feliz Jueves se abre al derrotar a los 6 jefes y llegar a 100.000 de café total.');
+    expect(out.messages[1]).toBe('Te faltan 6 jefes y 100000 café.');
+  });
+
+  it('jueves activa el modo y muestra siempre el panel completo', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    const out = runCommand(state, 'jueves', ctx());
+    const text = out.messages.join('\n');
+    expect(state.thursdayTime).toBe(32400);
+    expect(text).toContain('⏰ FELIZ JUEVES MODE — 09:00');
+    expect(text).toContain('Ancleto te mira desde su taza rota');
+    expect(text).toContain('30 minutos reales');
+    expect(text).toContain('Sobreviví las maldiciones');
+    expect(text).toContain('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m)');
+    expect(text).toContain('Buen Finde: 0/1000 puntos | Nivel 0');
+    expect(text).toContain('Eventos activos:');
+    expect(text).toContain('Ninguno. Aprovechá para producir.');
+    expect(text).toContain('Próximo hito: nivel 1 con 1000 puntos.');
+
+    const again = runCommand(state, 'jueves', ctx());
+    expect(again.messages.join('\n')).not.toContain('FELIZ JUEVES MODE — 09:00');
+    expect(again.messages.join('\n')).toContain('Buen Finde: 0/1000 puntos | Nivel 0');
+  });
+
+  it('story lista los diálogos desbloqueados', () => {
+    const state = createInitialState();
+    state.currentDialogueIndex = 2;
+    const out = runCommand(state, 'story', ctx());
+    const text = out.messages.join('\n');
+    expect(text).toContain('1. [Acto 1] El Inicio del Imperio Cafetero');
+    expect(text).toContain('3. [Acto 1] Solicitud de Colaboración Financiera');
+    expect(text).not.toContain('Respuesta Desafiante');
+    expect(text).toContain('story N');
+  });
+
+  it('story N imprime el mensaje completo', () => {
+    const state = createInitialState();
+    state.currentDialogueIndex = 1;
+    const out = runCommand(state, 'story 2', ctx());
+    const text = out.messages.join('\n');
+    expect(text).toContain('2. La Cultura del Café');
+    expect(text).toContain('Narrador: Ancleto');
+    expect(text).toContain(DIALOGUES[1].message);
+  });
+
+  it('story con número inválido o no desbloqueado falla', () => {
+    const state = createInitialState();
+    state.currentDialogueIndex = 1;
+    expect(runCommand(state, 'story 5', ctx()).messages.join(' ')).toContain('todavía no está desbloqueado');
+    expect(runCommand(state, 'story 0', ctx()).messages.join(' ')).toContain('no está desbloqueado');
+    expect(runCommand(state, 'story abc', ctx()).messages.join(' ')).toContain('inválido');
+  });
+
+  it('load sin partida guardada no miente', () => {
+    const out = runCommand(createInitialState(), 'load', ctx(false, () => false));
+    expect(out.load).toBeUndefined();
+    expect(out.messages.join(' ')).toContain('No hay partida guardada');
+  });
+
+  it('load con partida guardada carga de verdad', () => {
+    const out = runCommand(createInitialState(), 'load', ctx(false, () => true));
+    expect(out.load).toBe(true);
+    // El banner lo arma el servicio después de cargar, para mostrar el save y no el estado previo.
+    expect(out.messages).toEqual([]);
+  });
+
+  it('todos los comandos canónicos y alias de §9.3 resuelven sin caer en el default', () => {
+    const names = [...CANONICAL_COMMANDS, ...Object.keys(COMMAND_ALIASES), 'lista', 'listar', 'mejoras', 'logros'];
+    for (const name of names) {
+      const out = runCommand(createInitialState(), name, ctx(false, () => true));
+      expect(out.messages.join(' '), `"${name}" no debería ser desconocido`).not.toContain('No conozco');
+    }
+  });
+
+  it('thursday y su alias en español despachan al mismo comando', () => {
+    const english = runCommand(createInitialState(), 'thursday', ctx(false, () => true));
+    const spanish = runCommand(createInitialState(), 'jueves', ctx(false, () => true));
+    expect(english.messages.join(' ')).not.toContain('No conozco');
+    expect(english.messages).toEqual(spanish.messages);
+  });
+
+  it('exit fuera de mazmorra no miente', () => {
+    const state = createInitialState();
+    const out = runCommand(state, 'exit', ctx());
+    expect(out.messages.join(' ')).toContain('No estás en una mazmorra');
+    expect(state.inDungeon).toBe(false);
+    expect(state.currentBoss).toBeNull();
+  });
+
+  it('map fuera de mazmorra da un mensaje real', () => {
+    const out = runCommand(createInitialState(), 'map', ctx());
+    expect(out.messages.join(' ')).toContain('No estás en una mazmorra');
+    expect(out.messages.join(' ')).toContain('dungeons');
+    expect(out.messages.every(line => line.trim().length > 0)).toBe(true);
+  });
+
+  it('fixnan reporta cuántos valores corrigió', () => {
+    const state = createInitialState();
+    state.coffee = NaN as unknown as number;
+    const out = runCommand(state, 'fixnan', ctx());
+    expect(out.messages.join(' ')).toContain('Se corrigieron');
+    expect(Number.isFinite(state.coffee)).toBe(true);
+  });
+
+  it('fixnan sin problemas informa que todo está en orden', () => {
+    const out = runCommand(createInitialState(), 'fixnan', ctx());
+    expect(out.messages.join(' ')).toContain('todo en orden');
+  });
+
+  it('fight no ataca al monstruo a distancia', () => {
+    const state = createInitialState();
+    state.charisma = 100;
+    state.coffeeStrength = 100;
+    runCommand(state, 'explore sala reuniones', ctx());
+    runCommand(state, 'go west', ctx()); // pisa el monstruo
+    expect(state.currentMonster).not.toBeNull();
+    runCommand(state, 'go east', ctx()); // se aleja del tile
+    const out = runCommand(state, 'fight', ctx());
+    expect(out.messages.join(' ')).toContain('No hay');
+    expect(state.currentMonster).toBeNull();
   });
 
   it('comando secreto activa dev mode', () => {
@@ -114,7 +307,44 @@ describe('CLI commands (Fase 5)', () => {
 
   it('roguelike bloqueado sin post-game', () => {
     const out = runCommand(createInitialState(), 'rogue', ctx());
-    expect(out.messages.join(' ')).toContain('completar el post-game');
+    expect(out.messages.join(' ')).toContain('El roguelike se abre al completar el Feliz Jueves');
+  });
+
+  it('devhelp lista tickthursday y setpostgame', () => {
+    const text = runCommand(createInitialState(), 'devhelp', ctx(true)).messages.join('\n');
+    expect(text).toContain('tickthursday');
+    expect(text).toContain('setpostgame');
+  });
+
+  it('setpostgame habilita el roguelike y endrun aplica cooldown de 10 min', () => {
+    const state = createInitialState();
+    const dev = runCommand(state, 'setpostgame', ctx(true));
+    expect(dev.messages.join(' ')).toContain('🔧');
+    expect(state.postGameCompleted).toBe(true);
+
+    const started = runCommand(state, 'rogue', ctx(true));
+    expect(started.messages.join('\n')).toContain('🎮 PARTIDA ROGUELIKE #1 — 5 eventos, 80 de Reserva.');
+    expect(state.roguelikeModeActive).toBe(true);
+
+    const retired = runCommand(state, 'endrun', ctx(true));
+    expect(retired.messages).toEqual(['🚪 Te retiraste. Sin recompensa.', 'Próximo intento disponible en 10 minutos.']);
+    expect(state.roguelikeWins).toBe(0);
+
+    const blocked = runCommand(state, 'rogue', ctx(true));
+    expect(blocked.messages.join(' ')).toContain('⏳ La próxima partida está disponible en');
+    expect(state.roguelikeModeActive).toBe(false);
+  });
+
+  it('rogue + safe ×5 cierra la partida con victoria', () => {
+    const state = createInitialState();
+    runCommand(state, 'setpostgame', ctx(true));
+    runCommand(state, 'rogue', ctx(true));
+    for (let i = 0; i < 5; i++) {
+      expect(runCommand(state, 'safe', ctx(true)).messages.length).toBeGreaterThan(0);
+    }
+    expect(state.roguelikeWins).toBe(1);
+    expect(state.roguelikeModeActive).toBe(false);
+    expect(state.persistentBonuses.cps).toBeCloseTo(1.02, 10);
   });
 
   it('bendición y emergencia requieren modo jueves', () => {
@@ -127,10 +357,279 @@ describe('CLI commands (Fase 5)', () => {
   });
 
   it('comando desconocido informa', () => {
-    expect(runCommand(createInitialState(), 'xyz', ctx()).messages.join(' ')).toContain('desconocido');
+    expect(runCommand(createInitialState(), 'xyz', ctx()).messages.join(' ')).toContain('No conozco');
   });
 
   it('map sin dungeon no rompe', () => {
     expect(() => runCommand(createInitialState(), 'map', ctx())).not.toThrow();
+  });
+
+  it('jueves activo muestra el Favor de Oficina en el panel', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 36000;
+    state.favorOficina = 45;
+    const out = runCommand(state, 'jueves', ctx());
+    expect(out.messages.join('\n')).toContain('Favor de Oficina: 45/200');
+  });
+
+  it('jueves en Finde muestra solo el panel de Finde con FO, sin eventos', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.fridayUnlocked = true;
+    state.fridayLevel = 2;
+    state.favorOficina = 30;
+    const now = 1000000;
+    state.fridayEndTime = now + 599000;
+    const out = runCommand(state, 'jueves', { devMode: false, now, random: () => 1 });
+    expect(out.messages).toEqual([
+      '🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan 09:59',
+      'Favor de Oficina: 30/200 | Nivel 2 de Finde',
+      'Al terminar volvés al jueves a las 09:00 con 0 puntos. El nivel 2 se conserva.'
+    ]);
+    expect(out.messages.join('\n')).not.toContain('Eventos activos:');
+  });
+
+  it('bendición se paga con FO y reporta el saldo restante', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.favorOficina = 30;
+    const out = runCommand(state, 'blessing', ctx());
+    expect(out.messages).toEqual(['🙏 Bendición usada: ×2 CPS por 10 minutos. Favor de Oficina: 0/200.']);
+  });
+
+  it('emergencia en enfriamiento informa los segundos restantes', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.favorOficina = 40;
+    const now = 2000000;
+    state.emergencyCooldownUntil = now + 240000;
+    const out = runCommand(state, 'emergency', { devMode: false, now, random: () => 1 });
+    expect(out.messages).toEqual(['⏳ El café de emergencia está en enfriamiento: 240s.']);
+    expect(state.favorOficina).toBe(40);
+  });
+});
+
+describe('Alias ES y help bilingüe (design §9.3)', () => {
+  const fixed = (history: readonly string[] = []) => ({ devMode: false, now: 1000000, random: () => 0.5, history });
+
+  function dispatch(esInput: string, enInput: string, setup?: (state: GameState) => void): void {
+    const es = createInitialState();
+    const en = createInitialState();
+    setup?.(es);
+    setup?.(en);
+    const esOut = runCommand(es, esInput, fixed());
+    const enOut = runCommand(en, enInput, fixed());
+    expect(esOut.messages).toEqual(enOut.messages);
+    expect(esOut.save).toBe(enOut.save);
+    expect(es).toEqual(en);
+  }
+
+  it('los 6 alias de §9.4 despachan igual que sus versiones EN', () => {
+    dispatch('ayuda', 'help');
+    dispatch('estado', 'status', state => { state.coffee = 42; });
+    dispatch('comprar maquina', 'buy machine', state => { state.coffee = 100; });
+    dispatch('explorar sala de reuniones', 'explore sala de reuniones');
+    dispatch('bendicion', 'blessing', state => {
+      state.thursdayModeUnlocked = true;
+      state.thursdayTime = 32400;
+      state.favorOficina = 30;
+    });
+    dispatch('arriesgar', 'risk', state => {
+      state.postGameCompleted = true;
+      state.roguelikeModeActive = true;
+    });
+  });
+
+  it('normaliza minúsculas, tildes y espacios sobrantes', () => {
+    const state = createInitialState();
+    runCommand(state, '  EXPLORAR   Sala   DE Reuniones  ', fixed());
+    expect(state.currentDungeonKey).toBe('salaReuniones');
+
+    const withTilde = createInitialState();
+    withTilde.thursdayModeUnlocked = true;
+    withTilde.thursdayTime = 32400;
+    withTilde.favorOficina = 30;
+    const withoutTilde = createInitialState();
+    withoutTilde.thursdayModeUnlocked = true;
+    withoutTilde.thursdayTime = 32400;
+    withoutTilde.favorOficina = 30;
+    expect(runCommand(withTilde, 'bendición', fixed()).messages).toEqual(
+      runCommand(withoutTilde, 'bendicion', fixed()).messages
+    );
+  });
+
+  it('lista/listar/mejoras y logros resuelven a list con su target', () => {
+    const upgrades = runCommand(createInitialState(), 'list upgrades', fixed()).messages;
+    for (const input of ['lista mejoras', 'listar mejoras', 'mejoras']) {
+      expect(runCommand(createInitialState(), input, fixed()).messages).toEqual(upgrades);
+    }
+    const achievements = runCommand(createInitialState(), 'list achievements', fixed()).messages;
+    for (const input of ['lista logros', 'listar logros', 'logros']) {
+      expect(runCommand(createInitialState(), input, fixed()).messages).toEqual(achievements);
+    }
+  });
+
+  it('reiniciar acepta confirmar y sin confirmación solo advierte', () => {
+    const ask = runCommand(createInitialState(), 'reiniciar', fixed());
+    expect(ask.messages).toEqual(['⚠️ Esto borra toda la partida. Escribí "reset confirm".']);
+    expect(ask.reset).toBeUndefined();
+
+    const es = runCommand(createInitialState(), 'reiniciar confirmar', fixed());
+    const en = runCommand(createInitialState(), 'reset confirm', fixed());
+    expect(es.reset).toBe(true);
+    expect(es.messages).toEqual(en.messages);
+  });
+
+  it('las direcciones aceptan ES, iniciales y EN', () => {
+    for (const [es, en] of [['norte', 'north'], ['n', 'north'], ['sur', 'south'], ['este', 'east'], ['oeste', 'west'], ['o', 'west']]) {
+      const esState = createInitialState();
+      runCommand(esState, 'explore sala de reuniones', fixed());
+      runCommand(esState, `ir ${es}`, fixed());
+      const enState = createInitialState();
+      runCommand(enState, 'explore sala de reuniones', fixed());
+      runCommand(enState, `go ${en}`, fixed());
+      expect(esState.playerPos).toEqual(enState.playerPos);
+    }
+    const bad = runCommand(createInitialState(), 'ir arriba', fixed());
+    expect(bad.messages).toEqual(['🧭 Direcciones: north/norte, south/sur, east/este, west/oeste.']);
+  });
+
+  it('limpiar pide clearLog e historial imprime los comandos numerados', () => {
+    const clear = runCommand(createInitialState(), 'limpiar', fixed());
+    expect(clear.clearLog).toBe(true);
+    expect(clear.messages).toEqual([]);
+
+    const history = runCommand(createInitialState(), 'historial', fixed(['help', 'estado']));
+    expect(history.messages).toEqual(['1  help', '2  estado']);
+  });
+
+  it('help (y ayuda, comandos) imprime el bloque literal bilingüe de §9.3', () => {
+    const expected = [
+      '=== EMPEZAR ACÁ ===',
+      '1. trabajar (work)              - ganá café a mano (5 s)',
+      '2. comprar maquina (buy)        - tu primera máquina (+1 CPS)',
+      '3. estado (status)              - café, CPS y acto',
+      '4. explorar sala de reuniones   - entrá a la primera mazmorra',
+      '5. pelear (fight)               - atacá al enemigo o jefe',
+      '6. ayuda <comando>              - ayuda de un comando puntual',
+      '',
+      '=== COMANDOS ===',
+      'estado (status)                  - Estadísticas',
+      'lista mejoras (list upgrades)    - Mejoras y costos',
+      'lista logros (list achievements) - Logros desbloqueados',
+      'comprar (buy) [mejora]           - Comprar una mejora',
+      'trabajar / correo / donar        - Acciones de café',
+      'mazmorras (dungeons)             - Mazmorras y estado',
+      'explorar (explore) [mazmorra]    - Entrar a una mazmorra',
+      'ir (go) norte|sur|este|oeste     - Moverse',
+      'mapa / pelear / salir            - Mapa, atacar, salir',
+      'jefe (boss)                      - Estado del jefe',
+      'jueves / bendicion / emergencia  - Feliz Jueves',
+      'roguelike / arriesgar / cubrir / retirarse - Roguelike',
+      'guardar / cargar / reiniciar     - Persistencia',
+      'limpiar / historial (clear/history) - Scrollback y comandos',
+      'historia (story) [N]             - Diálogos desbloqueados',
+      'creditos / reparar / ayuda'
+    ];
+    expect(runCommand(createInitialState(), 'help', fixed()).messages).toEqual(expected);
+    expect(runCommand(createInitialState(), 'ayuda', fixed()).messages).toEqual(expected);
+    expect(runCommand(createInitialState(), 'comandos', fixed()).messages).toEqual(expected);
+  });
+
+  it('help <comando> resuelve alias y usa los textos breves de §9.3', () => {
+    const text = (input: string) => runCommand(createInitialState(), input, fixed()).messages.join('\n');
+    expect(text('ayuda comprar')).toBe('Comprá una mejora: "comprar maquina". El costo sube 15% por unidad. "lista mejoras" muestra el catálogo.');
+    expect(text('help comprar')).toBe(text('ayuda comprar'));
+    expect(text('ayuda lista mejoras')).toBe('Listá efecto, cantidad, costo y café por punto de cada mejora.');
+    expect(text('ayuda reiniciar')).toBe('Borrá todo. Requiere "reiniciar confirmar".');
+    expect(text('ayuda mazmorras')).toBe('Listá mazmorras con estado y jefe.');
+    expect(text('help donar')).toBe('Doná 100 café por +25% de CPS durante 90 s.');
+    expect(text('help reparar')).toBe('Normalizá valores inválidos del estado.');
+    expect(text('ayuda story')).toBe('Listá o releé los diálogos desbloqueados: "historia" o "historia N".');
+    expect(text('ayuda historia')).toBe(text('ayuda story'));
+    expect(text('help xyz')).toContain('No conozco');
+  });
+
+  it('historia es alias de story y lista los capítulos desbloqueados', () => {
+    const state = createInitialState();
+    const spanish = runCommand(state, 'historia', fixed());
+    const english = runCommand(state, 'story', fixed());
+    expect(spanish.messages).toEqual(english.messages);
+    expect(spanish.messages.join('\n')).toContain('GUION DESBLOQUEADO');
+    expect(runCommand(state, 'story 1', fixed()).messages.join('\n')).toContain('Narrador:');
+  });
+
+  it('list sin argumento devuelve su propia ayuda', () => {
+    expect(runCommand(createInitialState(), 'list', fixed()).messages).toEqual([
+      'Listá efecto, cantidad, costo y café por punto de cada mejora.',
+      'Listá los logros desbloqueados.'
+    ]);
+  });
+
+  it('credits imprime las 7 líneas literales de §4.3', () => {
+    const state = createInitialState();
+    state.totalCoffee = 100000;
+    state.defeatedBosses = state.bosses.map(boss => boss.name);
+    expect(runCommand(state, 'credits', fixed()).messages).toEqual([
+      "🏆 ANCLETO'S COFFEE WORLD",
+      'Un juego sobre café, jefes y un jueves que no termina.',
+      'Dirección general: Ancleto, el mejor CEO del mundo.',
+      'Café: la Máquina Verde, el Sifón Japonés y 19 perros guardianes.',
+      'Reparto: Damián (900% de aporte), Arganaraz (renuncia operística), Matías (CEO honorario), Lucía (sonrisa inquebrantable).',
+      'Agradecimiento especial: a vos, que escribiste "work" cuatro mil veces.',
+      'El café es un viaje sin fin. Nos vemos el jueves.'
+    ]);
+    expect(runCommand(state, 'creditos', fixed()).messages).toEqual(runCommand(state, 'credits', fixed()).messages);
+  });
+
+  it('credits bloqueado usa el texto literal de §4.3', () => {
+    expect(runCommand(createInitialState(), 'credits', fixed()).messages).toEqual([
+      'Los créditos se desbloquean al derrotar a los 6 jefes y llegar a 100.000 de café total.'
+    ]);
+  });
+
+  it('reset confirm devuelve un solo mensaje (lo imprime el servicio)', () => {
+    const out = runCommand(createInitialState(), 'reset confirm', fixed());
+    expect(out.reset).toBe(true);
+    expect(out.messages).toEqual([]);
+  });
+
+  it('status deriva el total de jefes y muestra el jefe pendiente con su mazmorra', () => {
+    const state = createInitialState();
+    state.bosses = state.bosses.slice(0, 3);
+    state.totalCoffee = 3600;
+    const text = runCommand(state, 'estado', fixed()).messages.join('\n');
+    expect(text).toContain('Jefes derrotados: 0/3');
+    expect(text).toContain('⚔️ Damián Rebelde te espera en Sala de Reuniones.');
+    expect(text).toContain('Escribí: explore sala de reuniones');
+  });
+
+  it('explore sin argumento lista todas las mazmorras con candado y acto', () => {
+    const explore = runCommand(createInitialState(), 'explorar', fixed()).messages;
+    expect(explore).toEqual(runCommand(createInitialState(), 'mazmorras', fixed()).messages);
+    const text = explore.join('\n');
+    expect(text).toContain('🔒 acto 2');
+    expect(text).toContain('explore oficina central');
+  });
+
+  it('unlockall desbloquea acto, mazmorras y mejoras sin romper el save', () => {
+    const state = createInitialState();
+    const out = runCommand(state, 'unlockall', { ...fixed(), devMode: true });
+    expect(out.messages.join('\n')).toContain('Todo desbloqueado');
+    expect(state.defeatedBosses).toHaveLength(5);
+    for (const key of Object.keys(state.dungeonMaps)) {
+      expect(runCommand(state, `explore ${key}`, fixed()).messages.join(' ')).not.toContain('se abre');
+    }
+    const pending = runCommand(state, 'jefe', fixed()).messages.join('\n');
+    expect(pending).toContain('⚔️ Lucía Final te espera en Oficina Central.');
+    // La compra sigue disponible en el acto abierto.
+    state.coffee = 1000;
+    expect(runCommand(state, 'comprar maquina', fixed()).messages.join(' ')).toContain('Compraste Máquina Verde');
+    // El save sigue siendo válido.
+    expect(deserializeState(serializeState(state)).defeatedBosses).toHaveLength(5);
   });
 });

@@ -1,0 +1,62 @@
+import { COMMANDS_COMPLETIONS, CompletionState, complete } from './completions';
+
+const state: CompletionState = { upgrades: { upgrade1: {}, upgrade2: {} } };
+
+describe('COMMANDS_COMPLETIONS', () => {
+  it('incluye los comandos visibles del help y los locales', () => {
+    expect(COMMANDS_COMPLETIONS).toContain('help');
+    expect(COMMANDS_COMPLETIONS).toContain('explore');
+    expect(COMMANDS_COMPLETIONS).toContain('story');
+    expect(COMMANDS_COMPLETIONS).toContain('clear');
+    expect(COMMANDS_COMPLETIONS).toContain('history');
+  });
+});
+
+describe('complete', () => {
+  it('completa el primer token contra los comandos (canónicos y alias)', () => {
+    expect(complete('exp', state)).toEqual(['explorar', 'explore']);
+    expect(complete('his', state)).toEqual(['historia', 'historial', 'history']);
+  });
+
+  it('devuelve varias coincidencias cuando el prefijo es ambiguo', () => {
+    const candidates = complete('sta', state);
+    expect(candidates).toEqual(['stats', 'status']);
+    expect(complete('s', state).length).toBeGreaterThan(1);
+  });
+
+  it('completa dungeons al completar explore', () => {
+    const candidates = complete('explore ', state);
+    expect(candidates).toContain('explore bodega secreta');
+    expect(candidates).toContain('explore oficina central');
+  });
+
+  it('filtra los argumentos por prefijo', () => {
+    expect(complete('explore casa', state)).toEqual([
+      'explore casa damian',
+      'explore casa de damian',
+      'explore casa de damián'
+    ]);
+  });
+
+  it('completa upgrades en buy con aliases y con el estado', () => {
+    expect(complete('buy ma', state)).toContain('buy machine');
+    expect(complete('buy upgrade', state)).toEqual(['buy upgrade1', 'buy upgrade2']);
+  });
+
+  it('completa las categorías de list', () => {
+    expect(complete('list a', state)).toEqual(['list achievements']);
+    expect(complete('list u', state)).toEqual(['list upgrades']);
+    expect(complete('list m', state)).toEqual(['list mejoras']);
+  });
+
+  it('completa los comandos de help <comando>', () => {
+    expect(complete('help com', state)).toEqual(['help comprar']);
+    expect(complete('help lista ', state)).toEqual(['help lista logros', 'help lista mejoras']);
+  });
+
+  it('no rompe cuando no hay candidato', () => {
+    expect(complete('zzz', state)).toEqual([]);
+    expect(complete('status ', state)).toEqual([]);
+    expect(complete('   ', state)).toEqual([...COMMANDS_COMPLETIONS].sort((a, b) => a.localeCompare(b, 'es')));
+  });
+});

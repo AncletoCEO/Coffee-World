@@ -2,32 +2,71 @@
 import {
   ACTS,
   ACHIEVEMENTS,
-  BASE_FRIDAY_POINTS,
+  BLESSING_COST_FO,
+  BLESSING_DURATION_S,
+  BLESSING_MAX_ACTIVE,
+  BOSS_COUNTER_BASE,
+  BOSS_COUNTER_PER_ACT,
   BOSS_DAMAGE_FACTOR,
+  BOSS_DAMAGE_MIN,
   DIALOGUES,
   DONATE_COOLDOWN_MS,
+  DONATE_COST,
+  DONATE_CPS_BONUS,
   DONATE_DURATION_MS,
+  EMERGENCY_COOLDOWN_MS,
+  EMERGENCY_COST_FO,
   FIGHT_COOLDOWN_BOSS_MS,
   FIGHT_COOLDOWN_MONSTER_MS,
+  FO_MAX,
+  FO_PER_CURSE,
+  FO_PER_FRIDAY,
+  FO_PER_THURSDAY,
   FRIDAY_DURATION_MS,
+  FRIDAY_THRESHOLDS,
   INITIAL_BOSSES,
   INITIAL_UPGRADES,
   MAIL_COOLDOWN_MS,
+  MONSTER_COUNTER_BASE,
+  MONSTER_COUNTER_PER_ACT,
   MONSTER_DAMAGE_FACTOR,
+  MONSTER_DAMAGE_MIN,
+  OFFLINE_MAX_MS,
+  OFFLINE_MIN_SECONDS,
+  PLAYER_BASE_HEALTH,
+  PLAYER_HEALTH_PER_STAT,
   POST_GAME_COMPLETION_FRIDAY_LEVEL,
+  ROGUE_BONUS_CAP,
+  ROGUE_DEFEAT_COOLDOWN_MS,
+  ROGUE_EVENT_DEFS,
+  ROGUE_EVENTS,
+  ROGUE_HIGH_SCORE,
+  ROGUE_HIGH_SCORE_BONUS,
+  ROGUE_MESSAGES,
+  ROGUE_RETIRE_COOLDOWN_MS,
+  ROGUE_START_RESERVE,
+  ROGUE_WIN_BONUS,
   SAVE_VERSION,
+  THURSDAY_END,
   THURSDAY_EVENT_CHECK_INTERVAL,
   THURSDAY_EVENT_PROBABILITY,
   THURSDAY_EVENTS,
-  THURSDAY_POINTS,
+  THURSDAY_HOUR_POINTS,
   THURSDAY_POINT_RETENTION_RATIO,
+  THURSDAY_START,
+  THURSDAY_TICK_SECONDS,
+  THURSDAY_UPGRADE_POINTS,
+  THURSDAY_UPGRADE_POINTS_CAP,
   WORK_COOLDOWN_MS,
   actByNumber,
   cloneDungeonMap,
   createDungeons,
+  getDungeonAlias,
   type Boss,
   type DungeonDef,
   type DungeonMonster,
+  type RogueOptionDef,
+  type RogueOutcomeDef,
   type Upgrade
 } from './content';
 
@@ -37,6 +76,7 @@ export interface ActiveEvent {
   duration: number;
   factor?: number;
   cooldownFactor?: number;
+  points?: number; // se acredita al expirar, nunca al empezar (§2.4)
 }
 
 export interface CurrentMonster extends DungeonMonster {
@@ -76,8 +116,18 @@ export interface GameState {
   playerPos: { x: number; y: number };
   dungeonMaps: Record<string, string[][]>;
   currentMonster: CurrentMonster | null;
+  // Vida por monstruo de dungeon, con clave `${dungeonKey}:${x}:${y}`.
+  dungeonMonsterHealth: Record<string, number>;
+  // Vida del jugador (§9.1). El máximo se deriva de las estadísticas.
+  playerHealth: number;
+  // Última vez que se guardó/produjo, para el catch-up offline (§9.2).
+  lastSeen: number | null;
   thursdayModeUnlocked: boolean;
   thursdayTime: number;
+  thursdayHoursScored: number;
+  thursdayUpgradesScored: number;
+  favorOficina: number;
+  emergencyCooldownUntil: number;
   buenFindePoints: number;
   fridayLevel: number;
   fridayUnlocked: boolean;
@@ -87,7 +137,15 @@ export interface GameState {
   thursdayStats: ThursdayStats;
   roguelikeModeActive: boolean;
   roguelikeRuns: number;
+  roguelikeWins: number;
+  roguelikeDefeats: number;
+  roguelikeRetired: number;
+  roguelikeScore: number;
+  roguelikeResource: number;
+  roguelikeEventIndex: number;
+  roguelikeCooldownUntil: number;
   persistentBonuses: { cps: number };
+  // Deprecado: queda en 1.0 por compatibilidad de saves y no se usa (§3.3).
   nextRunMultiplier: number;
   godMode: boolean;
 }
@@ -118,7 +176,7 @@ export function createInitialState(): GameState {
   for (const key of Object.keys(dungeons)) {
     maps[key] = cloneDungeonMap(dungeons[key].map);
   }
-  return {
+  const state: GameState = {
     saveVersion: SAVE_VERSION,
     coffee: 0,
     totalCoffee: 0,
@@ -141,8 +199,15 @@ export function createInitialState(): GameState {
     playerPos: { x: 0, y: 0 },
     dungeonMaps: maps,
     currentMonster: null,
+    dungeonMonsterHealth: {},
+    playerHealth: PLAYER_BASE_HEALTH,
+    lastSeen: null,
     thursdayModeUnlocked: false,
     thursdayTime: 0,
+    thursdayHoursScored: 0,
+    thursdayUpgradesScored: 0,
+    favorOficina: 0,
+    emergencyCooldownUntil: 0,
     buenFindePoints: 0,
     fridayLevel: 0,
     fridayUnlocked: false,
@@ -152,13 +217,33 @@ export function createInitialState(): GameState {
     thursdayStats: emptyThursdayStats(),
     roguelikeModeActive: false,
     roguelikeRuns: 0,
+    roguelikeWins: 0,
+    roguelikeDefeats: 0,
+    roguelikeRetired: 0,
+    roguelikeScore: 0,
+    roguelikeResource: ROGUE_START_RESERVE,
+    roguelikeEventIndex: 0,
+    roguelikeCooldownUntil: 0,
     persistentBonuses: { cps: 1.0 },
     nextRunMultiplier: 1.0,
     godMode: false
   };
+  state.playerHealth = getPlayerMaxHealth(state);
+  return state;
 }
 
-export function validateGameValues(state: GameState): void {
+// Normaliza el estado y devuelve cuántos valores tuvo que corregir.
+export function validateGameValues(state: GameState): number {
+  const scalarKeys = [
+    'saveVersion', 'coffee', 'totalCoffee', 'cps', 'charisma', 'coffeeStrength',
+    'lastMailTime', 'lastWorkTime', 'lastFightTime', 'donateEndTime', 'lastDonateTime',
+    'currentDialogueIndex', 'thursdayTime', 'buenFindePoints', 'fridayLevel',
+    'fridayEndTime', 'roguelikeRuns', 'nextRunMultiplier', 'roguelikeWins',
+    'roguelikeDefeats', 'roguelikeRetired', 'roguelikeScore', 'roguelikeResource',
+    'roguelikeEventIndex', 'roguelikeCooldownUntil', 'playerHealth', 'lastSeen'
+  ] as const;
+  const previousScalars = scalarKeys.map(key => state[key]);
+
   state.saveVersion = SAVE_VERSION;
   state.coffee = normalizeFloat(state.coffee);
   state.totalCoffee = normalizeFloat(state.totalCoffee);
@@ -172,35 +257,114 @@ export function validateGameValues(state: GameState): void {
   state.lastDonateTime = normalizeInteger(state.lastDonateTime);
   state.currentDialogueIndex = normalizeInteger(state.currentDialogueIndex);
   state.thursdayTime = normalizeInteger(state.thursdayTime);
+  // Migración v2/v3: los campos nuevos del jueves arrancan en 0 y el FO se clampea al tope.
+  state.thursdayHoursScored = Math.min(
+    normalizeInteger(state.thursdayHoursScored),
+    Math.floor((THURSDAY_END - THURSDAY_START) / 3600)
+  );
+  state.thursdayUpgradesScored = Math.min(normalizeInteger(state.thursdayUpgradesScored), THURSDAY_UPGRADE_POINTS_CAP);
+  state.favorOficina = Math.min(normalizeInteger(state.favorOficina), FO_MAX);
+  state.emergencyCooldownUntil = normalizeInteger(state.emergencyCooldownUntil);
   state.buenFindePoints = normalizeInteger(state.buenFindePoints);
   state.fridayLevel = normalizeInteger(state.fridayLevel);
   state.fridayEndTime = normalizeInteger(state.fridayEndTime);
   state.roguelikeRuns = normalizeInteger(state.roguelikeRuns);
-  state.nextRunMultiplier = normalizeFloat(state.nextRunMultiplier, 1.0) || 1.0;
+  // Migración v2/v3/v4 → v5: la run arranca con Reserva 80, índice 0 y contadores en 0.
+  state.roguelikeWins = normalizeInteger(state.roguelikeWins);
+  state.roguelikeDefeats = normalizeInteger(state.roguelikeDefeats);
+  state.roguelikeRetired = normalizeInteger(state.roguelikeRetired);
+  state.roguelikeScore = normalizeInteger(state.roguelikeScore);
+  state.roguelikeResource = normalizeInteger(state.roguelikeResource, ROGUE_START_RESERVE);
+  state.roguelikeEventIndex = Math.min(normalizeInteger(state.roguelikeEventIndex), ROGUE_EVENTS);
+  state.roguelikeCooldownUntil = normalizeInteger(state.roguelikeCooldownUntil);
+  state.nextRunMultiplier = 1.0; // deprecado (§3.3)
+  // Migración v2..v5 → v6 (§9.1): sin `playerHealth` el jugador arranca con la vida máxima.
+  const maxHealth = getPlayerMaxHealth(state);
+  state.playerHealth = Math.min(Math.max(normalizeInteger(state.playerHealth, maxHealth), 1), maxHealth);
+  // Migración v2..v5 → v6 (§9.2): un save sin `lastSeen` no da catch-up (nunca 0, serían 8 h falsas).
+  const lastSeen = state.lastSeen;
+  if (typeof lastSeen === 'number' && Number.isFinite(lastSeen) && lastSeen >= 0) {
+    state.lastSeen = Math.floor(lastSeen);
+  } else {
+    state.lastSeen = null;
+  }
 
-  if (!Array.isArray(state.achievements)) state.achievements = [];
-  if (!Array.isArray(state.defeatedBosses)) state.defeatedBosses = [];
+  let fixes = 0;
+  for (let i = 0; i < scalarKeys.length; i++) {
+    if (state[scalarKeys[i]] !== previousScalars[i]) fixes += 1;
+  }
+
+  if (!Array.isArray(state.achievements)) {
+    state.achievements = [];
+    fixes += 1;
+  }
+  if (!Array.isArray(state.defeatedBosses)) {
+    state.defeatedBosses = [];
+    fixes += 1;
+  }
   if (!Array.isArray(state.bosses) || state.bosses.length === 0) {
     state.bosses = JSON.parse(JSON.stringify(INITIAL_BOSSES));
+    fixes += 1;
   }
-  if (!Array.isArray(state.activeThursdayEvents)) state.activeThursdayEvents = [];
+  if (!Array.isArray(state.activeThursdayEvents)) {
+    state.activeThursdayEvents = [];
+    fixes += 1;
+  }
+  // Normaliza eventos de saves v2/v3: nombre conocido, `duration` acotada a la del evento
+  // (tope 240 ticks), `type` válido y puntos de §2.4 cuando el save no los traía.
+  const knownThursdayEvents = new Map(THURSDAY_EVENTS.map(template => [template.name, template]));
+  state.activeThursdayEvents = state.activeThursdayEvents
+    .filter(event => Boolean(event) && typeof event === 'object' && (knownThursdayEvents.has(event.name) || event.name === 'Bendición'))
+    .map(event => {
+      const template = knownThursdayEvents.get(event.name);
+      const maxDuration = template ? template.duration : BLESSING_DURATION_S;
+      event.type = template ? template.type : 'blessing';
+      event.duration = Math.min(Math.max(normalizeInteger(event.duration, maxDuration), 1), maxDuration);
+      event.points = normalizeInteger(event.points, template?.points ?? 0);
+      if (event.factor !== undefined) event.factor = normalizeFloat(event.factor, template?.factor ?? 1);
+      if (event.cooldownFactor !== undefined) {
+        event.cooldownFactor = normalizeFloat(event.cooldownFactor, template?.cooldownFactor ?? 1);
+      }
+      return event;
+    });
   if (!state.persistentBonuses || typeof state.persistentBonuses !== 'object') {
     state.persistentBonuses = { cps: 1.0 };
+    fixes += 1;
   }
+  const previousCpsBonus = state.persistentBonuses.cps;
   state.persistentBonuses.cps = normalizeFloat(state.persistentBonuses.cps, 1.0) || 1.0;
+  applyPermanentBonuses(state); // topa el bonus acumulado en +40% (§3.3)
+  if (state.persistentBonuses.cps !== previousCpsBonus) fixes += 1;
   if (!state.thursdayStats || typeof state.thursdayStats !== 'object') {
     state.thursdayStats = emptyThursdayStats();
+    fixes += 1;
   }
   if (!state.playerPos || typeof state.playerPos !== 'object') {
     state.playerPos = { x: 0, y: 0 };
+    fixes += 1;
   }
   if (!state.dungeonMaps || typeof state.dungeonMaps !== 'object') {
     state.dungeonMaps = {};
+    fixes += 1;
   }
   const defaults = createDungeons();
   for (const key of Object.keys(defaults)) {
     if (!Array.isArray(state.dungeonMaps[key])) {
       state.dungeonMaps[key] = cloneDungeonMap(defaults[key].map);
+      fixes += 1;
+    }
+  }
+  if (!state.dungeonMonsterHealth || typeof state.dungeonMonsterHealth !== 'object' || Array.isArray(state.dungeonMonsterHealth)) {
+    state.dungeonMonsterHealth = {};
+    fixes += 1;
+  } else {
+    for (const key of Object.keys(state.dungeonMonsterHealth)) {
+      const health = state.dungeonMonsterHealth[key];
+      const normalized = normalizeInteger(health);
+      if (normalized !== health) {
+        state.dungeonMonsterHealth[key] = normalized;
+        fixes += 1;
+      }
     }
   }
   state.currentMonster = state.currentMonster ?? null;
@@ -208,17 +372,40 @@ export function validateGameValues(state: GameState): void {
     state.currentDungeonKey = null;
   }
 
+  // Migración de logros: las entradas legacy de boss eran texto, no claves.
+  const legacyPrefix = 'Derrotaste a ';
+  const cleanedAchievements = state.achievements.filter(
+    achievement => typeof achievement === 'string' && !achievement.startsWith(legacyPrefix)
+  );
+  if (cleanedAchievements.length !== state.achievements.length) {
+    state.achievements = cleanedAchievements;
+    fixes += 1;
+  }
+  for (const achievement of ACHIEVEMENTS) {
+    if (achievement.stat !== 'defeatedBosses') continue;
+    if (state.defeatedBosses.length >= achievement.threshold && !state.achievements.includes(achievement.key)) {
+      state.achievements.push(achievement.key);
+      fixes += 1;
+    }
+  }
+
   for (const key in state.upgrades) {
     const upgrade = state.upgrades[key];
     if (!upgrade || typeof upgrade !== 'object') {
       state.upgrades[key] = { ...INITIAL_UPGRADES[key] };
+      fixes += 1;
       continue;
     }
+    const previousOwned = upgrade.owned;
+    const previousCost = upgrade.cost;
     upgrade.owned = normalizeInteger(upgrade.owned);
     if (!Number.isFinite(upgrade.cost) || upgrade.cost <= 0) {
       upgrade.cost = INITIAL_UPGRADES[key]?.cost ?? 0;
     }
+    if (upgrade.owned !== previousOwned || upgrade.cost !== previousCost) fixes += 1;
   }
+
+  return fixes;
 }
 
 // ── Actos ─────────────────────────────────────────────────────────────
@@ -263,11 +450,12 @@ export function getUpgradeCost(upgrade: Upgrade): number {
 
 export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
   const upgrade = state.upgrades[upgradeKey];
-  if (!upgrade) return { ok: false, messages: ['Upgrade no encontrado.'] };
+  if (!upgrade) return { ok: false, messages: [`❓ No existe "${upgradeKey}". Escribí "list upgrades".`] };
 
   const cost = getUpgradeCost(upgrade);
   if (state.coffee < cost) {
-    return { ok: false, messages: [`No tienes suficiente café (necesitas ${Math.floor(cost)}).`] };
+    // §4.5 `no_coffee`.
+    return { ok: false, messages: [`❌ No te alcanza: necesitás ${Math.round(cost)} café y tenés ${Math.floor(state.coffee)}.`] };
   }
 
   const act = getCurrentAct(state);
@@ -275,7 +463,8 @@ export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
   const pending = getPendingBoss(state);
   const combatUpgrade = Boolean(upgrade.coffeeStrengthIncrease || upgrade.charismaIncrease);
   if (state.totalCoffee >= end && !(pending && combatUpgrade)) {
-    return { ok: false, messages: [`Acto ${act} bloqueado: derrota a ${actByNumber(act).bossName} para seguir comprando.`] };
+    // §4.5 `act_locked`.
+    return { ok: false, messages: [`🔒 Acto ${act} cerrado. Derrotá a ${actByNumber(act).bossName} para comprar esto.`] };
   }
 
   state.coffee -= cost;
@@ -284,8 +473,10 @@ export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
   state.charisma += upgrade.charismaIncrease || 0;
   state.coffeeStrength += upgrade.coffeeStrengthIncrease || 0;
 
-  if (state.thursdayModeUnlocked) {
-    earnBuenFindePoints(state, 'completar_upgrade');
+  // §2.2: +30 por mejora comprada durante el jueves, con tope de 10 por jueves.
+  if (isThursdayActive(state) && state.thursdayUpgradesScored < THURSDAY_UPGRADE_POINTS_CAP) {
+    state.thursdayUpgradesScored += 1;
+    addThursdayPoints(state, THURSDAY_UPGRADE_POINTS);
   }
   return { ok: true, messages: [`Compraste ${upgrade.name}. CPS: ${state.cps}.`] };
 }
@@ -307,7 +498,7 @@ export function getCpsMultiplier(state: GameState): number {
 
 export function calculateEffectiveCPS(state: GameState, now = Date.now()): number {
   let effective = state.cps;
-  if (now < state.donateEndTime) effective *= 1.1;
+  if (now < state.donateEndTime) effective *= 1 + DONATE_CPS_BONUS;
   effective *= getCpsMultiplier(state);
   return effective;
 }
@@ -319,12 +510,39 @@ export function produceCoffee(state: GameState, now = Date.now()): number {
   return effective;
 }
 
+// ── Progreso offline (design §9.2) ────────────────────────────────────
+// Acredita la producción del tiempo ausente con tope de 8 h. Solo CPS base +
+// bonus permanente: sin donación, Finde, eventos del jueves ni bendición.
+export function applyOfflineProgress(state: GameState, now: number): string[] {
+  const lastSeen = state.lastSeen;
+  if (lastSeen === null) return [];
+  const rawElapsed = now - lastSeen;
+  const capped = rawElapsed > OFFLINE_MAX_MS;
+  const elapsedMs = Math.min(Math.max(rawElapsed, 0), OFFLINE_MAX_MS);
+  state.lastSeen = now;
+  const offlineSeconds = Math.floor(elapsedMs / 1000);
+  if (offlineSeconds < OFFLINE_MIN_SECONDS) return [];
+
+  const offlineCps = state.cps * (state.persistentBonuses?.cps ?? 1);
+  const coffeeGained = Math.floor(offlineCps * offlineSeconds);
+  state.coffee += coffeeGained;
+  state.totalCoffee += coffeeGained;
+  return [
+    `💾 Volviste después de ${formatGameDuration(offlineSeconds)}. Producción offline: +${coffeeGained} café.` +
+      (capped ? ' (tope 8 h)' : ''),
+    `CPS offline: ${offlineCps}/s (base + bonus permanente; sin buffs temporales).`,
+    'El reloj del Jueves quedó en pausa: no hay puntos de Finde offline.'
+  ];
+}
+
 // ── Narrativa / logros ────────────────────────────────────────────────
 export function getLatestDialogueIndex(state: GameState): number {
   const act = getCurrentAct(state);
   let index = 0;
   for (let i = 0; i < DIALOGUES.length; i++) {
     const dialogue = DIALOGUES[i];
+    // Design §5.1: el epílogo del acto 6 espera a los 6 jefes derrotados.
+    if (dialogue.requiresBosses !== undefined && state.defeatedBosses.length < dialogue.requiresBosses) continue;
     if (dialogue.act <= act && state.totalCoffee >= dialogue.threshold) {
       index = i;
     }
@@ -369,16 +587,19 @@ export function checkAchievements(state: GameState): string[] {
 }
 
 // ── Acciones económicas ───────────────────────────────────────────────
+// §9.4: el correo escala con la producción base: 50 + floor(cpsBase × 30).
 export function sendMail(state: GameState, now = Date.now()): ActionResult {
   const cooldown = getMailCooldown(state);
   const remaining = cooldown - (now - state.lastMailTime);
   if (remaining > 0) {
-    return { ok: false, messages: [`Espera ${Math.ceil(remaining / 1000)}s antes de enviar otro mail.`] };
+    // §4.5 `cooldown`.
+    return { ok: false, messages: [`⏳ Esperá ${Math.ceil(remaining / 1000)}s.`] };
   }
-  state.coffee += 50;
-  state.totalCoffee += 50;
+  const reward = 50 + Math.floor(state.cps * 30);
+  state.coffee += reward;
+  state.totalCoffee += reward;
   state.lastMailTime = now;
-  return { ok: true, messages: ['Mail corporativo enviado. +50 café.'] };
+  return { ok: true, messages: [`📧 Correo enviado: +${reward} café.`] };
 }
 
 export function getMailCooldown(state: GameState): number {
@@ -391,7 +612,7 @@ export function getMailCooldown(state: GameState): number {
 
 export function work(state: GameState, now = Date.now()): ActionResult {
   if (now - state.lastWorkTime < WORK_COOLDOWN_MS) {
-    return { ok: false, messages: ['Espera 5 segundos antes de trabajar de nuevo.'] };
+    return { ok: false, messages: [`⏳ Esperá ${Math.ceil((WORK_COOLDOWN_MS - (now - state.lastWorkTime)) / 1000)}s.`] };
   }
   const earned = 20 + Math.floor(state.charisma / 2);
   state.coffee += earned;
@@ -400,17 +621,26 @@ export function work(state: GameState, now = Date.now()): ActionResult {
   return { ok: true, messages: [`Trabajaste duro. Ganaste ${earned} café.`] };
 }
 
+// §9.4: cuesta 100 café y da +25% CPS por 90 s; se muestra el retorno con el CPS base
+// (sin buffs) y se avisa cuando el neto es negativo.
 export function donate(state: GameState, now = Date.now()): ActionResult {
   if (now - state.lastDonateTime < DONATE_COOLDOWN_MS) {
-    return { ok: false, messages: [`Espera ${Math.ceil((DONATE_COOLDOWN_MS - (now - state.lastDonateTime)) / 1000)}s antes de donar de nuevo.`] };
+    return { ok: false, messages: [`⏳ Esperá ${Math.ceil((DONATE_COOLDOWN_MS - (now - state.lastDonateTime)) / 1000)}s.`] };
   }
-  if (state.coffee < 100) {
-    return { ok: false, messages: ['Necesitas al menos 100 café para donar.'] };
+  if (state.coffee < DONATE_COST) {
+    return { ok: false, messages: [`❌ No te alcanza: necesitás ${DONATE_COST} café y tenés ${Math.floor(state.coffee)}.`] };
   }
-  state.coffee -= 100;
+  state.coffee -= DONATE_COST;
   state.donateEndTime = now + DONATE_DURATION_MS;
   state.lastDonateTime = now;
-  return { ok: true, messages: ['¡Gracias por donar! +10% de producción por 1 minuto.'] };
+  const retorno = Math.floor(state.cps * DONATE_CPS_BONUS * (DONATE_DURATION_MS / 1000));
+  const neto = retorno - DONATE_COST;
+  const messages = [
+    '☕ Donación aceptada: -100 café, +25% CPS por 90 s.',
+    `Retorno estimado: +${retorno} café (neto ${neto}).`
+  ];
+  if (neto < 0) messages.push('⚠️ Con tu CPS actual, esta donación pierde café.');
+  return { ok: true, messages };
 }
 
 // ── Dungeons y combate ────────────────────────────────────────────────
@@ -418,27 +648,80 @@ export function getDungeonMap(state: GameState, key: string): string[][] {
   return state.dungeonMaps[key] ?? [];
 }
 
+// §9.1: la vida máxima se deriva de las estadísticas; no se persiste como campo propio.
+export function getPlayerMaxHealth(state: GameState): number {
+  return PLAYER_BASE_HEALTH + PLAYER_HEALTH_PER_STAT * (state.charisma + state.coffeeStrength);
+}
+
+// Daño por `fight`: el jefe pega más fuerte que un monstruo (§9.1).
+export function getPlayerDamage(state: GameState, boss: boolean): number {
+  const factor = boss ? BOSS_DAMAGE_FACTOR : MONSTER_DAMAGE_FACTOR;
+  const minimum = boss ? BOSS_DAMAGE_MIN : MONSTER_DAMAGE_MIN;
+  return Math.max(minimum, Math.floor((state.charisma + state.coffeeStrength) * factor));
+}
+
+// `actoDeLaMazmorra` es el `act` del boss de esa dungeon, no el acto global (§9.1).
+function getDungeonAct(state: GameState, dungeonKey: string | null): number {
+  const boss = state.bosses.find(b => b.dungeon === dungeonKey);
+  return boss ? boss.act : 1;
+}
+
+function getMonsterCounterDamage(state: GameState, dungeonKey: string | null): number {
+  return MONSTER_COUNTER_BASE + MONSTER_COUNTER_PER_ACT * getDungeonAct(state, dungeonKey);
+}
+
+function getBossCounterDamage(boss: Boss): number {
+  return BOSS_COUNTER_BASE + BOSS_COUNTER_PER_ACT * boss.act;
+}
+
+// §9.1: la derrota expulsa de la mazmorra, restaura la vida y no toca café, progreso ni
+// logros. El daño de jefe y monstruos queda guardado (G-P1-7 / G-P1-8).
+function resolvePlayerDefeat(state: GameState, enemyName: string): string[] {
+  const dungeon = state.currentDungeonKey ? createDungeons()[state.currentDungeonKey] : undefined;
+  const displayName = dungeon ? dungeon.displayName : '';
+  state.inDungeon = false;
+  state.currentDungeonKey = null;
+  state.currentMonster = null;
+  state.currentBoss = null;
+  state.playerHealth = getPlayerMaxHealth(state);
+  return [
+    `💀 Te quedaste sin fuerzas. ${enemyName} te saca de ${displayName}.`,
+    `No perdés café ni progreso. Vida restaurada; ${enemyName} conserva el daño que le hiciste.`
+  ];
+}
+
 export function enterDungeon(state: GameState, key: string): ActionResult {
   const dungeons = createDungeons();
   const dungeon = dungeons[key];
   if (!dungeon) return { ok: false, messages: ['Mazmorra desconocida.'] };
-  if (!isDungeonUnlocked(state, key)) return { ok: false, messages: ['Mazmorra no disponible: derrota al boss del acto anterior.'] };
+  if (!isDungeonUnlocked(state, key)) {
+    // §4.5 `dungeon_locked`.
+    const boss = state.bosses.find(b => b.dungeon === key);
+    return { ok: false, messages: [`🔒 ${dungeon.displayName} se abre en el acto ${boss ? boss.act : 1}.`] };
+  }
 
   state.inDungeon = true;
   state.currentDungeonKey = key;
   state.playerPos = { ...dungeon.start };
   state.currentMonster = null;
+  // §9.1: la vida arranca al máximo al entrar a una mazmorra.
+  state.playerHealth = getPlayerMaxHealth(state);
 
   const messages = [`Entrando a ${dungeon.displayName}...`];
   const boss = state.bosses.find(b => b.dungeon === key);
   if (boss && isBossAvailable(state, boss)) {
-    messages.push(`⚔️ BOSS DETECTADO: ${boss.name} está esperándote en esta dungeon.`);
+    // §5.2: aviso con `displayName` y comando copiable, nunca la clave interna.
+    messages.push(`⚔️ ${boss.name} te espera en ${dungeon.displayName}.`);
+    messages.push(`   Escribí: explore ${getDungeonAlias(dungeon)}`);
   }
   messages.push(renderMap(state));
   return { ok: true, messages };
 }
 
 export function exitDungeon(state: GameState): ActionResult {
+  if (!state.inDungeon) {
+    return { ok: false, messages: ['🗺️ No estás en una mazmorra. Usá "dungeons" para ver las disponibles.'] };
+  }
   state.inDungeon = false;
   state.currentDungeonKey = null;
   state.currentMonster = null;
@@ -457,28 +740,30 @@ export function renderMap(state: GameState): string {
     }
     lines.push(row);
   }
-  lines.push('@ = Tú, M = Monstruo, B = Boss, E = Salida, # = Pared');
+  lines.push('@ = Tú, M = Monstruo, B = Jefe, E = Salida, # = Pared');
   if (state.currentMonster) {
     lines.push(`⚔️ En combate: ${state.currentMonster.name} (${Math.max(0, state.currentMonster.health)}/${state.currentMonster.maxHealth} HP)`);
   }
   if (state.currentBoss) {
-    lines.push(`👑 Boss: ${state.currentBoss.name} (${Math.max(0, state.currentBoss.health)}/${state.currentBoss.maxHealth} HP)`);
+    lines.push(`👑 Jefe: ${state.currentBoss.name} (${Math.max(0, state.currentBoss.health)}/${state.currentBoss.maxHealth} HP)`);
   }
+  lines.push(`❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`);
   return lines.join('\n');
 }
 
 export function movePlayer(state: GameState, dx: number, dy: number): ActionResult {
   if (!state.inDungeon || !state.currentDungeonKey) {
-    return { ok: false, messages: ['No estás en una mazmorra.'] };
+    return { ok: false, messages: ['🗺️ No estás en una mazmorra. Usá "dungeons" para ver las disponibles.'] };
   }
   const map = getDungeonMap(state, state.currentDungeonKey);
   const newX = state.playerPos.x + dx;
   const newY = state.playerPos.y + dy;
   if (newY < 0 || newY >= map.length || newX < 0 || newX >= map[0].length) {
-    return { ok: false, messages: ['No puedes ir ahí.'] };
+    // §4.5 `wall`.
+    return { ok: false, messages: ['🧱 Pared. Probá otra dirección.'] };
   }
   const tile = map[newY][newX];
-  if (tile === '#') return { ok: false, messages: ['¡Pared! No puedes pasar.'] };
+  if (tile === '#') return { ok: false, messages: ['🧱 Pared. Probá otra dirección.'] };
 
   state.playerPos = { x: newX, y: newY };
   const messages: string[] = [];
@@ -486,25 +771,41 @@ export function movePlayer(state: GameState, dx: number, dy: number): ActionResu
   if (tile === 'M') {
     const dungeons = createDungeons();
     const monster = dungeons[state.currentDungeonKey].monsters['M'];
-    state.currentMonster = { ...monster, x: newX, y: newY, maxHealth: monster.health };
-    messages.push(`¡Encuentras a ${monster.name}! (Vida: ${monster.health}). Usa 'fight'.`);
-  } else if (tile === 'B') {
-    const boss = state.bosses.find(b => b.dungeon === state.currentDungeonKey);
-    if (boss && isBossAvailable(state, boss)) {
-      state.currentBoss = { ...boss };
-      messages.push(`⚔️ ¡Encuentras a ${boss.name}! Usa 'fight'.`);
-    } else if (boss && isBossDefeated(state, boss.name)) {
-      messages.push(`El lugar donde derrotaste a ${boss.name}. Solo quedan recuerdos.`);
-    } else {
-      messages.push('El boss de esta mazmorra aún no está disponible.');
+    const savedHealth = state.dungeonMonsterHealth[monsterKey(state.currentDungeonKey, newX, newY)];
+    const health = typeof savedHealth === 'number' && savedHealth > 0 ? savedHealth : monster.health;
+    state.currentMonster = { ...monster, health, x: newX, y: newY, maxHealth: monster.health };
+    messages.push(`¡Encuentras a ${monster.name}! (Vida: ${health}/${monster.health}). Usá "pelear".`);
+  } else {
+    // Fuera del tile del monstruo no se puede seguir atacando a distancia.
+    state.currentMonster = null;
+    if (tile === 'B') {
+      const boss = state.bosses.find(b => b.dungeon === state.currentDungeonKey);
+      if (boss && isBossAvailable(state, boss)) {
+        state.currentBoss = { ...boss };
+        messages.push(`⚔️ ¡Encuentras a ${boss.name}! Usá "pelear".`);
+        if (boss.health < boss.maxHealth) {
+          messages.push(`⚠️ ${boss.name} conserva ${Math.max(0, boss.health)}/${boss.maxHealth} HP.`);
+        }
+      } else if (boss && isBossDefeated(state, boss.name)) {
+        messages.push(`El lugar donde derrotaste a ${boss.name}. Solo quedan recuerdos.`);
+      } else if (boss) {
+        // §4.4 "Jefe no disponible".
+        messages.push(`👑 ${boss.name} todavía no está disponible. Aparece a los ${boss.spawnAt} de café total.`);
+      } else {
+        messages.push('👑 El jefe de esta mazmorra todavía no está disponible.');
+      }
+    } else if (newX === dungeonsExit(state).x && newY === dungeonsExit(state).y) {
+      messages.push(...exitDungeon(state).messages);
+      return { ok: true, messages };
     }
-  } else if (newX === dungeonsExit(state).x && newY === dungeonsExit(state).y) {
-    messages.push(...exitDungeon(state).messages);
-    return { ok: true, messages };
   }
 
   messages.push(renderMap(state));
   return { ok: true, messages };
+}
+
+function monsterKey(dungeonKey: string, x: number, y: number): string {
+  return `${dungeonKey}:${x}:${y}`;
 }
 
 function dungeonsExit(state: GameState): { x: number; y: number } {
@@ -515,16 +816,22 @@ function dungeonsExit(state: GameState): { x: number; y: number } {
 
 export function fightMonster(state: GameState, now = Date.now()): ActionResult {
   if (!state.inDungeon || !state.currentMonster) {
-    return { ok: false, messages: ['No hay monstruo para luchar.'] };
+    return { ok: false, messages: ['⚔️ No hay enemigo. Usá "explore" para entrar a una mazmorra.'] };
   }
   if (now - state.lastFightTime < FIGHT_COOLDOWN_MONSTER_MS) {
-    return { ok: false, messages: ['Espera antes de atacar de nuevo.'] };
+    // §9.4: el cooldown de pelea dice los segundos que faltan.
+    const seconds = Math.ceil((FIGHT_COOLDOWN_MONSTER_MS - (now - state.lastFightTime)) / 1000);
+    return { ok: false, messages: [`⏳ Esperá ${seconds}s para volver a atacar.`] };
   }
   const monster = state.currentMonster;
-  const damage = Math.max(1, Math.floor((state.charisma + state.coffeeStrength) * MONSTER_DAMAGE_FACTOR));
+  const damage = getPlayerDamage(state, false);
   monster.health -= damage;
   state.lastFightTime = now;
-  const messages = [`¡Atacas a ${monster.name}! Daño: ${damage}. Vida: ${Math.max(0, monster.health)}/${monster.maxHealth}`];
+  const dungeonKey = state.currentDungeonKey as string;
+  const healthKey = monsterKey(dungeonKey, monster.x, monster.y);
+  const remaining = Math.max(0, monster.health);
+  state.dungeonMonsterHealth[healthKey] = remaining;
+  const messages = [`¡Atacas a ${monster.name}! Daño: ${damage}. Vida: ${remaining}/${monster.maxHealth}`];
 
   if (monster.health <= 0) {
     state.coffee += monster.reward;
@@ -532,35 +839,60 @@ export function fightMonster(state: GameState, now = Date.now()): ActionResult {
     messages.push(`🏆 ¡Derrotaste a ${monster.name}! +${monster.reward} café.`);
     const map = getDungeonMap(state, state.currentDungeonKey as string);
     map[monster.y][monster.x] = '.';
+    delete state.dungeonMonsterHealth[healthKey];
     state.currentMonster = null;
     messages.push(renderMap(state));
+    return { ok: true, messages };
+  }
+
+  // §9.1: el monstruo que sobrevive contrataque; el golpe que mata no recibe respuesta.
+  const counter = getMonsterCounterDamage(state, dungeonKey);
+  state.playerHealth = Math.max(0, state.playerHealth - counter);
+  if (state.playerHealth <= 0) {
+    messages.push(...resolvePlayerDefeat(state, monster.name));
   }
   return { ok: true, messages };
 }
 
 export function fightBoss(state: GameState, now = Date.now()): ActionResult {
   if (!state.currentBoss || !state.inDungeon) {
-    return { ok: false, messages: ['No hay boss activo.'] };
+    return { ok: false, messages: ['⚔️ No hay enemigo. Usá "explore" para entrar a una mazmorra.'] };
   }
   if (now - state.lastFightTime < FIGHT_COOLDOWN_BOSS_MS) {
-    return { ok: false, messages: ['Espera antes de atacar de nuevo.'] };
+    const seconds = Math.ceil((FIGHT_COOLDOWN_BOSS_MS - (now - state.lastFightTime)) / 1000);
+    return { ok: false, messages: [`⏳ Esperá ${seconds}s para volver a atacar.`] };
   }
   const boss = state.currentBoss;
-  const damage = Math.max(1, Math.floor((state.charisma + state.coffeeStrength) * BOSS_DAMAGE_FACTOR));
-  boss.health -= damage;
+  const damage = getPlayerDamage(state, true);
+  boss.health = Math.max(0, boss.health - damage);
   state.lastFightTime = now;
-  const messages = [`¡Atacas a ${boss.name}! Daño: ${damage}. Vida: ${Math.max(0, boss.health)}/${boss.maxHealth}`];
+  syncBossHealth(state, boss);
+  const messages = [`¡Atacas a ${boss.name}! Daño: ${damage}. Vida: ${boss.health}/${boss.maxHealth}`];
 
   if (boss.health <= 0) {
     state.coffee += boss.reward;
     state.totalCoffee += boss.reward;
     if (!state.defeatedBosses.includes(boss.name)) state.defeatedBosses.push(boss.name);
-    state.achievements.push(`Derrotaste a ${boss.name}`);
     state.currentBoss = null;
     messages.push(`🏆 ¡Victoria! Derrotaste a ${boss.name}. +${boss.reward} café.`);
-    if (state.thursdayModeUnlocked) earnBuenFindePoints(state, 'derrotar_boss');
+    messages.push(...checkAchievements(state));
+    return { ok: true, messages };
+  }
+
+  // §9.1: el jefe que sobrevive contrataque; el golpe que mata no recibe respuesta.
+  const counter = getBossCounterDamage(boss);
+  state.playerHealth = Math.max(0, state.playerHealth - counter);
+  if (state.playerHealth <= 0) {
+    messages.push(...resolvePlayerDefeat(state, boss.name));
   }
   return { ok: true, messages };
+}
+
+// El boss en pantalla es una copia: sincronizamos la vida con `state.bosses`
+// para que el daño sobreviva a guardar/recargar.
+function syncBossHealth(state: GameState, boss: Boss): void {
+  const entry = state.bosses.find(b => b.name === boss.name);
+  if (entry) entry.health = Math.max(0, boss.health);
 }
 
 // ── Feliz Jueves Mode ─────────────────────────────────────────────────
@@ -569,57 +901,112 @@ export function checkThursdayUnlock(state: GameState): string[] {
     state.thursdayModeUnlocked = true;
     return [
       '🎉 ¡FELIZ JUEVES MODE DESBLOQUEADO!',
-      'El jueves nunca termina. Usa el comando "jueves" para activarlo.'
+      'El imperio está a salvo, pero el reloj sigue marcando jueves.',
+      'Escribí "jueves" para entrar al Jueves Eterno.'
     ];
   }
   return [];
 }
 
+// Mensaje de jueves bloqueado (design §4.1 / §4.5).
+export function getThursdayLockedMessage(state: GameState): string[] {
+  const missingBosses = Math.max(0, INITIAL_BOSSES.length - state.defeatedBosses.length);
+  const missingCoffee = Math.max(0, Math.ceil(100000 - state.totalCoffee));
+  return [
+    '⏰ El Feliz Jueves se abre al derrotar a los 6 jefes y llegar a 100.000 de café total.',
+    `Te faltan ${missingBosses} jefes y ${missingCoffee} café.`
+  ];
+}
+
 export function toggleThursday(state: GameState): ActionResult {
   if (!state.thursdayModeUnlocked) {
-    return { ok: false, messages: ['❌ Debes completar la historia para desbloquear el Feliz Jueves Mode.'] };
+    return { ok: false, messages: getThursdayLockedMessage(state) };
   }
   if (state.thursdayTime === 0) {
-    state.thursdayTime = 32400;
-    return { ok: true, messages: ['⏰ Feliz Jueves Mode activado. Son las 9:00 AM del jueves.'] };
+    state.thursdayTime = THURSDAY_START;
+    return {
+      ok: true,
+      messages: [
+        '⏰ FELIZ JUEVES MODE — 09:00',
+        'Ancleto te mira desde su taza rota: "Excelente trabajo, campeón. Pero… ¿sabías que el jueves nunca termina?"',
+        'Tenés 15 horas de oficina (30 minutos reales) para juntar 1.000 puntos de Buen Finde y llegar al finde.',
+        'Sobreviví las maldiciones, usá tu Favor de Oficina y no dejes eventos colgados.'
+      ]
+    };
   }
-  return { ok: true, messages: ['⏰ Feliz Jueves Mode activo.'] };
+  // Jueves ya activo: el panel completo de `jueves` muestra el detalle.
+  return { ok: true, messages: [] };
 }
 
 export function getRequiredFridayPoints(state: GameState): number {
-  return BASE_FRIDAY_POINTS * Math.pow(2, state.fridayLevel);
+  return FRIDAY_THRESHOLDS[Math.min(state.fridayLevel, FRIDAY_THRESHOLDS.length - 1)];
 }
 
-export function earnBuenFindePoints(state: GameState, action: string): void {
-  if (!state.thursdayModeUnlocked) return;
-  const points = THURSDAY_POINTS[action] ?? 0;
+// Jueves activo = reloj corriendo y sin Finde (§2.5): el Finde lo pausa y limpia los eventos,
+// así que bendición, emergencia y compras puntuadas quedan bloqueadas mientras dura.
+export function isThursdayActive(state: GameState): boolean {
+  return state.thursdayModeUnlocked
+    && !state.fridayUnlocked
+    && state.thursdayTime > 0
+    && state.thursdayTime < THURSDAY_END;
+}
+
+function addThursdayPoints(state: GameState, points: number): void {
+  if (points <= 0) return;
   state.buenFindePoints = Math.max(0, state.buenFindePoints + points);
   if (state.buenFindePoints > state.thursdayStats.bestPointsRecord) {
     state.thursdayStats.bestPointsRecord = state.buenFindePoints;
   }
 }
 
-// Un tick del jueves: incrementa el reloj una sola vez y resuelve eventos/ciclo.
+// El tope de §2.5 se aplica sobre el FO ya sumado: ningún ingreso puede pasar de FO_MAX.
+function addFavorOficina(state: GameState, amount: number): void {
+  state.favorOficina = Math.min(FO_MAX, normalizeInteger(state.favorOficina) + amount);
+}
+
+// +250 por cada hora de juego completada: floor((reloj − 09:00) / 3600) contra lo ya pagado.
+function scoreThursdayHours(state: GameState): void {
+  const hoursTotal = Math.floor((THURSDAY_END - THURSDAY_START) / 3600);
+  const hoursElapsed = Math.min(Math.floor((state.thursdayTime - THURSDAY_START) / 3600), hoursTotal);
+  const pending = hoursElapsed - state.thursdayHoursScored;
+  if (pending <= 0) return;
+  state.thursdayHoursScored += pending;
+  addThursdayPoints(state, pending * THURSDAY_HOUR_POINTS);
+}
+
+function eventEndMessage(event: ActiveEvent): string {
+  const template = THURSDAY_EVENTS.find(t => t.name === event.name);
+  return template ? template.onEnd : `✅ Terminó ${event.name}.`;
+}
+
+// Un tick del jueves: reloj +30 s de juego, expiraciones, horas, evento y cierre.
+// El reloj se pausa durante el Buen Finde (design §2.1).
 export function tickThursday(state: GameState, random: () => number = Math.random): string[] {
   if (!state.thursdayModeUnlocked || state.thursdayTime === 0) return [];
+  if (state.fridayUnlocked) return [];
   const messages: string[] = [];
-  state.thursdayTime += 1;
+  state.thursdayTime += THURSDAY_TICK_SECONDS;
+  // Se cuentan ticks reales (1 por tick); las duraciones de evento no se escalan (§2.4).
   state.thursdayStats.totalThursdayTime += 1;
 
   state.activeThursdayEvents = state.activeThursdayEvents.filter(event => {
     event.duration -= 1;
-    if (event.duration <= 0) {
-      messages.push(`✅ Evento terminado: ${event.name}`);
-      return false;
-    }
-    return true;
+    if (event.duration > 0) return true;
+    // Los puntos (y el FO de la maldición) se acreditan al expirar, nunca al empezar.
+    addThursdayPoints(state, event.points ?? 0);
+    if (event.type === 'curse') addFavorOficina(state, FO_PER_CURSE);
+    messages.push(eventEndMessage(event));
+    return false;
   });
 
-  if (state.thursdayTime % THURSDAY_EVENT_CHECK_INTERVAL === 0 && random() < THURSDAY_EVENT_PROBABILITY) {
+  scoreThursdayHours(state);
+
+  // 30 chequeos por jueves: 1.800 ticks / 60 (§2.4).
+  if (state.thursdayStats.totalThursdayTime % THURSDAY_EVENT_CHECK_INTERVAL === 0 && random() < THURSDAY_EVENT_PROBABILITY) {
     messages.push(...triggerThursdayEvent(state, random));
   }
 
-  if (state.thursdayTime >= 86400) {
+  if (state.thursdayTime >= THURSDAY_END) {
     messages.push(...completeThursday(state));
   }
   return messages;
@@ -631,41 +1018,57 @@ export function triggerThursdayEvent(state: GameState, random: () => number = Ma
   for (const template of THURSDAY_EVENTS) {
     cumulative += template.probability;
     if (rand <= cumulative) {
+      // Máximo 1 activo por tipo: el chequeo se descarta, no se reemplaza por otro (§2.4).
+      if (state.activeThursdayEvents.some(event => event.name === template.name)) return [];
       state.activeThursdayEvents.push({
         name: template.name,
         type: template.type,
         duration: template.duration,
         factor: template.factor,
-        cooldownFactor: template.cooldownFactor
+        cooldownFactor: template.cooldownFactor,
+        points: template.points
       });
       state.thursdayStats.eventsEncountered[template.name] = (state.thursdayStats.eventsEncountered[template.name] || 0) + 1;
-      if (template.type === 'curse') {
-        earnBuenFindePoints(state, 'sobrevivir_evento');
-      }
-      return [template.message];
+      return [template.onStart];
     }
   }
   return [];
 }
 
-export function completeThursday(state: GameState): string[] {
+export function completeThursday(state: GameState, now = Date.now()): string[] {
   state.thursdayStats.thursdaysSurvived += 1;
-  if (state.buenFindePoints >= getRequiredFridayPoints(state)) {
-    return unlockFriday(state);
+  const points = state.buenFindePoints;
+  const required = getRequiredFridayPoints(state);
+  addFavorOficina(state, FO_PER_THURSDAY);
+  if (points >= required) {
+    return unlockFriday(state, now);
   }
-  return resetThursday(state);
+  // Fallo: arrastre del 30% y reloj a las 09:00; los eventos se limpian (§2.3).
+  state.buenFindePoints = Math.floor(points * THURSDAY_POINT_RETENTION_RATIO);
+  resetThursdayClock(state);
+  return [
+    `🕛 Se terminó el jueves. Juntaste ${points} de ${required} puntos.`,
+    `Te quedan ${state.buenFindePoints} puntos de arrastre para el próximo intento.`,
+    'El reloj vuelve a las 09:00. El jueves nunca termina.'
+  ];
 }
 
-export function unlockFriday(state: GameState): string[] {
+export function unlockFriday(state: GameState, now = Date.now()): string[] {
+  const points = state.buenFindePoints;
+  const required = getRequiredFridayPoints(state);
   state.fridayUnlocked = true;
   state.fridayLevel += 1;
   state.thursdayStats.fridaysUnlocked += 1;
-  state.fridayEndTime = Date.now() + FRIDAY_DURATION_MS;
-  state.thursdayTime = 32400; // reinicia el ciclo para no re-desbloquear
+  state.buenFindePoints = 0;
+  addFavorOficina(state, FO_PER_FRIDAY);
+  // §2.1: el reloj del jueves queda pausado donde cerró y sin eventos; el reset a las
+  // 09:00 con 0 puntos lo hace `endFriday` (así no se reabre el jueves durante el Finde).
   state.activeThursdayEvents = [];
+  state.fridayEndTime = now + FRIDAY_DURATION_MS;
   const messages = [
     '🎉 ¡BUEN FINDE DESBLOQUEADO!',
-    `Has alcanzado el nivel ${state.fridayLevel} de Buen Finde (+200% CPS por 2 horas).`
+    `Cerraste el jueves con ${points} puntos (umbral ${required}). Nivel ${state.fridayLevel} de Finde.`,
+    'Ahora sí: 10 minutos de ×3 CPS. Aprovechá.'
   ];
   messages.push(...checkPostGameCompletion(state));
   return messages;
@@ -674,7 +1077,7 @@ export function unlockFriday(state: GameState): string[] {
 function checkPostGameCompletion(state: GameState): string[] {
   if (!state.postGameCompleted && state.fridayLevel >= POST_GAME_COMPLETION_FRIDAY_LEVEL) {
     state.postGameCompleted = true;
-    return ['🏆 ¡HAS COMPLETADO EL POST-GAME! Escribe "rogue" para el modo roguelike.'];
+    return ['🏆 ¡HAS COMPLETADO EL POST-GAME! Escribí "rogue" para el modo roguelike.'];
   }
   return [];
 }
@@ -682,15 +1085,32 @@ function checkPostGameCompletion(state: GameState): string[] {
 export function endFriday(state: GameState): string[] {
   state.fridayUnlocked = false;
   state.fridayEndTime = 0;
-  return ['⏰ El Buen Finde ha terminado. Vuelta al jueves...', ...resetThursday(state)];
+  // §4.2: la línea "Café producido durante el finde" se omite (decisión de #41).
+  const messages = [
+    '⏰ Se terminó el Buen Finde. Vuelta al jueves.',
+    `Nivel ${state.fridayLevel} conservado.`
+  ];
+  return [...messages, ...resetThursday(state)];
 }
 
 export function resetThursday(state: GameState): string[] {
-  state.thursdayTime = 32400;
-  state.buenFindePoints = Math.floor(state.buenFindePoints * THURSDAY_POINT_RETENTION_RATIO);
-  state.activeThursdayEvents = [];
+  // §2.3: después del Finde se vuelve a las 09:00 con 0 puntos; el 30% de retención
+  // es solo para un jueves fallido (lo aplica completeThursday).
+  state.buenFindePoints = 0;
   state.fridayEndTime = 0;
-  return [`🔄 Nuevo jueves. Puntos Buen Finde: ${state.buenFindePoints}/${getRequiredFridayPoints(state)}.`];
+  resetThursdayClock(state);
+  return [
+    `🔄 Nuevo jueves, 09:00. Arrastre: ${state.buenFindePoints} puntos.`,
+    'Eventos limpios. A darle otra vez.'
+  ];
+}
+
+// Vuelve el reloj a las 09:00 sin tocar puntos ni nivel de Finde.
+function resetThursdayClock(state: GameState): void {
+  state.thursdayTime = THURSDAY_START;
+  state.activeThursdayEvents = [];
+  state.thursdayHoursScored = 0;
+  state.thursdayUpgradesScored = 0;
 }
 
 export function getThursdayClock(state: GameState): string {
@@ -699,61 +1119,256 @@ export function getThursdayClock(state: GameState): string {
   return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
 }
 
+// Duración legible en horas/minutos a partir de segundos.
+function formatGameDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.ceil(totalSeconds));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours > 0) return `${hours}h ${minutes.toString().padStart(2, '0')}m`;
+  return `${minutes}m`;
+}
+
+// Panel completo del Feliz Jueves (design §4.1). Copy exacto de Design.
+export function getThursdayReport(state: GameState, now = Date.now()): string[] {
+  if (!state.thursdayModeUnlocked) {
+    return getThursdayLockedMessage(state);
+  }
+
+  const fridayActive = state.fridayUnlocked && state.fridayEndTime > now;
+  if (fridayActive) {
+    // Design §4.1 (Finde activo): reloj pausado y sin eventos, panel de tres líneas.
+    const remainingFriday = Math.max(0, Math.ceil((state.fridayEndTime - now) / 1000));
+    const minutes = String(Math.floor(remainingFriday / 60)).padStart(2, '0');
+    const seconds = String(remainingFriday % 60).padStart(2, '0');
+    return [
+      `🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan ${minutes}:${seconds}`,
+      `Favor de Oficina: ${state.favorOficina}/${FO_MAX} | Nivel ${state.fridayLevel} de Finde`,
+      `Al terminar volvés al jueves a las 09:00 con 0 puntos. El nivel ${state.fridayLevel} se conserva.`
+    ];
+  }
+
+  const required = getRequiredFridayPoints(state);
+  const remainingThursday = THURSDAY_END - state.thursdayTime;
+  const lines: string[] = [
+    `⏰ FELIZ JUEVES — ${getThursdayClock(state)} (faltan ${formatGameDuration(remainingThursday)})`,
+    `Buen Finde: ${state.buenFindePoints}/${required} puntos | Nivel ${state.fridayLevel}`,
+    `Favor de Oficina: ${state.favorOficina}/${FO_MAX}`
+  ];
+
+  lines.push('Eventos activos:');
+  if (state.activeThursdayEvents.length) {
+    for (const event of state.activeThursdayEvents) {
+      const seconds = Math.max(0, event.duration);
+      const minutes = Math.floor(seconds / 60);
+      lines.push(`• ${event.name} (${describeEventEffect(event)}) — quedan ${minutes} min ${seconds % 60} s`);
+    }
+  } else {
+    lines.push('Ninguno. Aprovechá para producir.');
+  }
+
+  lines.push(
+    state.fridayLevel >= POST_GAME_COMPLETION_FRIDAY_LEVEL
+      ? 'Nivel máximo (5). Cada jueves extra es un Finde de exhibición.'
+      : `Próximo hito: nivel ${state.fridayLevel + 1} con ${required} puntos.`
+  );
+  return lines;
+}
+
+function describeEventEffect(event: ActiveEvent): string {
+  if (typeof event.factor === 'number') return `×${String(event.factor).replace('.', ',')} CPS`;
+  if (typeof event.cooldownFactor === 'number') return `×${String(event.cooldownFactor).replace('.', ',')} cooldown de correo`;
+  return 'sin efecto';
+}
+
 export function useBlessing(state: GameState): ActionResult {
-  if (!state.thursdayModeUnlocked) return { ok: false, messages: ['El Feliz Jueves Mode no está activo.'] };
-  if (state.buenFindePoints < 100) return { ok: false, messages: ['Necesitas 100 puntos Buen Finde para una bendición.'] };
-  state.buenFindePoints -= 100;
-  state.activeThursdayEvents.push({ name: 'Bendición', type: 'blessing', duration: 600, factor: 2.0 });
-  return { ok: true, messages: ['🙏 Bendición usada: +100% CPS por 10 min.'] };
+  if (!isThursdayActive(state)) return { ok: false, messages: ['El Feliz Jueves Mode no está activo.'] };
+  const activeBlessings = state.activeThursdayEvents.filter(event => event.name === 'Bendición').length;
+  if (activeBlessings >= BLESSING_MAX_ACTIVE) {
+    return { ok: false, messages: ['🙏 Ya hay una bendición activa. Esperá a que termine.'] };
+  }
+  if (state.favorOficina < BLESSING_COST_FO) {
+    return {
+      ok: false,
+      messages: [`🙏 Necesitás ${BLESSING_COST_FO} de Favor de Oficina (tenés ${state.favorOficina}). Sobreviví maldiciones para ganarlo.`]
+    };
+  }
+  state.favorOficina -= BLESSING_COST_FO;
+  state.activeThursdayEvents.push({
+    name: 'Bendición',
+    type: 'blessing',
+    duration: BLESSING_DURATION_S,
+    factor: 2.0,
+    points: 0
+  });
+  return {
+    ok: true,
+    messages: [`🙏 Bendición usada: ×2 CPS por 10 minutos. Favor de Oficina: ${state.favorOficina}/${FO_MAX}.`]
+  };
 }
 
-export function emergencyCoffee(state: GameState): ActionResult {
-  if (!state.thursdayModeUnlocked) return { ok: false, messages: ['El Feliz Jueves Mode no está activo.'] };
-  if (state.buenFindePoints < 50) return { ok: false, messages: ['Necesitas 50 puntos Buen Finde.'] };
-  state.buenFindePoints -= 50;
+export function emergencyCoffee(state: GameState, now = Date.now()): ActionResult {
+  if (!isThursdayActive(state)) return { ok: false, messages: ['El Feliz Jueves Mode no está activo.'] };
+  if (now < state.emergencyCooldownUntil) {
+    const remaining = Math.ceil((state.emergencyCooldownUntil - now) / 1000);
+    return { ok: false, messages: [`⏳ El café de emergencia está en enfriamiento: ${remaining}s.`] };
+  }
+  if (state.favorOficina < EMERGENCY_COST_FO) {
+    return { ok: false, messages: [`☕ Necesitás ${EMERGENCY_COST_FO} de Favor de Oficina (tenés ${state.favorOficina}).`] };
+  }
+  state.favorOficina -= EMERGENCY_COST_FO;
+  state.emergencyCooldownUntil = now + EMERGENCY_COOLDOWN_MS;
   const amount = 100 + Math.floor(state.cps * 60);
+  // Rescate, no progreso: suma a `coffee` pero nunca a `totalCoffee` (§2.5).
   state.coffee += amount;
-  state.totalCoffee += amount;
-  return { ok: true, messages: [`☕ Café de emergencia: +${amount} café.`] };
+  return {
+    ok: true,
+    messages: [`☕ Café de emergencia: +${amount} café. Favor de Oficina: ${state.favorOficina}/${FO_MAX}.`]
+  };
 }
 
-// ── Roguelike post-postgame ───────────────────────────────────────────
-export function enterRoguelikeMode(state: GameState): ActionResult {
+// ── Roguelike post-postgame (design §3) ───────────────────────────────
+function formatRogueText(template: string, vars: Record<string, number | string>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key) => (key in vars ? String(vars[key]) : match));
+}
+
+function formatBonusPercent(bonus: number): string {
+  return String(Math.round(bonus * 100));
+}
+
+function describeRogueOutcome(outcome?: RogueOutcomeDef): string {
+  if (!outcome) return 'sin efecto';
+  const parts: string[] = [];
+  if (outcome.reserve !== 0) {
+    parts.push(`${outcome.reserve > 0 ? '+' : '−'}${Math.abs(outcome.reserve)} RR`);
+  }
+  if (outcome.points !== 0) {
+    parts.push(`${outcome.points > 0 ? '+' : '−'}${Math.abs(outcome.points)} PTS`);
+  }
+  return parts.length ? parts.join(' ') : 'sin cambios';
+}
+
+function describeRogueRisk(option: RogueOptionDef): string {
+  const chance = Math.round((option.chance ?? 0) * 100);
+  return `${chance}% ${describeRogueOutcome(option.good)} / ${100 - chance}% ${describeRogueOutcome(option.bad)}`;
+}
+
+// Presentación del evento en curso (§3.2, formato final de #41): encabezado 1-based,
+// intro entre comillas, las dos opciones y la línea de Reserva/puntos al final.
+export function describeRogueEvent(state: GameState): string[] {
+  const event = ROGUE_EVENT_DEFS[state.roguelikeEventIndex];
+  if (!event) return [];
+  return [
+    `🎮 Evento ${state.roguelikeEventIndex + 1}/${ROGUE_EVENTS} — ${event.name}`,
+    `"${event.intro}"`,
+    `Arriesgar (risk): ${event.risk.label} — ${describeRogueRisk(event.risk)}`,
+    `Cubrirte (safe): ${event.safe.label} — ${describeRogueOutcome(event.safe.outcome)}`,
+    `Reserva: ${state.roguelikeResource} | Puntos: ${state.roguelikeScore}`
+  ];
+}
+
+export function enterRoguelikeMode(state: GameState, now = Date.now()): ActionResult {
   if (!state.postGameCompleted) {
-    return { ok: false, messages: ['❌ Debes completar el post-game para el modo roguelike.'] };
+    return { ok: false, messages: [ROGUE_MESSAGES.locked] };
   }
   if (state.roguelikeModeActive) {
-    return { ok: false, messages: ['⚠️ Ya estás en una run roguelike.'] };
+    return { ok: false, messages: [ROGUE_MESSAGES.active] };
   }
+  if (now < state.roguelikeCooldownUntil) {
+    const seconds = Math.ceil((state.roguelikeCooldownUntil - now) / 1000);
+    return { ok: false, messages: [formatRogueText(ROGUE_MESSAGES.cooldown, { segundos: seconds })] };
+  }
+  // Entrar no paga bonus: solo incrementa `roguelikeRuns` (estadística) y abre la run (§3.3).
   state.roguelikeModeActive = true;
   state.roguelikeRuns += 1;
-  state.nextRunMultiplier = 1 + Math.min(0.5, 0.1 * state.roguelikeRuns);
-  applyPermanentBonuses(state);
-  return { ok: true, messages: [`🎮 Run #${state.roguelikeRuns} iniciada. Bonus CPS x${state.persistentBonuses.cps.toFixed(2)}.`] };
+  state.roguelikeResource = ROGUE_START_RESERVE;
+  state.roguelikeScore = 0;
+  state.roguelikeEventIndex = 0;
+  const messages = ROGUE_MESSAGES.opening.map(line => formatRogueText(line, { n: state.roguelikeRuns }));
+  return { ok: true, messages: [...messages, ...describeRogueEvent(state)] };
 }
 
-export function processRoguelikeEvent(state: GameState, risk: boolean): ActionResult {
-  if (!state.roguelikeModeActive) return { ok: false, messages: ['No hay run roguelike activa.'] };
-  if (risk) {
-    const lost = Math.min(state.coffee, Math.floor(state.coffee * 0.25));
-    state.coffee -= lost;
-    const bonus = 50 * state.nextRunMultiplier;
-    state.buenFindePoints += Math.floor(bonus);
-    return { ok: true, messages: [`🎲 Arriesgaste: -${lost} café, +${Math.floor(bonus)} puntos.`] };
-  }
-  state.coffee += 20;
-  return { ok: true, messages: ['🛡️ Conservador: +20 café.'] };
-}
-
-export function completeRoguelikeRun(state: GameState): ActionResult {
-  if (!state.roguelikeModeActive) return { ok: false, messages: ['No hay run roguelike activa.'] };
+// Cierra la run por cualquier motivo (victoria, derrota o retiro): no queda evento pendiente,
+// así que el índice queda al final. `roguelikeModeActive` es el único gate para continuar.
+// El evento que cortó una derrota se informa en el mensaje; el índice es un invariante de run
+// cerrada (el harness E2E lee `roguelikeEventIndex` sobre una referencia viva del estado).
+function closeRoguelikeRun(state: GameState): void {
   state.roguelikeModeActive = false;
-  applyPermanentBonuses(state);
-  return { ok: true, messages: [`🏁 Run completada. Runs totales: ${state.roguelikeRuns}. Bonus CPS x${state.persistentBonuses.cps.toFixed(2)}.`] };
+  state.roguelikeEventIndex = ROGUE_EVENTS;
+}
+
+export function processRoguelikeEvent(
+  state: GameState,
+  risk: boolean,
+  random: () => number = Math.random,
+  now = Date.now()
+): ActionResult {
+  if (!state.roguelikeModeActive) return { ok: false, messages: [ROGUE_MESSAGES.noRun] };
+  const event = ROGUE_EVENT_DEFS[state.roguelikeEventIndex];
+  if (!event) return { ok: false, messages: [ROGUE_MESSAGES.noRun] };
+
+  const option = risk ? event.risk : event.safe;
+  const outcome = risk
+    ? (random() < (option.chance ?? 0) ? option.good : option.bad)
+    : option.outcome;
+  if (!outcome) return { ok: false, messages: [ROGUE_MESSAGES.noRun] };
+
+  // La Reserva es un recurso propio: nunca toca `coffee` ni `totalCoffee` (§3.1).
+  state.roguelikeResource += outcome.reserve;
+  state.roguelikeScore += outcome.points;
+  state.roguelikeEventIndex += 1;
+  const messages = [outcome.message];
+
+  // Derrota inmediata si la Reserva llega a 0: la run se corta y no paga bonus (§3.1 / §3.3).
+  if (state.roguelikeResource <= 0) {
+    closeRoguelikeRun(state);
+    state.roguelikeDefeats += 1;
+    state.roguelikeCooldownUntil = now + ROGUE_DEFEAT_COOLDOWN_MS;
+    return {
+      ok: true,
+      messages: [...messages, ...ROGUE_MESSAGES.defeat.map(line => formatRogueText(line, { evento: event.name }))]
+    };
+  }
+  // La run se cierra sola al resolver el quinto evento con Reserva > 0.
+  if (state.roguelikeEventIndex >= ROGUE_EVENTS) {
+    return { ok: true, messages: [...messages, ...closeRoguelikeVictory(state)] };
+  }
+  return { ok: true, messages: [...messages, ...describeRogueEvent(state)] };
+}
+
+export function retireRoguelikeRun(state: GameState, now = Date.now()): ActionResult {
+  if (!state.roguelikeModeActive) return { ok: false, messages: [ROGUE_MESSAGES.noRun] };
+  // Retiro voluntario: 0 recompensa y cooldown de 10 min (§3.1 / §3.3).
+  closeRoguelikeRun(state);
+  state.roguelikeRetired += 1;
+  state.roguelikeCooldownUntil = now + ROGUE_RETIRE_COOLDOWN_MS;
+  return { ok: true, messages: [...ROGUE_MESSAGES.retire] };
+}
+
+// Cierra la run con victoria: es el único punto donde se paga el bonus permanente (§3.3).
+function closeRoguelikeVictory(state: GameState): string[] {
+  closeRoguelikeRun(state);
+  state.roguelikeWins += 1;
+  const runBonus = state.roguelikeScore >= ROGUE_HIGH_SCORE
+    ? ROGUE_WIN_BONUS + ROGUE_HIGH_SCORE_BONUS
+    : ROGUE_WIN_BONUS;
+  const total = grantRoguelikeBonus(state, runBonus);
+  return ROGUE_MESSAGES.victory.map(line => formatRogueText(line, {
+    rr: state.roguelikeResource,
+    pts: state.roguelikeScore,
+    bonus: formatBonusPercent(runBonus),
+    total: formatBonusPercent(total)
+  }));
+}
+
+function grantRoguelikeBonus(state: GameState, delta: number): number {
+  const accumulated = Math.max(0, state.persistentBonuses.cps - 1) + delta;
+  const total = Math.min(ROGUE_BONUS_CAP, accumulated);
+  state.persistentBonuses.cps = 1 + total;
+  return total;
 }
 
 export function applyPermanentBonuses(state: GameState): void {
-  state.persistentBonuses.cps = 1 + Math.min(1, 0.1 * state.roguelikeRuns);
+  state.persistentBonuses.cps = 1 + Math.min(ROGUE_BONUS_CAP, Math.max(0, state.persistentBonuses.cps - 1));
 }
 
 // ── Serialización ─────────────────────────────────────────────────────
@@ -774,6 +1389,7 @@ export function deserializeState(jsonString: string): GameState {
     activeThursdayEvents: Array.isArray(parsed.activeThursdayEvents) ? parsed.activeThursdayEvents : [],
     thursdayStats: parsed.thursdayStats ?? defaults.thursdayStats,
     dungeonMaps: parsed.dungeonMaps ?? defaults.dungeonMaps,
+    dungeonMonsterHealth: parsed.dungeonMonsterHealth ?? defaults.dungeonMonsterHealth,
     persistentBonuses: parsed.persistentBonuses ?? defaults.persistentBonuses
   };
   state.inDungeon = false;
@@ -781,6 +1397,8 @@ export function deserializeState(jsonString: string): GameState {
   state.currentMonster = null;
   state.currentBoss = null;
   validateGameValues(state);
+  // §9.1: la vida arranca al máximo al cargar una partida.
+  state.playerHealth = getPlayerMaxHealth(state);
   // Migración: recalcular índice de diálogo desde el progreso real.
   state.currentDialogueIndex = getLatestDialogueIndex(state);
   return state;

@@ -1,6 +1,7 @@
 :host {
   display: block;
   height: 100vh;
+  height: 100dvh;
   background: #000;
   color: #00ff00;
   font-family: 'Courier New', Courier, monospace;
@@ -30,6 +31,7 @@
 .scrollback {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding-right: 8px;
 }
 
@@ -39,7 +41,30 @@
   word-break: break-word;
   font-size: 14px;
   line-height: 1.35;
-  text-shadow: 0 0 4px rgba(0, 255, 0, 0.5);
+}
+
+.scrollback .line {
+  color: #00ff00;
+}
+
+.scrollback .line-input {
+  color: #8a8a8a;
+}
+
+.scrollback .line-error {
+  color: #ff5b5b;
+}
+
+.scrollback .line-success {
+  color: #38ff8f;
+}
+
+.scrollback .line-warning {
+  color: #ffd23f;
+}
+
+.scrollback .line-info {
+  color: #4fd6ff;
 }
 
 .prompt {
@@ -61,11 +86,15 @@
   flex: 1;
   background: #000;
   border: none;
-  outline: none;
   color: #00ff00;
   font-family: inherit;
   font-size: 14px;
   caret-color: #00ff00;
+}
+
+.prompt-input:focus-visible {
+  outline: 2px solid #00ff00;
+  outline-offset: 2px;
 }
 
 .prompt-send {
@@ -79,4 +108,24 @@
 
 .prompt-send:hover {
   background: #003300;
+}
+
+.prompt-send:focus-visible {
+  outline: 2px solid #00ff00;
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .prompt-input {
+    font-size: 16px;
+  }
 }

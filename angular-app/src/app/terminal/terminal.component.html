@@ -1,11 +1,15 @@
 <section class="terminal" aria-label="Terminal de Coffee World">
   <div class="status-bar" role="status" aria-live="off">{{ hud() }}</div>
-  <div #scrollback class="scrollback" role="log" aria-live="polite">
-    <pre *ngFor="let line of engine.log()">{{ line }}</pre>
+  <div #scrollback class="scrollback" role="log" aria-live="off" (scroll)="onScroll()">
+    @for (line of visibleLines(); track $index) {
+      <pre [class]="'line line-' + classifyLine(line)">{{ line }}</pre>
+    }
   </div>
+  <p class="visually-hidden" aria-live="polite">{{ lastLine() }}</p>
   <form class="prompt" (ngSubmit)="submit()">
     <label class="prompt-label" for="cli-input">ancleto@coffee:~$</label>
     <input
+      #cliInput
       id="cli-input"
       class="prompt-input"
       type="text"
@@ -13,7 +17,9 @@
       [(ngModel)]="command"
       autocomplete="off"
       autofocus
-      placeholder="escribe un comando (help)">
+      (keydown)="onKeydown($event)"
+      (focus)="onFocus()"
+      placeholder="escribí un comando (help)">
     <button class="prompt-send" type="submit">↵</button>
   </form>
 </section>

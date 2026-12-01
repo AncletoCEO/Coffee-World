@@ -1,11 +1,16 @@
 // Procesador de comandos de la terminal CLI. Puro respecto del DOM.
 import {
   DIALOGUES,
-  DUNGEON_ALIASES,
   INITIAL_UPGRADES,
+  POST_GAME_COMPLETION_FRIDAY_LEVEL,
   UPGRADE_ALIASES,
   DEV_SECRET,
-  actByNumber
+  actByNumber,
+  findDungeonKey,
+  getDungeonAlias,
+  getDungeonByKey,
+  getDungeonList,
+  normalizeText
 } from './content';
 import {
   GameState,
@@ -13,7 +18,7 @@ import {
   buyUpgrade,
   checkAchievements,
   checkThursdayUnlock,
-  completeRoguelikeRun,
+  describeRogueEvent,
   donate,
   emergencyCoffee,
   enterDungeon,
@@ -23,21 +28,25 @@ import {
   fightMonster,
   getActProgress,
   getCurrentAct,
-  getDungeonMap,
-  getMailCooldown,
   getPendingBoss,
+  getPlayerDamage,
+  getPlayerMaxHealth,
   getRequiredFridayPoints,
   getThursdayClock,
+  getThursdayReport,
   getUpgradeCost,
   isBossAvailable,
+  isBossDefeated,
   isDungeonUnlocked,
   movePlayer,
   processRoguelikeEvent,
   renderMap,
+  retireRoguelikeRun,
   sendMail,
   tickThursday,
   toggleThursday,
   useBlessing,
+  validateGameValues,
   work
 } from './game-engine';
 
@@ -45,6 +54,10 @@ export interface CommandContext {
   devMode: boolean;
   now: number;
   random: () => number;
+  // Devuelve si hay una partida guardada; si está y da false, "load" no miente.
+  hasSave?: () => boolean;
+  // Historial de comandos que la terminal pasa para `history`/`historial` (§9.3).
+  history?: readonly string[];
 }
 
 export interface CommandResult {
@@ -53,106 +66,335 @@ export interface CommandResult {
   save?: boolean;
   load?: boolean;
   reset?: boolean;
+  // `clear`/`limpiar`: la terminal vacía el scrollback cuando llega en true.
+  clearLog?: boolean;
 }
 
 const EMPTY: CommandResult = { messages: [] };
+
+// ── Alias y normalización (design §9.3) ───────────────────────────────
+// Una sola normalización para comando, target, dirección, mazmorra y mejora:
+// minúsculas, sin tildes, espacios colapsados y `trim` (`bendición` == `bendicion`).
+export const CANONICAL_COMMANDS: readonly string[] = [
+  'help', 'status', 'buy', 'list', 'boss', 'save', 'load', 'reset', 'story',
+  'explore', 'go', 'exit', 'map', 'dungeons', 'mail', 'work', 'donate', 'fight',
+  'jueves', 'thursday', 'blessing', 'emergency', 'rogue', 'risk', 'safe', 'endrun',
+  'fixnan', 'credits', 'clear', 'history'
+];
+
+// Tabla cerrada de alias de §9.3. El alias ES es el recomendado; el EN es el canónico.
+export const COMMAND_ALIASES: Readonly<Record<string, string>> = {
+  ayuda: 'help',
+  comandos: 'help',
+  estado: 'status',
+  stats: 'status',
+  comprar: 'buy',
+  compra: 'buy',
+  jefe: 'boss',
+  guardar: 'save',
+  guarda: 'save',
+  cargar: 'load',
+  carga: 'load',
+  reiniciar: 'reset',
+  resetear: 'reset',
+  explorar: 'explore',
+  entrar: 'explore',
+  ir: 'go',
+  mover: 'go',
+  salir: 'exit',
+  mapa: 'map',
+  mazmorras: 'dungeons',
+  correo: 'mail',
+  trabajar: 'work',
+  laburar: 'work',
+  donar: 'donate',
+  donacion: 'donate',
+  pelear: 'fight',
+  atacar: 'fight',
+  bendicion: 'blessing',
+  emergencia: 'emergency',
+  thursday: 'jueves',
+  roguelike: 'rogue',
+  incursion: 'rogue',
+  arriesgar: 'risk',
+  riesgo: 'risk',
+  cubrir: 'safe',
+  cubrirse: 'safe',
+  seguro: 'safe',
+  retirarse: 'endrun',
+  terminar: 'endrun',
+  limpiar: 'clear',
+  historial: 'history',
+  historia: 'story',
+  creditos: 'credits',
+  reparar: 'fixnan'
+};
+
+// Índice de comandos para el autocompletado: canónicos + alias ES + `list` desnudo.
+export const COMMAND_NAMES: readonly string[] = [
+  ...new Set([...CANONICAL_COMMANDS, ...Object.keys(COMMAND_ALIASES), 'lista', 'listar', 'mejoras', 'logros'])
+].sort((left, right) => left.localeCompare(right, 'es'));
+
+const DIRECTIONS: Readonly<Record<string, readonly [number, number]>> = {
+  north: [0, -1], norte: [0, -1], n: [0, -1],
+  south: [0, 1], sur: [0, 1], s: [0, 1],
+  east: [1, 0], este: [1, 0], e: [1, 0],
+  west: [-1, 0], oeste: [-1, 0], o: [-1, 0]
+};
+
+const BAD_DIRECTION = '🧭 Direcciones: north/norte, south/sur, east/este, west/oeste.';
+
+interface ResolvedCommand {
+  command: string;
+  target: string;
+}
+
+// `list`, `lista` y `listar` son el mismo comando; `mejoras` y `logros` solos
+// equivalen a `lista mejoras` y `lista logros`.
+function resolveCommand(input: string): ResolvedCommand {
+  const parts = input.split(' ');
+  const head = parts[0];
+  const rest = parts.slice(1).join(' ');
+  if (head === 'list' || head === 'lista' || head === 'listar') return { command: 'list', target: rest };
+  if (head === 'mejoras' || head === 'logros') return { command: 'list', target: head };
+  return { command: COMMAND_ALIASES[head] ?? head, target: rest };
+}
+
+function isAchievementsTarget(target: string): boolean {
+  return target === 'achievements' || target === 'logros';
+}
+
+function isUpgradesTarget(target: string): boolean {
+  return target === 'upgrades' || target === 'mejoras';
+}
 
 function merge(action: ActionResult, extra: Partial<CommandResult> = {}): CommandResult {
   return { messages: action.messages, ...extra };
 }
 
 export function runCommand(state: GameState, rawInput: string, ctx: CommandContext): CommandResult {
-  const input = rawInput.trim();
+  if (!rawInput.trim()) return EMPTY;
+
+  const input = normalizeText(rawInput);
   if (!input) return EMPTY;
 
-  if (input.toLowerCase() === DEV_SECRET) {
-    return { messages: ['🔧 MODO DESARROLLO ACTIVADO. Escribe "devhelp".'], devMode: true };
+  if (input === DEV_SECRET) {
+    return { messages: ['🔧 MODO DESARROLLO ACTIVADO. Escribí "devhelp".'], devMode: true };
   }
 
-  const parts = input.toLowerCase().split(/\s+/);
-  const action = parts[0];
-  const target = parts.slice(1).join(' ');
+  const { command, target } = resolveCommand(input);
 
   if (ctx.devMode) {
-    const dev = runDevCommand(state, action, target, ctx);
+    const dev = runDevCommand(state, command, target, ctx);
     if (dev) return dev;
   }
 
-  switch (action) {
-    case 'help': return help(ctx.devMode);
+  switch (command) {
+    case 'help': return help(target, ctx.devMode);
     case 'status': return status(state);
     case 'buy': return buy(state, target);
     case 'list': return list(state, target);
     case 'boss': return boss(state);
-    case 'save': return { messages: ['Juego guardado.'], save: true };
-    case 'load': return { messages: ['Juego cargado.'], load: true };
-    case 'reset': return reset(state, target);
+    case 'save': return { messages: ['💾 Partida guardada.'], save: true };
+    case 'load':
+      if (ctx.hasSave && !ctx.hasSave()) {
+        return { messages: ['💾 No hay partida guardada. Escribí "save" para crear una.'] };
+      }
+      // El banner lo arma el servicio después de cargar, para mostrar el save y no el estado previo.
+      return { messages: [], load: true };
+    case 'reset': return reset(target);
+    case 'story': return story(state, target);
     case 'explore': return explore(state, target);
     case 'go': return go(state, target);
     case 'exit': return exitDungeon(state);
-    case 'map': return { messages: [renderMap(state)] };
+    case 'map': return map(state);
     case 'dungeons': return dungeons(state);
     case 'mail': return merge(sendMail(state, ctx.now), { save: true });
     case 'work': return merge(work(state, ctx.now), { save: true });
     case 'donate': return merge(donate(state, ctx.now), { save: true });
     case 'fight': return fight(state, ctx);
-    case 'jueves':
-    case 'thursday': return merge(toggleThursday(state), { save: true });
+    case 'jueves': {
+      const toggled = toggleThursday(state);
+      const messages = [...toggled.messages];
+      if (toggled.ok) messages.push(...getThursdayReport(state, ctx.now));
+      return { messages, save: true };
+    }
     case 'blessing': return merge(useBlessing(state), { save: true });
-    case 'emergency': return merge(emergencyCoffee(state), { save: true });
+    case 'emergency': return merge(emergencyCoffee(state, ctx.now), { save: true });
     case 'rogue':
-    case 'buenf': return merge(enterRoguelikeMode(state), { save: true });
-    case 'risk': return merge(processRoguelikeEvent(state, true), { save: true });
-    case 'safe': return merge(processRoguelikeEvent(state, false), { save: true });
-    case 'endrun': return merge(completeRoguelikeRun(state), { save: true });
-    case 'fixnan':
-      return { messages: ['Valores inválidos corregidos.'], save: true };
+    case 'buenf': {
+      const result = enterRoguelikeMode(state, ctx.now);
+      const messages = [...result.messages];
+      // Review #39: con una run activa, además del aviso se re-emite el evento en curso.
+      if (!result.ok && state.roguelikeModeActive) messages.push(...describeRogueEvent(state));
+      return { messages, save: true };
+    }
+    case 'risk': return merge(processRoguelikeEvent(state, true, ctx.random, ctx.now), { save: true });
+    case 'safe': return merge(processRoguelikeEvent(state, false, ctx.random, ctx.now), { save: true });
+    case 'endrun': return merge(retireRoguelikeRun(state, ctx.now), { save: true });
+    case 'clear': return { messages: [], clearLog: true };
+    case 'history': return history(ctx.history ?? []);
+    case 'fixnan': {
+      const fixed = validateGameValues(state);
+      return {
+        messages: [fixed > 0 ? `🔧 Se corrigieron ${fixed} valores.` : 'Valores verificados, todo en orden.'],
+        save: true
+      };
+    }
     case 'credits': return credits(state);
-    default:
-      return { messages: [`Comando desconocido: "${action}". Escribe "help".`] };
+    default: {
+      const typed = rawInput.trim().split(/\s+/)[0].toLowerCase();
+      return { messages: [`❓ No conozco "${typed}". Escribí "help" o "ayuda".`] };
+    }
   }
 }
 
-function help(devMode: boolean): CommandResult {
-  const lines = [
-    '=== COMANDOS ===',
-    'status                     - Estadísticas',
-    'list upgrades|achievements - Listar',
-    'buy [upgrade]              - Comprar mejora',
-    'work / mail / donate       - Acciones de café',
-    'dungeons                   - Mazmorras disponibles',
-    'explore [dungeon]          - Entrar a mazmorra',
-    'go north|south|east|west   - Moverse',
-    'map / fight / exit         - Mapa, atacar, salir',
-    'jueves / blessing / emergency - Feliz Jueves',
-    'rogue / risk / safe / endrun - Roguelike',
-    'save / load / reset confirm - Persistencia',
-    'credits / fixnan / help'
+// Partida cargada (§4.6): texto corto, sin repetir la bienvenida ni el objetivo inicial.
+export function describeLoadedGame(state: GameState): string[] {
+  const act = getCurrentAct(state);
+  return [
+    `💾 Partida cargada. Café: ${Math.floor(state.coffee)} | CPS: ${Math.floor(state.cps)} | Acto ${act}: ${actByNumber(act).name}.`,
+    'Escribí "status" para el detalle o "help" para los comandos.'
   ];
+}
+
+// ── Ayuda (design §9.3) ───────────────────────────────────────────────
+// Bloque literal de §9.3: reemplaza al de §4.7. Una sola lista, español primero.
+const HELP_LINES: readonly string[] = [
+  '=== EMPEZAR ACÁ ===',
+  '1. trabajar (work)              - ganá café a mano (5 s)',
+  '2. comprar maquina (buy)        - tu primera máquina (+1 CPS)',
+  '3. estado (status)              - café, CPS y acto',
+  '4. explorar sala de reuniones   - entrá a la primera mazmorra',
+  '5. pelear (fight)               - atacá al enemigo o jefe',
+  '6. ayuda <comando>              - ayuda de un comando puntual',
+  '',
+  '=== COMANDOS ===',
+  'estado (status)                  - Estadísticas',
+  'lista mejoras (list upgrades)    - Mejoras y costos',
+  'lista logros (list achievements) - Logros desbloqueados',
+  'comprar (buy) [mejora]           - Comprar una mejora',
+  'trabajar / correo / donar        - Acciones de café',
+  'mazmorras (dungeons)             - Mazmorras y estado',
+  'explorar (explore) [mazmorra]    - Entrar a una mazmorra',
+  'ir (go) norte|sur|este|oeste     - Moverse',
+  'mapa / pelear / salir            - Mapa, atacar, salir',
+  'jefe (boss)                      - Estado del jefe',
+  'jueves / bendicion / emergencia  - Feliz Jueves',
+  'roguelike / arriesgar / cubrir / retirarse - Roguelike',
+  'guardar / cargar / reiniciar     - Persistencia',
+  'limpiar / historial (clear/history) - Scrollback y comandos',
+  'historia (story) [N]             - Diálogos desbloqueados',
+  'creditos / reparar / ayuda'
+];
+
+interface HelpEntry {
+  // Claves ya resueltas: comando canónico, o `list <target>` resuelto.
+  keys: readonly string[];
+  label: string;
+  text: string;
+}
+
+// Textos breves de §9.3, literales.
+const HELP_ENTRIES: readonly HelpEntry[] = [
+  { keys: ['help'], label: 'ayuda', text: 'Mostrá la ayuda. "ayuda comprar" explica un comando puntual.' },
+  { keys: ['status'], label: 'estado', text: 'Café, CPS, acto, progreso y jefes derrotados.' },
+  { keys: ['buy'], label: 'comprar', text: 'Comprá una mejora: "comprar maquina". El costo sube 15% por unidad. "lista mejoras" muestra el catálogo.' },
+  { keys: ['list upgrades'], label: 'lista mejoras', text: 'Listá efecto, cantidad, costo y café por punto de cada mejora.' },
+  { keys: ['list achievements'], label: 'lista logros', text: 'Listá los logros desbloqueados.' },
+  { keys: ['story'], label: 'historia', text: 'Listá o releé los diálogos desbloqueados: "historia" o "historia N".' },
+  { keys: ['boss'], label: 'jefe', text: 'Mostrá el jefe activo o el pendiente y a qué mazmorra ir.' },
+  { keys: ['save'], label: 'guardar', text: 'Guardá la partida en el navegador.' },
+  { keys: ['load'], label: 'cargar', text: 'Cargá la última partida guardada.' },
+  { keys: ['reset'], label: 'reiniciar', text: 'Borrá todo. Requiere "reiniciar confirmar".' },
+  { keys: ['clear'], label: 'limpiar', text: 'Limpiá el scrollback. No borra la partida.' },
+  { keys: ['history'], label: 'historial', text: 'Mostrá los comandos usados, numerados.' },
+  { keys: ['explore'], label: 'explorar', text: 'Entrá a una mazmorra: "explorar sala de reuniones".' },
+  { keys: ['go'], label: 'ir', text: 'Movete: "ir norte", "ir sur", "ir este", "ir oeste".' },
+  { keys: ['exit'], label: 'salir', text: 'Salí de la mazmorra.' },
+  { keys: ['map'], label: 'mapa', text: 'Dibujá el mapa de la mazmorra.' },
+  { keys: ['dungeons'], label: 'mazmorras', text: 'Listá mazmorras con estado y jefe.' },
+  { keys: ['mail'], label: 'correo', text: 'Mandá un correo corporativo por café (cooldown 120 s).' },
+  { keys: ['work'], label: 'trabajar', text: 'Ganá café a mano (cooldown 5 s).' },
+  { keys: ['donate'], label: 'donar', text: 'Doná 100 café por +25% de CPS durante 90 s.' },
+  { keys: ['fight'], label: 'pelear', text: 'Atacá al enemigo o jefe activo.' },
+  { keys: ['jueves'], label: 'jueves', text: 'Activá o consultá el Feliz Jueves.' },
+  { keys: ['blessing'], label: 'bendicion', text: 'Gastá 30 FO en ×2 CPS por 10 min (1 activa).' },
+  { keys: ['emergency'], label: 'emergencia', text: 'Gastá 20 FO en café inmediato (cooldown 5 min).' },
+  { keys: ['rogue'], label: 'roguelike', text: 'Iniciá una partida de 5 eventos.' },
+  { keys: ['risk'], label: 'arriesgar', text: 'Resolvé el evento actual arriesgando Reserva.' },
+  { keys: ['safe'], label: 'cubrir', text: 'Resolvé el evento actual gastando Reserva.' },
+  { keys: ['endrun'], label: 'retirarse', text: 'Abandoná la partida sin recompensa (cooldown 10 min).' },
+  { keys: ['credits'], label: 'creditos', text: 'Mostrá los créditos si completaste la historia.' },
+  { keys: ['fixnan'], label: 'reparar', text: 'Normalizá valores inválidos del estado.' }
+];
+
+// Nombres recomendados (ES) para el autocompletado de `help <comando>`.
+export const HELP_COMMAND_NAMES: readonly string[] = HELP_ENTRIES.map(entry => entry.label);
+
+function help(target: string, devMode: boolean): CommandResult {
+  if (target) {
+    const entry = findHelpEntry(target);
+    if (entry) return { messages: [entry.text] };
+    return { messages: [`❓ No conozco "${target}". Escribí "help" o "ayuda".`] };
+  }
+  const lines = [...HELP_LINES];
   if (devMode) {
     lines.push('=== DEV ===', 'devhelp - Comandos de desarrollo');
   }
   return { messages: lines };
 }
 
+function findHelpEntry(target: string): HelpEntry | undefined {
+  const { command, target: rest } = resolveCommand(target);
+  let key = command;
+  if (command === 'list') key = isAchievementsTarget(rest) ? 'list achievements' : 'list upgrades';
+  return HELP_ENTRIES.find(entry => entry.keys.includes(key));
+}
+
+function history(entries: readonly string[]): CommandResult {
+  // El comando en curso ya está en el historial: no se lista a sí mismo (§9.3).
+  const previous = entries.length && resolveCommand(entries[entries.length - 1]).command === 'history'
+    ? entries.slice(0, -1)
+    : entries;
+  if (!previous.length) return { messages: ['Sin comandos en el historial.'] };
+  return { messages: previous.map((command, index) => `${index + 1}  ${command}`) };
+}
+
+// ── Estado ────────────────────────────────────────────────────────────
 function status(state: GameState): CommandResult {
   const act = getCurrentAct(state);
   const progress = Math.floor(getActProgress(state) * 100);
   const lines = [
     `Café: ${Math.floor(state.coffee)} | CPS: ${Math.floor(state.cps)} | Total: ${Math.floor(state.totalCoffee)}`,
     `Carisma: ${state.charisma} | Fuerza Cafetera: ${state.coffeeStrength}`,
-    `Acto ${act}: ${actByNumber(act).name} (${progress}%) | Bosses derrotados: ${state.defeatedBosses.length}/6`,
+    `❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`,
+    `Acto ${act}: ${actByNumber(act).name} (${progress}%) | Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`,
     `Logros: ${state.achievements.length}`
   ];
+  lines.push(...describePendingBoss(state));
   if (state.thursdayModeUnlocked) {
     lines.push(`⏰ Jueves ${getThursdayClock(state)} | Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} | Finde nivel ${state.fridayLevel}`);
   }
   return { messages: lines };
 }
 
+// §5.2: aviso de jefe pendiente con `displayName` y comando copiable.
+function describePendingBoss(state: GameState): string[] {
+  const pending = getPendingBoss(state);
+  if (!pending) return [];
+  const dungeon = getDungeonByKey(pending.dungeon);
+  if (!dungeon) return [`⚔️ ${pending.name} te espera en su mazmorra.`];
+  return [
+    `⚔️ ${pending.name} te espera en ${dungeon.displayName}.`,
+    `   Escribí: explore ${getDungeonAlias(dungeon)}`
+  ];
+}
+
+// ── Compras ───────────────────────────────────────────────────────────
 function buy(state: GameState, target: string): CommandResult {
   const key = UPGRADE_ALIASES[target] ?? (state.upgrades[target] ? target : undefined);
-  if (!key) return { messages: ['Upgrade no encontrado. Usa "list upgrades".'] };
+  if (!key) return { messages: [`❓ No existe "${target}". Escribí "list upgrades".`] };
   const result = buyUpgrade(state, key);
   const messages = [...result.messages];
   if (result.ok) {
@@ -163,79 +405,164 @@ function buy(state: GameState, target: string): CommandResult {
 }
 
 function list(state: GameState, target: string): CommandResult {
-  if (target === 'upgrades' || target === '') {
-    const lines = Object.entries(state.upgrades).map(([key, upgrade]) => {
-      const cost = Math.floor(getUpgradeCost(upgrade));
-      const effects: string[] = [];
-      if (upgrade.cpsIncrease) effects.push(`+${upgrade.cpsIncrease} CPS`);
-      if (upgrade.charismaIncrease) effects.push(`+${upgrade.charismaIncrease} Carisma`);
-      if (upgrade.coffeeStrengthIncrease) effects.push(`+${upgrade.coffeeStrengthIncrease} Fuerza`);
-      return `${key}: ${upgrade.name} ${effects.join(' ')} (x${upgrade.owned}, costo ${cost})`;
-    });
-    return { messages: ['Upgrades disponibles:', ...lines] };
-  }
-  if (target === 'achievements') {
-    return { messages: state.achievements.length ? ['Logros:', ...state.achievements.map(a => `- ${a}`)] : ['Ningún logro aún.'] };
-  }
-  return { messages: ['Usa: list upgrades o list achievements'] };
+  if (isAchievementsTarget(target)) return listAchievements(state);
+  if (isUpgradesTarget(target)) return listUpgrades(state);
+  // `list` sin argumento devuelve su propia ayuda (§5.4).
+  return { messages: [HELP_ENTRIES[3].text, HELP_ENTRIES[4].text] };
 }
 
+// Formato de §9.4: nombre visible, efectos, x{n}, costo, café/punto y ★ en la mejor
+// relación. El costo se redondea solo al mostrar; el puntaje no lleva juicio automático.
+function listUpgrades(state: GameState): CommandResult {
+  const rows = Object.values(state.upgrades).map(upgrade => {
+    const points = (upgrade.cpsIncrease ?? 0) + (upgrade.charismaIncrease ?? 0) + (upgrade.coffeeStrengthIncrease ?? 0);
+    const effects: string[] = [];
+    if (upgrade.cpsIncrease) effects.push(`+${upgrade.cpsIncrease} CPS`);
+    if (upgrade.charismaIncrease) effects.push(`+${upgrade.charismaIncrease} Carisma`);
+    if (upgrade.coffeeStrengthIncrease) effects.push(`+${upgrade.coffeeStrengthIncrease} Fuerza`);
+    const cost = getUpgradeCost(upgrade);
+    return { upgrade, cost, effects, ratio: points > 0 ? cost / points : Number.POSITIVE_INFINITY };
+  });
+  const best = Math.min(...rows.map(row => row.ratio));
+  const lines = rows.map(row => {
+    const ratio = Number.isFinite(row.ratio)
+      ? `${row.ratio.toFixed(1).replace('.', ',')} café/punto`
+      : 'sin efecto';
+    const star = row.ratio === best ? '  ★' : '';
+    const name = row.upgrade.name.padEnd(22);
+    const effects = row.effects.join(' ').padEnd(17);
+    const cost = `costo ${Math.round(row.cost)}`.padEnd(10);
+    return `${name} | ${effects} | x${row.upgrade.owned} | ${cost} | ${ratio}${star}`;
+  });
+  return { messages: ['Mejoras:', ...lines] };
+}
+
+function listAchievements(state: GameState): CommandResult {
+  return { messages: state.achievements.length ? ['Logros:', ...state.achievements.map(a => `- ${a}`)] : ['Ningún logro aún.'] };
+}
+
+// ── Jefe ──────────────────────────────────────────────────────────────
 function boss(state: GameState): CommandResult {
+  const health = `❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`;
   if (state.currentBoss) {
-    const dps = Math.max(1, Math.floor((state.charisma + state.coffeeStrength) * 0.5));
-    return { messages: [`Boss: ${state.currentBoss.name} | Vida: ${state.currentBoss.health}/${state.currentBoss.maxHealth} | Daño: ${dps}`] };
+    const damage = getPlayerDamage(state, true);
+    return {
+      messages: [
+        `Jefe: ${state.currentBoss.name} | Vida: ${state.currentBoss.health}/${state.currentBoss.maxHealth} | Daño: ${damage}`,
+        health
+      ]
+    };
   }
   const pending = getPendingBoss(state);
-  if (pending) return { messages: [`Boss pendiente: ${pending.name} en ${pending.dungeon}. ¡Ve a enfrentarlo!`] };
-  return { messages: ['No hay boss activo.'] };
+  if (pending) return { messages: [...describePendingBoss(state), health] };
+  return { messages: ['No hay jefe activo.', health] };
 }
 
-function reset(state: GameState, target: string): CommandResult {
-  if (target !== 'confirm') {
-    return { messages: ['⚠️ Esto borra toda la partida. Escribe "reset confirm" para confirmar.'] };
+function reset(target: string): CommandResult {
+  if (target !== 'confirm' && target !== 'confirmar') {
+    return { messages: ['⚠️ Esto borra toda la partida. Escribí "reset confirm".'] };
   }
-  return { messages: ['Juego reseteado.'], reset: true };
+  // Un solo mensaje: lo imprime `GameEngineService.reset()`.
+  return { messages: [], reset: true };
+}
+
+function story(state: GameState, target: string): CommandResult {
+  const unlocked = Math.min(state.currentDialogueIndex, DIALOGUES.length - 1);
+  if (!target) {
+    const lines = ['=== GUION DESBLOQUEADO ==='];
+    for (let i = 0; i <= unlocked; i++) {
+      lines.push(`${i + 1}. [Acto ${DIALOGUES[i].act}] ${DIALOGUES[i].title}`);
+    }
+    lines.push('Usá "story N" para leer un diálogo completo.');
+    return { messages: lines };
+  }
+  if (!/^\d+$/.test(target)) {
+    return { messages: [`Número de diálogo inválido: "${target}". Usá "story" para ver la lista.`] };
+  }
+  const number = parseInt(target, 10);
+  const index = number - 1;
+  if (number < 1 || index > unlocked) {
+    return { messages: [`El diálogo ${number} todavía no está desbloqueado (desbloqueados: 1..${unlocked + 1}).`] };
+  }
+  const dialogue = DIALOGUES[index];
+  return {
+    messages: [
+      `${number}. ${dialogue.title}`,
+      `Narrador: ${dialogue.narrator} | Acto ${dialogue.act}`,
+      dialogue.message
+    ]
+  };
+}
+
+function map(state: GameState): CommandResult {
+  if (!state.inDungeon) {
+    return { messages: ['🗺️ No estás en una mazmorra. Usá "dungeons" para ver las disponibles.'] };
+  }
+  return { messages: [renderMap(state)] };
 }
 
 function explore(state: GameState, target: string): CommandResult {
-  const key = DUNGEON_ALIASES[target.toLowerCase()];
+  // Sin argumento se listan todas las mazmorras con su estado (§5.4).
+  if (!target) return dungeons(state);
+  // §5.2: una sola resolución para clave interna, `displayName` y alias (con o sin tildes).
+  const key = findDungeonKey(target);
   if (!key) {
-    return { messages: ['Mazmorras: sala reuniones, cafeteria oscura, casa damian, bodega secreta, posada perros, oficina central.'] };
+    const names = getDungeonList().map(dungeon => getDungeonAlias(dungeon)).join(', ');
+    return { messages: [`Mazmorras: ${names}.`] };
   }
   return merge(enterDungeon(state, key), { save: true });
 }
 
 function go(state: GameState, target: string): CommandResult {
-  const directions: Record<string, [number, number]> = {
-    north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0]
-  };
-  const dir = directions[target];
-  if (!dir) return { messages: ['Direcciones: north, south, east, west.'] };
+  const dir = DIRECTIONS[target];
+  if (!dir) return { messages: [BAD_DIRECTION] };
   return merge(movePlayer(state, dir[0], dir[1]), { save: true });
 }
 
 function dungeons(state: GameState): CommandResult {
-  const entries = Object.keys(state.dungeonMaps).filter(key => isDungeonUnlocked(state, key));
-  if (!entries.length) return { messages: ['Ninguna mazmorra disponible aún.'] };
-  const lines = entries.map(key => {
+  // §5.2/§5.4: `displayName` + comando copiable + estado; nunca la clave interna.
+  // Decisión: una mazmorra abierta cuyo jefe todavía no spawneó se muestra sin estado
+  // extra (la mazmorra está disponible); las tres etiquetas de §5.2 cubren el resto.
+  const lines = Object.keys(state.dungeonMaps).map(key => {
+    const dungeon = getDungeonByKey(key);
     const boss = state.bosses.find(b => b.dungeon === key);
-    const flag = boss && isBossAvailable(state, boss) ? ' ⚔️' : '';
-    return `- ${key}${flag}`;
+    const displayName = dungeon ? dungeon.displayName : key;
+    const command = dungeon ? `explore ${getDungeonAlias(dungeon)}` : key;
+    let statusLine = '';
+    if (boss && isBossDefeated(state, boss.name)) {
+      statusLine = '✅ completada';
+    } else if (!isDungeonUnlocked(state, key)) {
+      statusLine = `🔒 acto ${boss ? boss.act : 1}`;
+    } else if (boss && isBossAvailable(state, boss)) {
+      statusLine = '⚔️ jefe disponible';
+    }
+    return `- ${displayName} — ${command}${statusLine ? ` — ${statusLine}` : ''}`;
   });
-  return { messages: ['Mazmorras disponibles:', ...lines] };
+  return { messages: ['Mazmorras:', ...lines] };
 }
 
 function fight(state: GameState, ctx: CommandContext): CommandResult {
   if (state.currentBoss) return merge(fightBoss(state, ctx.now), { save: true });
   if (state.currentMonster) return merge(fightMonster(state, ctx.now), { save: true });
-  return { messages: ['No hay enemigos. Explora dungeons.'] };
+  return { messages: ['⚔️ No hay enemigo. Usá "explore" para entrar a una mazmorra.'] };
 }
 
+// ── Créditos (design §4.3) ────────────────────────────────────────────
 function credits(state: GameState): CommandResult {
   if (state.totalCoffee < 100000 || state.defeatedBosses.length < 6) {
-    return { messages: ['Los créditos se desbloquean al completar la historia.'] };
+    return { messages: ['Los créditos se desbloquean al derrotar a los 6 jefes y llegar a 100.000 de café total.'] };
   }
-  return { messages: ['🏆 Ancleto\'s Coffee World — creado por el universo de Ancleto. ¡Gracias por jugar!'] };
+  return {
+    messages: [
+      "🏆 ANCLETO'S COFFEE WORLD",
+      'Un juego sobre café, jefes y un jueves que no termina.',
+      'Dirección general: Ancleto, el mejor CEO del mundo.',
+      'Café: la Máquina Verde, el Sifón Japonés y 19 perros guardianes.',
+      'Reparto: Damián (900% de aporte), Arganaraz (renuncia operística), Matías (CEO honorario), Lucía (sonrisa inquebrantable).',
+      'Agradecimiento especial: a vos, que escribiste "work" cuatro mil veces.',
+      'El café es un viaje sin fin. Nos vemos el jueves.'
+    ]
+  };
 }
 
 // ── Comandos de desarrollo ────────────────────────────────────────────
@@ -246,36 +573,52 @@ function runDevCommand(state: GameState, action: string, target: string, ctx: Co
         '🔧 setcoffee|settotal|setcps|setcharisma|setstrength [n]',
         '🔧 unlockall | listbosses | spawnboss [n] | defeatboss [n] | resetbosses',
         '🔧 jumpact [1-6] | forcedialogue [i] | nextdialogue',
-        '🔧 addachievement [n] | clearachievements | godmode | devinfo'
+        '🔧 addachievement [n] | clearachievements | godmode | devinfo',
+        '🔧 tickthursday | setpostgame'
       ] };
-    case 'devinfo':
+    case 'devinfo': {
+      const dungeon = state.currentDungeonKey ? getDungeonByKey(state.currentDungeonKey) : undefined;
       return { messages: [
-        `🔧 Dev: ON | Dungeon: ${state.currentDungeonKey ?? 'ninguna'} | Boss: ${state.currentBoss?.name ?? 'ninguno'}`,
-        `🔧 Bosses: ${state.defeatedBosses.length}/6 | Acto: ${getCurrentAct(state)} | Logros: ${state.achievements.length}`
+        `🔧 Dev: ON | Dungeon: ${dungeon ? dungeon.displayName : 'ninguna'} | Jefe: ${state.currentBoss?.name ?? 'ninguno'}`,
+        `🔧 Jefes: ${state.defeatedBosses.length}/${state.bosses.length} | Acto: ${getCurrentAct(state)} | Logros: ${state.achievements.length}`
       ] };
+    }
     case 'setcoffee': state.coffee = parseInt(target, 10) || 0; return { messages: [`🔧 Café = ${state.coffee}`], save: true };
     case 'settotal': state.totalCoffee = parseInt(target, 10) || 0; return { messages: [`🔧 Total = ${state.totalCoffee}`], save: true };
     case 'setcps': state.cps = parseInt(target, 10) || 0; return { messages: [`🔧 CPS = ${state.cps}`], save: true };
     case 'setcharisma': state.charisma = parseInt(target, 10) || 0; return { messages: [`🔧 Carisma = ${state.charisma}`], save: true };
     case 'setstrength': state.coffeeStrength = parseInt(target, 10) || 0; return { messages: [`🔧 Fuerza = ${state.coffeeStrength}`], save: true };
-    case 'unlockall':
-      return { messages: ['🔧 (las dungeons se desbloquean por acto; usa jumpact o defeatboss)'] };
+    case 'unlockall': {
+      // Desbloqueo real (§5.4): los 5 primeros jefes caen y el Acto 6 queda abierto con
+      // Lucía disponible, así todas las mazmorras y las compras quedan accesibles.
+      const lastBoss = state.bosses[state.bosses.length - 1];
+      state.defeatedBosses = state.bosses
+        .filter(boss => boss.name !== lastBoss.name)
+        .map(boss => boss.name);
+      state.totalCoffee = Math.max(state.totalCoffee, lastBoss.spawnAt);
+      const messages = [
+        `🔧 Todo desbloqueado: ${state.defeatedBosses.length} jefes derrotados, Acto ${getCurrentAct(state)} y ${Object.keys(state.dungeonMaps).length} mazmorras abiertas.`
+      ];
+      messages.push(...checkAchievements(state));
+      return { messages, save: true };
+    }
     case 'godmode':
       state.coffee = 999999; state.totalCoffee = 999999; state.cps = 9999; state.charisma = 999; state.coffeeStrength = 999;
       return { messages: ['🔧 MODO DIOS: recursos al máximo.'], save: true };
     case 'listbosses':
-      return { messages: ['🔧 Bosses:', ...state.bosses.map(b => `🔧 ${b.name} ${state.defeatedBosses.includes(b.name) ? '✅' : '❌'} acto ${b.act}`)] };
+      return { messages: ['🔧 Jefes:', ...state.bosses.map(b => `🔧 ${b.name} ${state.defeatedBosses.includes(b.name) ? '✅' : '❌'} acto ${b.act}`)] };
     case 'spawnboss': {
-      const boss = state.bosses.find(b => b.name.toLowerCase().includes(target.toLowerCase()));
-      if (!boss) return { messages: ['🔧 Boss no encontrado.'] };
+      const boss = state.bosses.find(b => normalizeText(b.name).includes(target));
+      if (!boss) return { messages: ['🔧 Jefe no encontrado.'] };
       state.currentBoss = { ...boss, health: boss.maxHealth };
       state.inDungeon = true;
       state.currentDungeonKey = boss.dungeon;
-      return { messages: [`🔧 ${boss.name} spawneado en ${boss.dungeon}.`], save: true };
+      const dungeon = getDungeonByKey(boss.dungeon);
+      return { messages: [`🔧 ${boss.name} spawneado en ${dungeon ? dungeon.displayName : boss.dungeon}.`], save: true };
     }
     case 'defeatboss': {
-      const boss = state.bosses.find(b => b.name.toLowerCase().includes(target.toLowerCase()));
-      if (!boss) return { messages: ['🔧 Boss no encontrado.'] };
+      const boss = state.bosses.find(b => normalizeText(b.name).includes(target));
+      if (!boss) return { messages: ['🔧 Jefe no encontrado.'] };
       if (!state.defeatedBosses.includes(boss.name)) {
         state.defeatedBosses.push(boss.name);
         state.coffee += boss.reward;
@@ -286,7 +629,7 @@ function runDevCommand(state: GameState, action: string, target: string, ctx: Co
     case 'resetbosses':
       state.defeatedBosses = [];
       state.currentBoss = null;
-      return { messages: ['🔧 Bosses reseteados.'], save: true };
+      return { messages: ['🔧 Jefes reseteados.'], save: true };
     case 'jumpact': {
       const act = parseInt(target, 10);
       if (act < 1 || act > 6) return { messages: ['🔧 Acto inválido (1-6).'] };
@@ -312,6 +655,12 @@ function runDevCommand(state: GameState, action: string, target: string, ctx: Co
       return { messages: ['🔧 Logros limpiados.'], save: true };
     case 'tickthursday':
       return { messages: tickThursday(state, ctx.random), save: true };
+    case 'setpostgame':
+      // Deja el post-game listo para probar el roguelike sin jugar los 5 jueves.
+      state.postGameCompleted = true;
+      state.thursdayModeUnlocked = true;
+      state.fridayLevel = Math.max(state.fridayLevel, POST_GAME_COMPLETION_FRIDAY_LEVEL);
+      return { messages: ['🔧 Post-game activado: "rogue" ya inicia una partida.'], save: true };
     default:
       return null;
   }

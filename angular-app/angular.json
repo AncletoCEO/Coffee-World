@@ -18,6 +18,7 @@
           "options": {
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
+            "outputPath": "dist/angular-app",
             "assets": [
               {
                 "glob": "**/*",
@@ -42,7 +43,8 @@
                   "maximumError": "10kB"
                 }
               ],
-              "outputHashing": "all"
+              "outputHashing": "all",
+              "baseHref": "./"
             },
             "development": {
               "optimization": false,
@@ -65,7 +67,17 @@
           "defaultConfiguration": "development"
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "tsconfig.spec.json",
+            "setupFiles": [
+              "src/test-setup.ts"
+            ],
+            "exclude": [
+              "src/app/game-engine/commands.spec.ts",
+              "src/app/game-engine/game-engine.spec.ts"
+            ]
+          }
         }
       }
     }

@@ -1,0 +1,122 @@
+{
+  "baseCommit": "f688a11",
+  "baseBranch": "develop",
+  "url": "http://127.0.0.1:8123/Coffee-World/",
+  "distDir": "angular-app\\dist\\angular-app\\browser",
+  "browser": "Edg/158.0.4370.45",
+  "checks": [
+    {
+      "name": "index.html declara base href relativo",
+      "pass": true,
+      "detail": "<base href=\"./\">"
+    },
+    {
+      "name": "la app renderiza la terminal",
+      "pass": true,
+      "detail": "input#cli-input presente"
+    },
+    {
+      "name": "`ayuda` (help) responde en la terminal",
+      "pass": true,
+      "detail": "=== COMANDOS === | estado (status)                  - Estadísticas | lista mejoras (list upgrades)    - Mejoras y costos | lista logros (list achievements) - Logros desbloqueados | comprar (buy) [mejora]           - Comprar una mejora | trabajar / correo / donar        - Acciones de café | mazmorras (dungeons)             - Mazmorras y estado | explorar (explore) [mazmorra]    - Entrar a una mazmorra | ir (go) norte|sur|este|oeste     - Moverse | mapa / pelear / salir            - Mapa, atacar, salir | jefe (boss)                      - Estado del jefe | jueves / bendicion / emergencia  - Feliz Jueves | roguelike / arriesgar / cubrir / retirarse - Roguelike | guardar / cargar / reiniciar     - Persistencia | limpiar / historial (clear/history) - Scrollback y comandos | creditos / reparar / ayuda"
+    },
+    {
+      "name": "`estado` (status) responde con estadísticas y vida",
+      "pass": true,
+      "detail": "Café: 0 | CPS: 0 | Total: 0"
+    },
+    {
+      "name": "`trabajar` (work) responde",
+      "pass": true,
+      "detail": "Trabajaste duro. Ganaste 20 café."
+    },
+    {
+      "name": "el HUD se actualiza tras `trabajar`",
+      "pass": true,
+      "detail": "0 → 20"
+    },
+    {
+      "name": "sin errores de consola",
+      "pass": true,
+      "detail": "ninguno"
+    },
+    {
+      "name": "sin excepciones JS",
+      "pass": true,
+      "detail": "ninguna"
+    },
+    {
+      "name": "sin respuestas HTTP >= 400",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "flujo completo en navegador (--full)",
+      "pass": true,
+      "detail": "27 pasos OK"
+    },
+    {
+      "name": "sin NaN en el log ni en el HUD",
+      "pass": true,
+      "detail": "sin NaN/Infinity"
+    },
+    {
+      "name": "en 390x844 el prompt queda dentro del viewport",
+      "pass": true,
+      "detail": "{\"innerHeight\":844,\"visualViewportHeight\":844,\"promptTop\":802,\"promptBottom\":832,\"promptVisible\":true,\"hostHeight\":\"844px\",\"declaredHeights\":[{\"selector\":\"[_nghost-ng-c3910623528]\",\"height\":\"100dvh\"}],\"dvhInStyleText\":true,\"hostAttribute\":\"_nghost-ng-c3910623528\",\"inputFontSize\":\"16px\",\"docScrollHeight\":844}"
+    },
+    {
+      "name": "input con font-size >= 16px (evita zoom iOS)",
+      "pass": true,
+      "detail": "font-size: 16px"
+    },
+    {
+      "name": "alto del host declarado con dvh/svh (no 100vh fijo)",
+      "pass": true,
+      "detail": "declaraciones cssRules: 100dvh | style inline con dvh: true"
+    },
+    {
+      "name": "assets del build servidos bajo /Coffee-World/ sin 404",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "consoleErrors": [],
+  "exceptions": [],
+  "httpErrors": [],
+  "log": {
+    "help": true,
+    "status": true,
+    "work": true
+  },
+  "hud": {
+    "before": "Café: 0  |  CPS: 0  |  Acto 1: Fundación de la Cultura Cafetera (0%)",
+    "after": "Café: 20  |  CPS: 0  |  Acto 1: Fundación de la Cultura Cafetera (0%)"
+  },
+  "viewport": {
+    "innerHeight": 844,
+    "visualViewportHeight": 844,
+    "promptTop": 802,
+    "promptBottom": 832,
+    "promptVisible": true,
+    "hostHeight": "844px",
+    "declaredHeights": [
+      {
+        "selector": "[_nghost-ng-c3910623528]",
+        "height": "100dvh"
+      }
+    ],
+    "dvhInStyleText": true,
+    "hostAttribute": "_nghost-ng-c3910623528",
+    "inputFontSize": "16px",
+    "docScrollHeight": 844
+  },
+  "screenshots": [],
+  "verdict": "APROBADO",
+  "fullFlow": {
+    "ran": true,
+    "steps": 27,
+    "missing": []
+  },
+  "keyboardNote": "El teclado virtual real no se puede emular con CDP headless: al achicar el device metrics también achica el layout viewport, así que el prompt \"seguiría visible\". Por eso la verificación es por causa raíz (dvh y font-size) y queda pendiente la pasada manual en iOS/Android que pide G-P1-18."
+}

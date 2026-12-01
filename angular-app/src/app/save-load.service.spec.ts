@@ -5,7 +5,7 @@ describe('SaveLoadService', () => {
   let service: SaveLoadService;
 
   beforeEach(() => {
-    localStorage.clear();
+    globalThis.localStorage?.clear();
     TestBed.configureTestingModule({
       providers: [SaveLoadService]
     });

@@ -3,24 +3,30 @@ name: CI and GitHub Pages Deploy
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
   test:
+    name: Tests (motor + Angular)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version-file: '.nvmrc'
           cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            angular-app/package-lock.json
 
       - name: Install root dependencies
         run: npm ci
@@ -29,43 +35,117 @@ jobs:
         run: npm test
 
       - name: Install Angular app dependencies
-        run: cd angular-app && npm ci
+        working-directory: angular-app
+        run: npm ci
 
       - name: Run Angular tests
-        run: cd angular-app && npm test -- --watch=false
+        working-directory: angular-app
+        run: npm test -- --watch=false
 
-  deploy:
+      - name: Run E2E harness
+        run: npm run test:e2e
+
+  build:
+    name: Build de producción
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      bundle: ${{ steps.bundle.outputs.name }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            angular-app/package-lock.json
+
+      - name: Install Angular app dependencies
+        working-directory: angular-app
+        run: npm ci
+
+      # baseHref "./" vive en angular.json (production): el build no depende de flags.
+      - name: Build Angular app
+        working-directory: angular-app
+        run: npm run build
+
+      - name: Read bundle file name
+        id: bundle
+        working-directory: angular-app
+        run: |
+          BUNDLE=$(grep -oE 'main-[A-Z0-9]+\.js' dist/angular-app/browser/index.html | head -n1)
+          if [ -z "$BUNDLE" ]; then
+            echo "::error::No se encontró main-*.js en dist/angular-app/browser/index.html"
+            exit 1
+          fi
+          echo "name=$BUNDLE" >> "$GITHUB_OUTPUT"
+          echo "Bundle: $BUNDLE"
+
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: angular-app/dist/angular-app/browser
+
+  deploy:
+    name: Deploy a GitHub Pages
+    needs: [test, build]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Solo los deploys se serializan: un deployment de Pages a la vez, sin cancelar
+    # el anterior. Los runs de pull_request no comparten este grupo.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Install Angular app dependencies
-        run: cd angular-app && npm ci
-
-      - name: Build Angular app
-        run: cd angular-app && npm run build -- --base-href ./
+        uses: actions/checkout@v7
 
       - name: Setup Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: angular-app/dist/angular-app/browser
+        uses: actions/configure-pages@v6
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+
+      - name: Wait for Pages build to report "built"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 30); do
+            STATUS=$(gh api "repos/${{ github.repository }}/pages/builds/latest" --jq '.status' 2>/dev/null || echo "unknown")
+            COMMIT=$(gh api "repos/${{ github.repository }}/pages/builds/latest" --jq '.commit' 2>/dev/null || echo "")
+            echo "Intento $attempt: status=$STATUS commit=${COMMIT:0:7} (workflow commit: ${GITHUB_SHA:0:7})"
+            if [ "$STATUS" = "built" ]; then
+              if [ "$COMMIT" != "$GITHUB_SHA" ]; then
+                echo "::warning::pages/builds/latest apunta a ${COMMIT:0:7} y no a ${GITHUB_SHA:0:7}; se valida el bundle servido."
+              fi
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::El deployment de Pages no llegó a 'built' en 5 minutos."
+          exit 1
+
+      - name: Smoke test de la URL pública
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/verify-deploy.mjs \
+            --base-url "${{ steps.deployment.outputs.page_url }}" \
+            --bundle "${{ needs.build.outputs.bundle }}" \
+            --retries 24 \
+            --delay 10000

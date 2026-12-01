@@ -1,14 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { GameEngineService } from './game-engine/game-engine.service';
 import { GameStateService } from './game-state.service';
-import { DEV_SECRET } from './game-engine/content';
+import { DEV_SECRET, DIALOGUES } from './game-engine/content';
+import { createInitialState, serializeState } from './game-engine/game-engine';
 
 describe('GameEngineService', () => {
   let service: GameEngineService;
   let stateService: GameStateService;
 
   beforeEach(() => {
-    localStorage.clear();
+    globalThis.localStorage?.clear();
     TestBed.configureTestingModule({
       providers: [GameEngineService]
     });
@@ -70,6 +71,16 @@ describe('GameEngineService', () => {
     service.tick();
 
     expect(service.log().some(line => line.includes('Nueva historia'))).toBe(true);
+    // El guion completo se muestra, no sólo el título.
+    expect(service.log()).toContain(DIALOGUES[1].message);
+  });
+
+  it('does not narrate a dialogue that was already unlocked', () => {
+    stateService.setState({ ...service.state, totalCoffee: 60, currentDialogueIndex: 1 });
+
+    service.tick();
+
+    expect(service.log().some(line => line.includes('Nueva historia'))).toBe(false);
   });
 
   it('narrates an act change once per transition', () => {
@@ -94,6 +105,110 @@ describe('GameEngineService', () => {
   });
 
   it('emits a kickoff objective line at startup', () => {
-    expect(service.log().some(line => line.includes('Objetivo'))).toBe(true);
+    expect(service.log().some(line => line.includes('Primer objetivo'))).toBe(true);
+    expect(service.log()).toContain('Escribí "work" para ganar 20 café. Con 10 comprás tu primera máquina: "buy machine".');
+  });
+
+  it('reset confirm imprime un solo mensaje de reset', () => {
+    service.execute('reset confirm');
+    expect(service.log().filter(line => line === 'Juego reseteado.')).toHaveLength(1);
+    service.stop();
+  });
+
+  it('guarda lastSeen al cerrar la pestaña y limpia el listener en stop', () => {
+    localStorage.clear();
+    service.start();
+    window.dispatchEvent(new Event('beforeunload'));
+    expect(localStorage.getItem('coffee-world-state')).not.toBeNull();
+
+    service.stop();
+    localStorage.clear();
+    window.dispatchEvent(new Event('beforeunload'));
+    expect(localStorage.getItem('coffee-world-state')).toBeNull();
+  });
+});
+
+describe('GameEngineService — onboarding (§4.6)', () => {
+  function injectEngine(): GameEngineService {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    return TestBed.inject(GameEngineService);
+  }
+
+  it('partida nueva: apertura accionable y objetivo inicial', () => {
+    localStorage.clear();
+    const service = injectEngine();
+
+    expect(service.log()).toEqual([
+      "Bienvenido a Ancleto's Coffee World.",
+      'Sos el nuevo barista del imperio y el café no se hace solo.',
+      'Escribí "work" para ganar 20 café. Con 10 comprás tu primera máquina: "buy machine".',
+      'Escribí "help" (o "ayuda") cuando quieras el listado completo.',
+      '🥅 Primer objetivo: 2 × "work" → "buy machine" → 3.600 de café total para que aparezca Damián.'
+    ]);
+  });
+
+  it('partida existente: bienvenida corta sin repetir "Bienvenido…" ni el objetivo', () => {
+    localStorage.clear();
+    const saved = createInitialState();
+    saved.coffee = 1234;
+    saved.cps = 10;
+    saved.defeatedBosses = ['Damián Rebelde'];
+    saved.totalCoffee = 4000;
+    localStorage.setItem('coffee-world-state', serializeState(saved));
+
+    const service = injectEngine();
+
+    expect(service.log()).toEqual([
+      '💾 Partida cargada. Café: 1234 | CPS: 10 | Acto 2: Crisis.',
+      'Escribí "status" para el detalle o "help" para los comandos.'
+    ]);
+    localStorage.clear();
+  });
+
+  it('el banner de load muestra el save cargado y no el estado previo', () => {
+    localStorage.clear();
+    const saved = createInitialState();
+    saved.coffee = 777;
+    saved.cps = 5;
+    saved.defeatedBosses = ['Damián Rebelde'];
+    saved.totalCoffee = 5000;
+    localStorage.setItem('coffee-world-state', serializeState(saved));
+
+    const service = injectEngine();
+    service.log.set([]);
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({ ...service.state, coffee: 1, cps: 0 });
+
+    const messages = service.execute('load').join(' ');
+
+    expect(messages).toContain('Café: 777');
+    expect(messages).toContain('Acto 2: Crisis');
+    expect(messages).not.toContain('Café: 1 ');
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — progreso offline (§9.2)', () => {
+  it('acredita la producción ausente al arrancar y persiste lastSeen', () => {
+    localStorage.clear();
+    const saved = createInitialState();
+    saved.cps = 10;
+    saved.persistentBonuses.cps = 1.2;
+    const twoHoursAgo = Date.now() - 2 * 60 * 60 * 1000;
+    saved.lastSeen = twoHoursAgo;
+    localStorage.setItem('coffee-world-state', serializeState(saved));
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const service = TestBed.inject(GameEngineService);
+
+    expect(service.state.coffee).toBeGreaterThanOrEqual(86300);
+    expect(service.state.totalCoffee).toBe(service.state.coffee);
+    expect(service.state.thursdayTime).toBe(0);
+    expect(service.log().join('\n')).toContain('Producción offline');
+    expect(service.state.lastSeen).toBeGreaterThan(twoHoursAgo);
+
+    localStorage.clear();
   });
 });
