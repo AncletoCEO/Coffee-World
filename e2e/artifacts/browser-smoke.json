@@ -1,0 +1,102 @@
+{
+  "generatedAt": "2026-12-01T14:56:35.284Z",
+  "url": "http://127.0.0.1:8123/Coffee-World/",
+  "distDir": "C:\\repos\\CW-qa\\angular-app\\dist\\angular-app\\browser",
+  "browser": "Edg/158.0.4370.45",
+  "checks": [
+    {
+      "name": "index.html declara base href relativo",
+      "pass": true,
+      "detail": "<base href=\"./\">"
+    },
+    {
+      "name": "la app renderiza la terminal",
+      "pass": true,
+      "detail": "input#cli-input presente"
+    },
+    {
+      "name": "`help` responde en la terminal",
+      "pass": true,
+      "detail": "> help | === COMANDOS === | status                     - Estadísticas | list upgrades|achievements - Listar | buy [upgrade]              - Comprar mejora | work / mail / donate       - Acciones de café | dungeons                   - Mazmorras disponibles | explore [dungeon]          - Entrar a mazmorra | go north|south|east|west   - Moverse | map / fight / exit         - Mapa, atacar, salir | jueves / blessing / emergency - Feliz Jueves | rogue / risk / safe / endrun - Roguelike | save / load / reset confirm - Persistencia | credits / fixnan / help"
+    },
+    {
+      "name": "`status` responde con estadísticas",
+      "pass": true,
+      "detail": "Café: 0 | CPS: 0 | Total: 0"
+    },
+    {
+      "name": "`work` responde",
+      "pass": true,
+      "detail": "Trabajaste duro. Ganaste 20 café."
+    },
+    {
+      "name": "el HUD se actualiza tras `work`",
+      "pass": true,
+      "detail": "0 → 20"
+    },
+    {
+      "name": "sin errores de consola",
+      "pass": true,
+      "detail": "ninguno"
+    },
+    {
+      "name": "sin excepciones JS",
+      "pass": true,
+      "detail": "ninguna"
+    },
+    {
+      "name": "sin respuestas HTTP >= 400",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "en 390x844 el prompt queda dentro del viewport",
+      "pass": true,
+      "detail": "{\"innerHeight\":844,\"visualViewportHeight\":844,\"promptTop\":802,\"promptBottom\":832,\"promptVisible\":true,\"hostHeight\":\"844px\",\"hostHeightStyle\":\"844px\",\"inputFontSize\":\"14px\",\"docScrollHeight\":844}"
+    },
+    {
+      "name": "input con font-size >= 16px (evita zoom iOS)",
+      "pass": false,
+      "detail": "font-size: 14px"
+    },
+    {
+      "name": "alto del host usa dvh/svh (no 100vh fijo)",
+      "pass": false,
+      "detail": "height computado: 844px (la causa raíz es `height:100vh` en terminal.component.css:3)"
+    },
+    {
+      "name": "assets del build servidos bajo /Coffee-World/ sin 404",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "consoleErrors": [],
+  "exceptions": [],
+  "httpErrors": [],
+  "log": {
+    "help": true,
+    "status": true,
+    "work": true
+  },
+  "hud": {
+    "before": "Café: 0  |  CPS: 0  |  Acto 1: Fundación de la Cultura Cafetera (0%)",
+    "after": "Café: 20  |  CPS: 0  |  Acto 1: Fundación de la Cultura Cafetera (0%)"
+  },
+  "viewport": {
+    "innerHeight": 844,
+    "visualViewportHeight": 844,
+    "promptTop": 802,
+    "promptBottom": 832,
+    "promptVisible": true,
+    "hostHeight": "844px",
+    "hostHeightStyle": "844px",
+    "inputFontSize": "14px",
+    "docScrollHeight": 844
+  },
+  "screenshots": [
+    "C:\\repos\\CW-qa\\e2e\\artifacts\\desktop-1280x900.png",
+    "C:\\repos\\CW-qa\\e2e\\artifacts\\mobile-390x844.png"
+  ],
+  "verdict": "RECHAZADO",
+  "keyboardNote": "El teclado virtual real no se puede emular con CDP headless: al achicar el device metrics también achica el layout viewport, así que el prompt \"seguiría visible\". Por eso la verificación es por causa raíz (100vh y font-size 14px) y queda pendiente la pasada manual en iOS/Android que pide G-P1-18."
+}
