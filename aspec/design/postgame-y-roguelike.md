@@ -877,3 +877,304 @@ buena run, pero no los 5 aciertos seguidos.
 7. Los jefes de los actos 1–5 aparecen **400 de café antes del fin del acto**
    (3.600 / 8.100 / 17.100 / 27.100 / 47.100); el acto 6 abre con Lucía a 47.500.
    Los avisos usan `displayName` + comando copiable.
+
+---
+
+## 9. Addendum Iteración 2 — combate, offline, alias y P2
+
+> Cierre para las rebanadas 2.3 y 2.4. No cambia lo ya cerrado en §2–§8; agrega los valores
+> que faltaban para G-P1-9, G-P1-14, G-P1-5 y el pulido P2 de §5.4.
+
+### 9.1 G-P1-9 — Combate con riesgo y ritmo
+
+**Problema:** hoy no hay vida de jugador ni daño entrante; el daño mínimo es 1 y Damián
+(200 HP) puede requerir 200 `fight` (~6,7 min). **Objetivo:** peor caso ≤ 15 golpes, tensión
+real y ningún soft-lock.
+
+**Vida del jugador:**
+
+```
+playerMaxHealth = 100 + 5 × (carisma + fuerzaCafetera)
+playerHealth arranca en playerMaxHealth al entrar a una mazmorra, al ser derrotado y al cargar.
+No se recupera al ganar un combate: una mazmorra desgasta.
+```
+
+**Daño del jugador** (por `fight`):
+
+```
+monstruo: max(10, floor((carisma + fuerzaCafetera) × 0,4))
+jefe:     max(14, floor((carisma + fuerzaCafetera) × 0,6))
+```
+
+**Daño del enemigo** (contrataque, solo si sobrevive al golpe):
+
+```
+monstruo: 2 + 2 × actoDeLaMazmorra
+jefe:     6 + 3 × actoDelJefe
+```
+
+`actoDeLaMazmorra` es el `act` del boss de esa dungeon (no el acto global): entrar a una
+mazmorra vieja con acto 6 no convierte a sus monstruos en acto 6.
+
+**Orden del intercambio:** el jugador pega primero; si el enemigo sigue vivo, contrataque.
+El golpe que mata no recibe contrataque. Cooldowns sin cambios (monstruo 1 s, jefe 2 s).
+
+**Verificación del peor caso (Damián, 200 HP, acto 1, 0 estadísticas):**
+
+| Concepto | Valor |
+|---|---|
+| Daño del jugador | max(14, 0) = 14 |
+| Golpes para matarlo | ceil(200 / 14) = **15** |
+| Vida del jugador | 100 |
+| Daño del jefe | 6 + 3×1 = 9 |
+| Contrataques antes de caer | 11 (99 de daño); el 12.º lo derrota |
+| HP del jefe tras el primer intento | 200 − 12×14 = **32** |
+| Segundo intento | 3 golpes, gana |
+
+Total: **15 golpes en ≤ 2 intentos**, sin perder café ni progreso. Con las estadísticas
+razonables del acto 1 (carisma 10 + fuerza 20) el daño es 18 → **12 golpes** y el jugador
+termina con 250 − 11×9 = **151 HP**.
+
+**Todos los jefes con las estadísticas razonables del acto** (`carisma = acto×10`,
+`fuerza = acto×20`):
+
+| Jefe | HP | Daño jugador | Golpes | Daño jefe | Contrataques | Vida final |
+|---|---|---|---|---|---|---|
+| Damián | 200 | 18 | 12 | 9 | 11 | 151/250 |
+| Arganaraz | 400 | 36 | 12 | 12 | 11 | 268/400 |
+| Minion | 600 | 54 | 12 | 15 | 11 | 385/550 |
+| Sonrisa | 1.000 | 72 | 14 | 18 | 13 | 466/700 |
+| Niebla | 1.500 | 90 | 17 | 21 | 16 | 514/850 |
+| Lucía | 3.000 | 108 | 28 | 24 | 27 | 352/1.000 |
+
+Ninguno mata al jugador en el primer intento; Lucía es el más ajustado (352 HP de sobra).
+
+**Estado nuevo:** `playerHealth: number` (default `playerMaxHealth`; al cargar, clamp
+1..max) y `playerMaxHealth` derivado de stats. Migración: si falta, `playerHealth = max`.
+
+**Derrota del jugador (HP ≤ 0):**
+
+- Se sale de la mazmorra: `inDungeon = false`, `currentDungeonKey = null`,
+  `currentMonster = null`, `currentBoss = null`.
+- `playerHealth = playerMaxHealth`.
+- **No se pierde café, ni progreso, ni logros.**
+- **El jefe conserva el daño** (G-P1-7): el HP actual se guarda en `state.bosses[i].health`
+  en cada golpe y al ser expulsado. Al volver a pisar `B`, `currentBoss` se crea con ese HP,
+  no con `maxHealth`.
+- Los monstruos se resetean al salir (enemigos menores); los jefes no.
+- Mensaje exacto:
+  ```
+  💀 Te quedaste sin fuerzas. {jefe} te saca de {displayName}.
+  No perdés café ni progreso. Vida restaurada; {jefe} conserva el daño que le hiciste.
+  ```
+- Mensaje para monstruo:
+  ```
+  💀 Te quedaste sin fuerzas. {monstruo} te saca de {displayName}.
+  No perdés café ni progreso. Vida restaurada; volvé a entrar para intentarlo de nuevo.
+  ```
+
+**Vida visible:** `❤️ Vida: {hp}/{max}` en `status`, `map` y `boss`.
+
+**Test:** Damián con 0 estadísticas → 12 golpes y derrota, jefe en 32 HP, segundo intento
+victoria en 3; café sin cambios. Con 10/20 → victoria en 12 golpes con HP > 0.
+
+### 9.2 G-P1-14 — Progreso offline
+
+**Regla:** al cargar, acreditar producción por el tiempo ausente, con tope 8 h, usando **CPS
+base + bonus permanente** (nunca buffs temporales).
+
+```
+lastSeen: number (epoch ms), se guarda en cada save (autosave 15 s, save manual y beforeunload).
+elapsedMs = clamp(now − lastSeen, 0, 8 h)
+offlineSeconds = floor(elapsedMs / 1000)
+offlineCps = state.cps × persistentBonuses.cps
+coffeeGained = floor(offlineCps × offlineSeconds)
+```
+
+- **Sí:** CPS base (`state.cps`) y bonus permanente del roguelike (`persistentBonuses.cps`).
+- **No:** donación (+10%), Finde (×3), eventos del jueves (maldiciones/bendiciones) ni
+  bendición activa. Esos buffs son de tiempo real y no se farmean cerrando la pestaña.
+- **Reloj del Jueves:** no avanza offline. `thursdayTime`, eventos activos y puntos quedan
+  como estaban; al volver, el reloj sigue desde donde estaba.
+- **Finde:** si `fridayEndTime` venció mientras estaba ausente, el primer tick lo cierra;
+  el café offline no recibe el ×3.
+- **Umbral de aviso:** si `offlineSeconds < 60`, no se acredita nada y no se muestra mensaje
+  (evita farmear recargas). Desde 60 s, se acredita y se avisa.
+- El café offline suma a `coffee` y a `totalCoffee` (la historia avanza), pero no dispara
+  puntos de Finde ni el reloj del jueves.
+- `lastSeen` se actualiza a `now` después del catch-up.
+
+**Mensaje exacto (≥ 60 s):**
+
+```
+💾 Volviste después de {Xh Ym}. Producción offline: +{coffeeGained} café.
+CPS offline: {offlineCps}/s (base + bonus permanente; sin buffs temporales).
+El reloj del Jueves quedó en pausa: no hay puntos de Finde offline.
+```
+
+Si se aplicó el tope: agregar `(tope 8 h)` al final de la primera línea.
+
+**Test:** guardar con `cps=10`, `persistentBonuses.cps=1.2`, `lastSeen=T`; cargar en `T+2h`
+→ +86.400 café, reloj igual, 0 puntos. Cargar en `T+10h` → tope 8 h (+345.600). Cargar en
+`T+30s` → 0 y sin mensaje.
+
+### 9.3 G-P1-5 — Alias en español y help bilingüe
+
+**Normalización de entrada:** minúsculas, sin tildes, espacios colapsados y `trim`. Aplica a
+comando, target, dirección, mazmorra y mejora. `bendición` y `bendicion` son lo mismo.
+
+**Tabla cerrada de alias** (el alias ES es el recomendado; el EN se mantiene por
+compatibilidad):
+
+| Comando canónico | Alias ES | Alias EN |
+|---|---|---|
+| help | `ayuda`, `comandos` | help |
+| status | `estado`, `stats` | status |
+| buy | `comprar`, `compra` | buy |
+| list upgrades | `lista mejoras`, `listar mejoras`, `mejoras` | list upgrades |
+| list achievements | `lista logros`, `listar logros`, `logros` | list achievements |
+| boss | `jefe` | boss |
+| save | `guardar`, `guarda` | save |
+| load | `cargar`, `carga` | load |
+| reset | `reiniciar`, `resetear` | reset |
+| explore | `explorar`, `entrar` | explore |
+| go | `ir`, `mover` | go |
+| exit | `salir` | exit |
+| map | `mapa` | map |
+| dungeons | `mazmorras` | dungeons |
+| mail | `correo` | mail |
+| work | `trabajar`, `laburar` | work |
+| donate | `donar`, `donacion` | donate |
+| fight | `pelear`, `atacar` | fight |
+| jueves | `jueves` | thursday |
+| blessing | `bendicion` | blessing |
+| emergency | `emergencia` | emergency |
+| rogue | `roguelike` | rogue, buenfinde |
+| risk | `arriesgar`, `riesgo` | risk |
+| safe | `cubrir`, `cubrirse`, `seguro` | safe |
+| endrun | `retirarse`, `terminar` | endrun |
+| credits | `creditos` | credits |
+| fixnan | `reparar` | fixnan |
+
+- `reset`/`reiniciar` acepta `confirm` o `confirmar`.
+- `list`, `lista` y `listar` son el mismo comando; el target define `mejoras`/`upgrades` o
+  `logros`/`achievements`. `mejoras` y `logros` solos equivalen a `lista mejoras` y
+  `lista logros`.
+- Direcciones: `norte`/`n`, `sur`/`s`, `este`/`e`, `oeste`/`o`, más `north/south/east/west`.
+- `comprar` acepta los alias de `UPGRADE_ALIASES` más `maquina`, `maquina verde`,
+  `cafe colombiano`, `verguenza`, `sifon`, `comunicaciones`, con o sin tilde.
+- `explorar` acepta `displayName` normalizado, alias y clave interna.
+
+**Formato de `help`:** español primero y el comando EN entre paréntesis.
+
+```
+=== EMPEZAR ACÁ ===
+1. trabajar (work)              - ganá café a mano (5 s)
+2. comprar maquina (buy)        - tu primera máquina (+1 CPS)
+3. estado (status)              - café, CPS y acto
+4. explorar sala de reuniones   - entrá a la primera mazmorra
+5. pelear (fight)               - atacá al enemigo o jefe
+6. ayuda <comando>              - ayuda de un comando puntual
+
+=== COMANDOS ===
+estado (status)                  - Estadísticas
+lista mejoras (list upgrades)    - Mejoras y costos
+lista logros (list achievements) - Logros desbloqueados
+comprar (buy) [mejora]           - Comprar una mejora
+trabajar / correo / donar        - Acciones de café
+mazmorras (dungeons)             - Mazmorras y estado
+explorar (explore) [mazmorra]    - Entrar a una mazmorra
+ir (go) norte|sur|este|oeste     - Moverse
+mapa / pelear / salir            - Mapa, atacar, salir
+jefe (boss)                      - Estado del jefe
+jueves / bendicion / emergencia  - Feliz Jueves
+roguelike / arriesgar / cubrir / retirarse - Roguelike
+guardar / cargar / reiniciar     - Persistencia
+creditos / reparar / ayuda
+```
+
+**`help <comando>` (textos breves, todos con la misma forma):**
+
+| Comando | Texto |
+|---|---|
+| `ayuda` | `Muestra la ayuda. "ayuda comprar" explica un comando puntual.` |
+| `estado` | `Café, CPS, acto, progreso y jefes derrotados.` |
+| `comprar` | `Compra una mejora: "comprar maquina". El costo sube 15% por unidad. "lista mejoras" muestra el catálogo.` |
+| `lista mejoras` | `Lista efecto, cantidad, costo y café por punto de cada mejora.` |
+| `lista logros` | `Lista los logros desbloqueados.` |
+| `jefe` | `Muestra el jefe activo o el pendiente y a qué mazmorra ir.` |
+| `guardar` | `Guarda la partida en el navegador.` |
+| `cargar` | `Carga la última partida guardada.` |
+| `reiniciar` | `Borra todo. Requiere "reiniciar confirmar".` |
+| `explorar` | `Entra a una mazmorra: "explorar sala de reuniones".` |
+| `ir` | `Muévete: "ir norte", "ir sur", "ir este", "ir oeste".` |
+| `salir` | `Sale de la mazmorra.` |
+| `mapa` | `Dibuja el mapa de la mazmorra.` |
+| `mazmorras` | `Lista mazmorras con estado y jefe.` |
+| `correo` | `Manda un correo corporativo por café (cooldown 120 s).` |
+| `trabajar` | `Gana café a mano (cooldown 5 s).` |
+| `donar` | `Dona 100 café por +25% de CPS durante 90 s.` |
+| `pelear` | `Ataca al enemigo o jefe activo.` |
+| `jueves` | `Activa o consulta el Feliz Jueves.` |
+| `bendicion` | `Gasta 30 FO en ×2 CPS por 10 min (1 activa).` |
+| `emergencia` | `Gasta 20 FO en café inmediato (cooldown 5 min).` |
+| `roguelike` | `Inicia una partida de 5 eventos.` |
+| `arriesgar` | `Resuelve el evento actual arriesgando Reserva.` |
+| `cubrir` | `Resuelve el evento actual gastando Reserva.` |
+| `retirarse` | `Abandona la partida sin recompensa (cooldown 10 min).` |
+| `creditos` | `Muestra los créditos si completaste la historia.` |
+| `reparar` | `Normaliza valores inválidos del estado.` |
+
+### 9.4 P2 — Pulido de balance y mensajes
+
+**`donate` / `donar`:** sube el buff para que no sea una trampa temprana.
+
+- Cuesta 100 café; da **+25% CPS durante 90 s** (antes +10% / 60 s).
+- Punto de equilibrio: `100 / (0,25 × 90) = 4,44 CPS`.
+- Texto:
+  ```
+  ☕ Donación aceptada: -100 café, +25% CPS por 90 s.
+  Retorno estimado: +{floor(cps × 0,25 × 90)} café (neto {retorno − 100}).
+  ```
+- Si el neto es negativo, agregar: `⚠️ Con tu CPS actual, esta donación pierde café.`
+- El retorno se calcula con CPS base, sin buffs.
+
+**`mail` / `correo`:** escala con la producción.
+
+- Recompensa: `50 + floor(cpsBase × 30)`.
+- Cooldown: 120 s (sin cambios).
+- Texto: `📧 Correo enviado: +{recompensa} café.`
+- A CPS 0 da 50; a CPS 100 da 3.050; a CPS 1.000 da 30.050.
+
+**Curva `upgrade1..4`:** se mantiene; se muestra el beneficio por café (no se rebalancea en
+esta iteración).
+
+- `list upgrades` agrega `café/punto` = `costo / (cpsIncrease + charismaIncrease +
+  coffeeStrengthIncrease)` y un `★` a la mejor relación. No se emite juicio automático por
+  tipo de efecto (fuerza vale para combate, no para CPS): el número queda a la vista y el
+  jugador decide.
+- Ejemplo (x0):
+  ```
+  Máquina Verde          | +1 CPS +1 Carisma | x0 | costo 10  | 5,0 café/punto  ★
+  Charlas Motivacionales | +5 CPS +2 Carisma | x0 | costo 100 | 14,3 café/punto
+  Tamper de Acero        | +20 CPS +5 Fuerza | x0 | costo 500 | 20,0 café/punto
+  Café Colombiano        | +2 Carisma        | x0 | costo 200 | 100,0 café/punto
+  ```
+- El costo se mantiene con decimales internos y se redondea solo al mostrar.
+
+**Mensajes cortos que faltan:**
+
+- Cooldown de pelea: `⏳ Esperá {s}s para volver a atacar.` (monstruo y jefe).
+- Partida cargada: usar el texto de §4.6 y **no** repetir la intro/objetivo.
+- Vida del jugador: `❤️ Vida: {hp}/{max}` en `status`, `map` y `boss`.
+- `donate` y `mail`: los textos de arriba.
+- `list upgrades`: formato de arriba.
+
+**Tests de la iteración (además de los de §2.6/§3.4):**
+
+1. Damián con 0 estadísticas: 12 golpes → derrota, jefe 32 HP; segundo intento 3 golpes →
+   victoria; café sin cambios.
+2. Offline 2 h con CPS 10 y bonus 1,2 → +86.400; reloj del jueves sin cambios.
+3. Alias: `ayuda`, `estado`, `comprar maquina`, `explorar sala de reuniones`, `bendicion` y
+   `arriesgar` despachan a los mismos comandos que sus versiones EN.
+4. `donar` a CPS 10 devuelve +225 (neto +125); `correo` a CPS 100 da 3.050.
