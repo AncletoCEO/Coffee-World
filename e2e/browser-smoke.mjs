@@ -271,7 +271,6 @@ function readGitInfo() {
 }
 
 const report = {
-  generatedAt: new Date().toISOString(),
   ...readGitInfo(),
   url: URL_UNDER_TEST,
   distDir: path.relative(repoRoot, distDir),

@@ -12,7 +12,7 @@
  *   npx.cmd vitest run --config e2e/vitest.config.ts
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ACTS, DIALOGUES, INITIAL_BOSSES, POST_GAME_COMPLETION_FRIDAY_LEVEL, SAVE_VERSION, THURSDAY_TICK_SECONDS } from '../angular-app/src/app/game-engine/content';
+import { ACTS, DIALOGUES, INITIAL_BOSSES, MONSTER_DAMAGE_FACTOR, POST_GAME_COMPLETION_FRIDAY_LEVEL, SAVE_VERSION, THURSDAY_TICK_SECONDS, createDungeons } from '../angular-app/src/app/game-engine/content';
 import { deserializeState, getThursdayClock, serializeState } from '../angular-app/src/app/game-engine/game-engine';
 import { CoffeeWorldSim, FullRunReport, runFullGame } from './sim';
 
@@ -230,14 +230,32 @@ describe('Motor — fixes de la iteración 1 (G-P1-8, G-P0-4, G-P0-2/G-P1-11)', 
   it('G-P1-8: el monstruo conserva la vida por tile y no se ataca desde lejos', () => {
     const sim = new CoffeeWorldSim(19);
     try {
+      const dungeon = createDungeons()['salaReuniones'];
+      const monster = dungeon.monsters['M'];
+      // Ubicar la casilla M en el mapa real, sin hardcodear nombre ni posición.
+      const map = sim.state.dungeonMaps['salaReuniones'];
+      let monsterTile = { x: -1, y: -1 };
+      map.forEach((row, y) => row.forEach((tile, x) => {
+        if (tile === 'M' && monsterTile.x < 0) monsterTile = { x, y };
+      }));
+      expect(monsterTile.x).toBeGreaterThanOrEqual(0);
+
       sim.state.totalCoffee = INITIAL_BOSSES[0].spawnAt;
-      sim.state.charisma = 10; // daño a monstruo: floor(10 * 0.3) = 3
+      sim.state.charisma = 10;
       sim.cmd('explore sala reuniones');
-      sim.cmd('go west'); // (2,2) → (1,2) = M
-      expect(sim.state.currentMonster?.name).toBe('Actitud Tóxica');
+      const dx = monsterTile.x - sim.state.playerPos.x;
+      const dy = monsterTile.y - sim.state.playerPos.y;
+      const direction = dx === 1 ? 'east' : dx === -1 ? 'west' : dy === 1 ? 'south' : 'north';
+      sim.cmd(`go ${direction}`);
+      expect(sim.state.currentMonster?.name).toBe(monster.name);
+
       sim.cmd('fight');
+      const expectedDamage = Math.max(
+        1,
+        Math.floor((sim.state.charisma + sim.state.coffeeStrength) * MONSTER_DAMAGE_FACTOR),
+      );
       const healthAfterHit = sim.state.currentMonster?.health ?? -1;
-      expect(healthAfterHit).toBeLessThan(100);
+      expect(healthAfterHit).toBe(monster.health - expectedDamage);
 
       sim.cmd('go east'); // vuelve al pasillo, fuera del tile del monstruo
       expect(sim.state.currentMonster).toBeNull();

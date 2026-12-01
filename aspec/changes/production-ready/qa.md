@@ -1,7 +1,7 @@
 # QA — Iteración 1: protocolo E2E, harness headless y smoke de navegador
 
 - **Change:** `production-ready`
-- **Rama:** `test/e2e-protocol` (rebasada sobre `origin/develop` @ `edefcaf`)
+- **Rama:** `test/e2e-debt` (base `origin/develop` @ `bc07ace`; #24 mergeado en `1cf1a4d`)
 - **Fecha:** 2026-12-01
 - **Autor:** QA-Coffee
 - **Alcance escrito:** `e2e/**` y este archivo. Cero cambios en producción.
@@ -188,7 +188,7 @@ continuo. Estado al `edefcaf`: 9 cerrados, 5 abiertos.
 | B-11 | `jueves` no informa (G-P1-11) | P1 | Dev | **Cerrado** (#26: panel con hora, puntos, eventos y Finde) |
 | B-12 | `reset confirm` duplicado | P2 | Dev | **Abierto** |
 | B-13 | CI sin `pull_request`/`concurrency` (P0-02/P0-03) | P0 pipeline | DevOps | **Cerrado** (#19) |
-| B-14 | `README.md` desactualizado (P1-04) | P1 | Design | **Abierto**: dice 60 tests de Angular; hoy son 132 |
+| B-14 | `README.md` desactualizado (P1-04) | P1 | Design | **Abierto**: dice Motor 47 y Angular 60; medido 78 y 132 |
 
 ### 4.1 Detalle de los abiertos
 
@@ -224,7 +224,8 @@ continuo. Estado al `edefcaf`: 9 cerrados, 5 abiertos.
 - **Obtenido:** comando (`Juego reseteado.`) + servicio (`Juego reseteado. Nueva partida.`).
 
 #### B-14 — `README.md` desactualizado (P1-04)
-- **Obtenido:** `README.md:77` dice “Angular: 60 tests”; la medición es 132/132.
+- **Obtenido:** `README.md:75` dice “Motor: 47 tests” y `README.md:77` “Angular: 60
+  tests”; la medición es 78/78 y 132/132.
 
 ### 4.2 Cerrados y verificados por QA
 
@@ -279,3 +280,22 @@ con cualquier semilla porque el puntaje por ciclo queda muy por debajo de 1.000.
 #25, #26 y #19 quedó verificado y verde en el harness. Quedan exactamente los dos
 P0 de gameplay (post-game y roguelike) y los textos de créditos/onboarding. La
 condición de cierre es que `e2e/full-run.spec.ts` quede 17/17 y el smoke 13/13.
+
+---
+
+## 7. Deuda de la próxima pasada (iteración 2)
+
+#24 quedó mergeado en `develop` (`1cf1a4d`) y el cierre documental en `bc07ace`.
+Los cinco menores que marcó Review se resolvieron así:
+
+| # | Deuda | Estado |
+|---|---|---|
+| 1 | Hardcode del monstruo en G-P1-8 | **Corregido**: usa `createDungeons()` y `MONSTER_DAMAGE_FACTOR`; localiza la `M` en el mapa real y calcula el daño esperado |
+| 2 | B-14 con Motor 47 | **Actualizado**: B-14 ahora registra que `README.md` dice Motor 47 / Angular 60 y la medición es 78 / 132 |
+| 3 | `browser-smoke.json` con `generatedAt` | **Corregido**: se quitó; el JSON es estable y solo lleva `baseCommit` |
+| 4 | Copy en `help`/`work` | **Corregido**: `transcript.spec.ts` aserta estado (café +20, cooldown 0, boss activo, `thursdayTime 32400`), no textos |
+| 5 | Script `test:e2e` | **Pendiente de DevOps**: `package.json` es suyo; QA no lo toca |
+
+Próximo paso: cuando entre la rebanada **2.1 (Jueves)**, rebasear este harness,
+correrlo y reportar. **G-P0-1** tiene que empezar a pasar con 2.1 y **G-P0-3**
+con 2.2; hasta entonces siguen rojos a propósito.
