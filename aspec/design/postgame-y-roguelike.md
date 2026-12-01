@@ -24,8 +24,9 @@ Regla de estilo: todo el texto de juego usa **voseo** ("escribí", "comprá", "t
 | §5.1–5.2 | Spawns de bosses, diálogos reubicados, claves vs. `displayName` | **P0** para spawns/claves; P1 para el resto del guion |
 | §5.3 | Voseo, tildes y glosario | **P1** en mensajes de sistema; P2 en el corpus viejo |
 | §6 | Constantes y shapes exactos | Referencia para Dev |
+| §9 | Addendum I2: combate, offline, alias y P2 | **P1** (desbloquea 2.3/2.4) |
 
-**Definición de terminado de esta iteración:** Dev puede implementar §2 y §3 sin inventar
+**Definición de terminado de esta iteración:** Dev puede implementar §2, §3 y §9 sin inventar
 ningún número ni texto, y §2.6/§3.4 cierran con las cuentas de este documento.
 
 ---
@@ -888,8 +889,11 @@ buena run, pero no los 5 aciertos seguidos.
 ### 9.1 G-P1-9 — Combate con riesgo y ritmo
 
 **Problema:** hoy no hay vida de jugador ni daño entrante; el daño mínimo es 1 y Damián
-(200 HP) puede requerir 200 `fight` (~6,7 min). **Objetivo:** peor caso ≤ 15 golpes, tensión
-real y ningún soft-lock.
+(200 HP) puede requerir 200 `fight` (~6,7 min). **Objetivo:** Damián con 0 estadísticas
+≤ **15 golpes** (antes 200), jefes de los actos 2–5 en **12–17 golpes** y Lucía ≤ **28
+golpes** con las estadísticas del acto. Tensión real y ningún soft-lock. El objetivo de 15
+no aplica a todos los jefes: es el piso del primer boss sin estadísticas; el clímax de Lucía
+se permite más largo.
 
 **Vida del jugador:**
 
@@ -947,10 +951,15 @@ termina con 250 − 11×9 = **151 HP**.
 | Niebla | 1.500 | 90 | 17 | 21 | 16 | 514/850 |
 | Lucía | 3.000 | 108 | 28 | 24 | 27 | 352/1.000 |
 
-Ninguno mata al jugador en el primer intento; Lucía es el más ajustado (352 HP de sobra).
+Con estas estadísticas, ninguno mata al jugador en el primer intento; Lucía es la más
+ajustada (352 HP de sobra). El único caso de derrota es Damián con 0 estadísticas, que se
+resuelve en el segundo intento.
+La tabla cumple el objetivo: Damián 0 stats = 15, actos 2–5 = 12–17 y Lucía = 28.
 
 **Estado nuevo:** `playerHealth: number` (default `playerMaxHealth`; al cargar, clamp
-1..max) y `playerMaxHealth` derivado de stats. Migración: si falta, `playerHealth = max`.
+1..max); `playerMaxHealth` derivado de stats. `dungeonMonsterHealth` ya existe (G-P1-8).
+Migración: si falta `playerHealth`, se inicializa en `playerMaxHealth`; `SAVE_VERSION` sube
+en 1 (ver §9.2).
 
 **Derrota del jugador (HP ≤ 0):**
 
@@ -958,10 +967,10 @@ Ninguno mata al jugador en el primer intento; Lucía es el más ajustado (352 HP
   `currentMonster = null`, `currentBoss = null`.
 - `playerHealth = playerMaxHealth`.
 - **No se pierde café, ni progreso, ni logros.**
-- **El jefe conserva el daño** (G-P1-7): el HP actual se guarda en `state.bosses[i].health`
-  en cada golpe y al ser expulsado. Al volver a pisar `B`, `currentBoss` se crea con ese HP,
-  no con `maxHealth`.
-- Los monstruos se resetean al salir (enemigos menores); los jefes no.
+- **Se conserva el daño de los enemigos:** el jefe en `state.bosses[i].health` (G-P1-7) y
+  los monstruos por tile en `dungeonMonsterHealth` (G-P1-8). Al volver a pisar `B` o `M`, el
+  enemigo aparece con el HP guardado, no con `maxHealth`. Salir, recargar o ser derrotado no
+  los cura.
 - Mensaje exacto:
   ```
   💀 Te quedaste sin fuerzas. {jefe} te saca de {displayName}.
@@ -970,7 +979,7 @@ Ninguno mata al jugador en el primer intento; Lucía es el más ajustado (352 HP
 - Mensaje para monstruo:
   ```
   💀 Te quedaste sin fuerzas. {monstruo} te saca de {displayName}.
-  No perdés café ni progreso. Vida restaurada; volvé a entrar para intentarlo de nuevo.
+  No perdés café ni progreso. Vida restaurada; {monstruo} conserva el daño que le hiciste.
   ```
 
 **Vida visible:** `❤️ Vida: {hp}/{max}` en `status`, `map` y `boss`.
@@ -984,12 +993,17 @@ victoria en 3; café sin cambios. Con 10/20 → victoria en 12 golpes con HP > 0
 base + bonus permanente** (nunca buffs temporales).
 
 ```
-lastSeen: number (epoch ms), se guarda en cada save (autosave 15 s, save manual y beforeunload).
+lastSeen: number | null (epoch ms), se guarda en cada save (autosave 15 s, save manual y beforeunload).
 elapsedMs = clamp(now − lastSeen, 0, 8 h)
 offlineSeconds = floor(elapsedMs / 1000)
 offlineCps = state.cps × persistentBonuses.cps
 coffeeGained = floor(offlineCps × offlineSeconds)
 ```
+
+- Si `lastSeen` es `null` (partida nueva o save migrado), **no hay catch-up**.
+- **Migración:** `SAVE_VERSION` sube en 1 (hoy **3 → 4**, salvo que 2.1/2.2 la hayan movido).
+  En saves previos: `playerHealth = playerMaxHealth` y `lastSeen = null` (no `0`: un `0`
+  otorgaría 8 h falsas a cualquier save viejo).
 
 - **Sí:** CPS base (`state.cps`) y bonus permanente del roguelike (`persistentBonuses.cps`).
 - **No:** donación (+10%), Finde (×3), eventos del jueves (maldiciones/bendiciones) ni
@@ -1049,10 +1063,12 @@ compatibilidad):
 | jueves | `jueves` | thursday |
 | blessing | `bendicion` | blessing |
 | emergency | `emergencia` | emergency |
-| rogue | `roguelike` | rogue, buenfinde |
+| rogue | `roguelike`, `incursion` | rogue |
 | risk | `arriesgar`, `riesgo` | risk |
 | safe | `cubrir`, `cubrirse`, `seguro` | safe |
 | endrun | `retirarse`, `terminar` | endrun |
+| clear | `limpiar` | clear |
+| history | `historial` | history |
 | credits | `creditos` | credits |
 | fixnan | `reparar` | fixnan |
 
@@ -1061,11 +1077,12 @@ compatibilidad):
   `logros`/`achievements`. `mejoras` y `logros` solos equivalen a `lista mejoras` y
   `lista logros`.
 - Direcciones: `norte`/`n`, `sur`/`s`, `este`/`e`, `oeste`/`o`, más `north/south/east/west`.
-- `comprar` acepta los alias de `UPGRADE_ALIASES` más `maquina`, `maquina verde`,
-  `cafe colombiano`, `verguenza`, `sifon`, `comunicaciones`, con o sin tilde.
+- `comprar` solo agrega `maquina` (sin tilde) a `UPGRADE_ALIASES`; `maquina verde`,
+  `cafe colombiano`, `verguenza`, `sifon` y `corporativos` ya existen en la tabla actual.
 - `explorar` acepta `displayName` normalizado, alias y clave interna.
 
-**Formato de `help`:** español primero y el comando EN entre paréntesis.
+**Formato de `help`:** español primero y el comando EN entre paréntesis. Este bloque
+**reemplaza al de §4.7**: no mantener dos listas.
 
 ```
 === EMPEZAR ACÁ ===
@@ -1090,6 +1107,7 @@ jefe (boss)                      - Estado del jefe
 jueves / bendicion / emergencia  - Feliz Jueves
 roguelike / arriesgar / cubrir / retirarse - Roguelike
 guardar / cargar / reiniciar     - Persistencia
+limpiar / historial (clear/history) - Scrollback y comandos
 creditos / reparar / ayuda
 ```
 
@@ -1106,6 +1124,8 @@ creditos / reparar / ayuda
 | `guardar` | `Guarda la partida en el navegador.` |
 | `cargar` | `Carga la última partida guardada.` |
 | `reiniciar` | `Borra todo. Requiere "reiniciar confirmar".` |
+| `limpiar` | `Limpia el scrollback. No borra la partida.` |
+| `historial` | `Muestra los comandos usados, numerados.` |
 | `explorar` | `Entra a una mazmorra: "explorar sala de reuniones".` |
 | `ir` | `Muévete: "ir norte", "ir sur", "ir este", "ir oeste".` |
 | `salir` | `Sale de la mazmorra.` |
