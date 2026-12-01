@@ -307,6 +307,7 @@ export const DIALOGUES: Dialogue[] = [
 // ── Eventos del Feliz Jueves ──────────────────────────────────────────
 // Serializables: el efecto se describe con `factor` (multiplicador de CPS)
 // o `cooldownFactor`, nunca con funciones.
+// duration en segundos reales (= ticks: 1 tick = 1 s real). Máximo 240 s (G-P1-12).
 export interface ThursdayEventDef {
   name: string;
   type: 'curse' | 'blessing';
@@ -318,15 +319,15 @@ export interface ThursdayEventDef {
 }
 
 export const THURSDAY_EVENTS: ThursdayEventDef[] = [
-  { name: 'Reunión Improvisada', type: 'curse', duration: 1800, factor: 0.5, probability: 0.3, message: '⚠️ Reunión improvisada! -50% producción por 30 min' },
-  { name: 'Mail del Jefe', type: 'curse', duration: 900, cooldownFactor: 2, probability: 0.25, message: '📧 Mail urgente del jefe! Cooldowns duplicados' },
-  { name: 'Café Agotado', type: 'curse', duration: 600, factor: 0.3, probability: 0.2, message: '☕❌ ¡Máquinas rotas! -70% producción por 10 min' },
-  { name: 'Hora Feliz', type: 'blessing', duration: 600, factor: 2.0, probability: 0.15, message: '🎉 ¡Hora Feliz! +100% producción por 10 min' },
-  { name: 'Home Office', type: 'blessing', duration: 1200, factor: 1.5, probability: 0.1, message: '🏠 ¡Home Office! +50% producción por 20 min' }
+  { name: 'Reunión Improvisada', type: 'curse', duration: 240, factor: 0.5, probability: 0.3, message: '⚠️ Reunión improvisada! -50% producción por 30 min' },
+  { name: 'Mail del Jefe', type: 'curse', duration: 180, cooldownFactor: 2, probability: 0.25, message: '📧 Mail urgente del jefe! Cooldowns duplicados' },
+  { name: 'Café Agotado', type: 'curse', duration: 120, factor: 0.3, probability: 0.2, message: '☕❌ ¡Máquinas rotas! -70% producción por 10 min' },
+  { name: 'Hora Feliz', type: 'blessing', duration: 120, factor: 2.0, probability: 0.15, message: '🎉 ¡Hora Feliz! +100% producción por 10 min' },
+  { name: 'Home Office', type: 'blessing', duration: 180, factor: 1.5, probability: 0.1, message: '🏠 ¡Home Office! +50% producción por 20 min' }
 ];
 
 // ── Constantes de juego ───────────────────────────────────────────────
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const MAIL_COOLDOWN_MS = 120000;
 export const WORK_COOLDOWN_MS = 5000;
 export const DONATE_COOLDOWN_MS = 300000;
@@ -335,7 +336,11 @@ export const FIGHT_COOLDOWN_MONSTER_MS = 1000;
 export const FIGHT_COOLDOWN_BOSS_MS = 2000;
 export const MONSTER_DAMAGE_FACTOR = 0.3;
 export const BOSS_DAMAGE_FACTOR = 0.5;
-export const THURSDAY_EVENT_CHECK_INTERVAL = 300;
+// Reloj del Feliz Jueves (design §2.1 / §6): segundos de juego que avanza el reloj
+// por cada tick real de 1 s. 09:00→24:00 = 54.000 s / 30 = 1.800 ticks = 30 min reales.
+export const THURSDAY_TICK_SECONDS = 30;
+// Chequeo de eventos cada 60 ticks (60 s reales): 1.800 ticks / 60 = 30 chequeos por jueves.
+export const THURSDAY_EVENT_CHECK_INTERVAL = 60;
 export const THURSDAY_EVENT_PROBABILITY = 0.4;
 export const THURSDAY_POINT_RETENTION_RATIO = 0.3;
 export const FRIDAY_DURATION_MS = 7200000;
@@ -377,5 +382,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { threshold: 100, key: 'Leyenda de Batalla', stat: 'coffeeStrength', icon: '🛡️' },
   { threshold: 1, key: 'Primer Derrotado', stat: 'defeatedBosses', icon: '🥇' },
   { threshold: 2, key: 'Cazador de Jefes', stat: 'defeatedBosses', icon: '🎯' },
-  { threshold: 3, key: 'Maestro Cafetero', stat: 'defeatedBosses', icon: '🏅' }
+  { threshold: 3, key: 'Maestro Cafetero', stat: 'defeatedBosses', icon: '🏅' },
+  { threshold: 4, key: 'Veterano de Jefes', stat: 'defeatedBosses', icon: '🥈' },
+  { threshold: 5, key: 'Azote de Jefes', stat: 'defeatedBosses', icon: '🥉' },
+  { threshold: 6, key: 'Leyenda Cafetera', stat: 'defeatedBosses', icon: '👑' }
 ];
