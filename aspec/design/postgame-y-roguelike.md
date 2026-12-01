@@ -375,6 +375,19 @@ Próximo hito: nivel {n+1} con {umbral} puntos.
 Si `fridayLevel ≥ 5`, la última línea cambia a:
 `Nivel máximo (5). Cada jueves extra es un Finde de exhibición.`
 
+**Finde activo (`jueves` con `fridayUnlocked = true`):**
+
+```
+🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan {mm}:{ss}
+Favor de Oficina: {fo}/120 | Nivel {n} de Finde
+Al terminar volvés al jueves a las 09:00 con 0 puntos. El nivel {n} se conserva.
+```
+
+La primera línea es la línea de Finde activo; las otras dos completan el panel mientras dura.
+El reloj del jueves está pausado y no se muestran eventos: se limpian al desbloquear el Finde.
+`{mm}:{ss}` es el tiempo restante con dos dígitos (ej. `09:59`); al llegar a 0 el tick cierra el
+Finde y aplica el reset.
+
 **Jueves bloqueado:**
 
 ```
@@ -767,9 +780,23 @@ roguelikeCooldownUntil: number;     // 0
 **Diálogos:** agregar `requiresBosses?: number` a `Dialogue` y filtrar en
 `getLatestDialogueIndex` (los del acto 6 usan 6).
 
-**Logros nuevos:** `Leyenda Cafetera` (6 jefes), `Finde Diamante` (nivel 5 de Finde),
-`Superviviente` (primera victoria roguelike), `Doble o Nada` (victoria con score ≥ 120).
-Los dos últimos requieren una condición especial en `checkAchievements`.
+**Logros de jefes** (la clave interna es el texto visible, como en los existentes):
+
+| Jefes | `key` / texto visible | Estado |
+|---|---|---|
+| 1 | `Primer Derrotado` | existente |
+| 2 | `Cazador de Jefes` | existente |
+| 3 | `Maestro Cafetero` | existente |
+| 4 | `Veterano de Jefes` | nuevo |
+| 5 | `Azote de Jefes` | nuevo |
+| 6 | `Leyenda Cafetera` | nuevo |
+
+No hay slug separado: `ACHIEVEMENTS.key` es la clave y el texto que se muestra. Los tres
+nuevos van con `stat: 'defeatedBosses'` y `threshold` 4, 5 y 6.
+
+**Logros especiales:** `Finde Diamante` (nivel 5 de Finde), `Superviviente` (primera victoria
+roguelike), `Doble o Nada` (victoria con score ≥ 120). Los tres requieren una condición
+especial en `checkAchievements`.
 
 `Doble o Nada` usa **120**, no 140: es el **82,8% del máximo teórico (145)** y se alcanza sin
 la run perfecta. Con 4 riesgos exitosos + 1 opción segura el score queda en 120–130; con 4
