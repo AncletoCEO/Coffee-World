@@ -532,7 +532,7 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
       'roguelike / arriesgar / cubrir / retirarse - Roguelike',
       'guardar / cargar / reiniciar     - Persistencia',
       'limpiar / historial (clear/history) - Scrollback y comandos',
-      'historia / story [N]              - Guion y capítulos',
+      'historia (story) [N]             - Diálogos desbloqueados',
       'creditos / reparar / ayuda'
     ];
     expect(runCommand(createInitialState(), 'help', fixed()).messages).toEqual(expected);
@@ -542,14 +542,14 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
 
   it('help <comando> resuelve alias y usa los textos breves de §9.3', () => {
     const text = (input: string) => runCommand(createInitialState(), input, fixed()).messages.join('\n');
-    expect(text('ayuda comprar')).toBe('Comprá una mejora: "comprar maquina". El costo sube 15% por unidad. "lista mejoras" mostrá el catálogo.');
+    expect(text('ayuda comprar')).toBe('Comprá una mejora: "comprar maquina". El costo sube 15% por unidad. "lista mejoras" muestra el catálogo.');
     expect(text('help comprar')).toBe(text('ayuda comprar'));
     expect(text('ayuda lista mejoras')).toBe('Listá efecto, cantidad, costo y café por punto de cada mejora.');
     expect(text('ayuda reiniciar')).toBe('Borrá todo. Requiere "reiniciar confirmar".');
     expect(text('ayuda mazmorras')).toBe('Listá mazmorras con estado y jefe.');
     expect(text('help donar')).toBe('Doná 100 café por +25% de CPS durante 90 s.');
     expect(text('help reparar')).toBe('Normalizá valores inválidos del estado.');
-    expect(text('ayuda story')).toBe('Mostrá los capítulos desbloqueados de la historia (o un capítulo N).');
+    expect(text('ayuda story')).toBe('Listá o releé los diálogos desbloqueados: "historia" o "historia N".');
     expect(text('ayuda historia')).toBe(text('ayuda story'));
     expect(text('help xyz')).toContain('No conozco');
   });

@@ -284,7 +284,7 @@ const HELP_LINES: readonly string[] = [
   'roguelike / arriesgar / cubrir / retirarse - Roguelike',
   'guardar / cargar / reiniciar     - Persistencia',
   'limpiar / historial (clear/history) - Scrollback y comandos',
-  'historia / story [N]              - Guion y capítulos',
+  'historia (story) [N]             - Diálogos desbloqueados',
   'creditos / reparar / ayuda'
 ];
 
@@ -299,10 +299,10 @@ interface HelpEntry {
 const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['help'], label: 'ayuda', text: 'Mostrá la ayuda. "ayuda comprar" explica un comando puntual.' },
   { keys: ['status'], label: 'estado', text: 'Café, CPS, acto, progreso y jefes derrotados.' },
-  { keys: ['buy'], label: 'comprar', text: 'Comprá una mejora: "comprar maquina". El costo sube 15% por unidad. "lista mejoras" mostrá el catálogo.' },
+  { keys: ['buy'], label: 'comprar', text: 'Comprá una mejora: "comprar maquina". El costo sube 15% por unidad. "lista mejoras" muestra el catálogo.' },
   { keys: ['list upgrades'], label: 'lista mejoras', text: 'Listá efecto, cantidad, costo y café por punto de cada mejora.' },
   { keys: ['list achievements'], label: 'lista logros', text: 'Listá los logros desbloqueados.' },
-  { keys: ['story'], label: 'historia', text: 'Mostrá los capítulos desbloqueados de la historia (o un capítulo N).' },
+  { keys: ['story'], label: 'historia', text: 'Listá o releé los diálogos desbloqueados: "historia" o "historia N".' },
   { keys: ['boss'], label: 'jefe', text: 'Mostrá el jefe activo o el pendiente y a qué mazmorra ir.' },
   { keys: ['save'], label: 'guardar', text: 'Guardá la partida en el navegador.' },
   { keys: ['load'], label: 'cargar', text: 'Cargá la última partida guardada.' },
