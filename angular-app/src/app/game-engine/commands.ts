@@ -113,7 +113,7 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
       return { messages, save: true };
     }
     case 'blessing': return merge(useBlessing(state), { save: true });
-    case 'emergency': return merge(emergencyCoffee(state), { save: true });
+    case 'emergency': return merge(emergencyCoffee(state, ctx.now), { save: true });
     case 'rogue':
     case 'buenf': return merge(enterRoguelikeMode(state), { save: true });
     case 'risk': return merge(processRoguelikeEvent(state, true), { save: true });
