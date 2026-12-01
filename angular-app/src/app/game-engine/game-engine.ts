@@ -24,6 +24,16 @@ import {
   MAIL_COOLDOWN_MS,
   MONSTER_DAMAGE_FACTOR,
   POST_GAME_COMPLETION_FRIDAY_LEVEL,
+  ROGUE_BONUS_CAP,
+  ROGUE_DEFEAT_COOLDOWN_MS,
+  ROGUE_EVENT_DEFS,
+  ROGUE_EVENTS,
+  ROGUE_HIGH_SCORE,
+  ROGUE_HIGH_SCORE_BONUS,
+  ROGUE_MESSAGES,
+  ROGUE_RETIRE_COOLDOWN_MS,
+  ROGUE_START_RESERVE,
+  ROGUE_WIN_BONUS,
   SAVE_VERSION,
   THURSDAY_END,
   THURSDAY_EVENT_CHECK_INTERVAL,
@@ -42,6 +52,8 @@ import {
   type Boss,
   type DungeonDef,
   type DungeonMonster,
+  type RogueOptionDef,
+  type RogueOutcomeDef,
   type Upgrade
 } from './content';
 
@@ -108,7 +120,15 @@ export interface GameState {
   thursdayStats: ThursdayStats;
   roguelikeModeActive: boolean;
   roguelikeRuns: number;
+  roguelikeWins: number;
+  roguelikeDefeats: number;
+  roguelikeRetired: number;
+  roguelikeScore: number;
+  roguelikeResource: number;
+  roguelikeEventIndex: number;
+  roguelikeCooldownUntil: number;
   persistentBonuses: { cps: number };
+  // Deprecado: queda en 1.0 por compatibilidad de saves y no se usa (§3.3).
   nextRunMultiplier: number;
   godMode: boolean;
 }
@@ -178,6 +198,13 @@ export function createInitialState(): GameState {
     thursdayStats: emptyThursdayStats(),
     roguelikeModeActive: false,
     roguelikeRuns: 0,
+    roguelikeWins: 0,
+    roguelikeDefeats: 0,
+    roguelikeRetired: 0,
+    roguelikeScore: 0,
+    roguelikeResource: ROGUE_START_RESERVE,
+    roguelikeEventIndex: 0,
+    roguelikeCooldownUntil: 0,
     persistentBonuses: { cps: 1.0 },
     nextRunMultiplier: 1.0,
     godMode: false
@@ -190,7 +217,9 @@ export function validateGameValues(state: GameState): number {
     'saveVersion', 'coffee', 'totalCoffee', 'cps', 'charisma', 'coffeeStrength',
     'lastMailTime', 'lastWorkTime', 'lastFightTime', 'donateEndTime', 'lastDonateTime',
     'currentDialogueIndex', 'thursdayTime', 'buenFindePoints', 'fridayLevel',
-    'fridayEndTime', 'roguelikeRuns', 'nextRunMultiplier'
+    'fridayEndTime', 'roguelikeRuns', 'nextRunMultiplier', 'roguelikeWins',
+    'roguelikeDefeats', 'roguelikeRetired', 'roguelikeScore', 'roguelikeResource',
+    'roguelikeEventIndex', 'roguelikeCooldownUntil'
   ] as const;
   const previousScalars = scalarKeys.map(key => state[key]);
 
@@ -219,7 +248,15 @@ export function validateGameValues(state: GameState): number {
   state.fridayLevel = normalizeInteger(state.fridayLevel);
   state.fridayEndTime = normalizeInteger(state.fridayEndTime);
   state.roguelikeRuns = normalizeInteger(state.roguelikeRuns);
-  state.nextRunMultiplier = normalizeFloat(state.nextRunMultiplier, 1.0) || 1.0;
+  // Migración v2/v3/v4 → v5: la run arranca con Reserva 80, índice 0 y contadores en 0.
+  state.roguelikeWins = normalizeInteger(state.roguelikeWins);
+  state.roguelikeDefeats = normalizeInteger(state.roguelikeDefeats);
+  state.roguelikeRetired = normalizeInteger(state.roguelikeRetired);
+  state.roguelikeScore = normalizeInteger(state.roguelikeScore);
+  state.roguelikeResource = normalizeInteger(state.roguelikeResource, ROGUE_START_RESERVE);
+  state.roguelikeEventIndex = Math.min(normalizeInteger(state.roguelikeEventIndex), ROGUE_EVENTS);
+  state.roguelikeCooldownUntil = normalizeInteger(state.roguelikeCooldownUntil);
+  state.nextRunMultiplier = 1.0; // deprecado (§3.3)
 
   let fixes = 0;
   for (let i = 0; i < scalarKeys.length; i++) {
@@ -265,6 +302,7 @@ export function validateGameValues(state: GameState): number {
   }
   const previousCpsBonus = state.persistentBonuses.cps;
   state.persistentBonuses.cps = normalizeFloat(state.persistentBonuses.cps, 1.0) || 1.0;
+  applyPermanentBonuses(state); // topa el bonus acumulado en +40% (§3.3)
   if (state.persistentBonuses.cps !== previousCpsBonus) fixes += 1;
   if (!state.thursdayStats || typeof state.thursdayStats !== 'object') {
     state.thursdayStats = emptyThursdayStats();
@@ -1042,43 +1080,141 @@ export function emergencyCoffee(state: GameState, now = Date.now()): ActionResul
   };
 }
 
-// ── Roguelike post-postgame ───────────────────────────────────────────
-export function enterRoguelikeMode(state: GameState): ActionResult {
+// ── Roguelike post-postgame (design §3) ───────────────────────────────
+function formatRogueText(template: string, vars: Record<string, number | string>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key) => (key in vars ? String(vars[key]) : match));
+}
+
+function formatBonusPercent(bonus: number): string {
+  return String(Math.round(bonus * 100));
+}
+
+function describeRogueOutcome(outcome?: RogueOutcomeDef): string {
+  if (!outcome) return 'sin efecto';
+  const parts: string[] = [];
+  if (outcome.reserve !== 0) {
+    parts.push(`${outcome.reserve > 0 ? '+' : '−'}${Math.abs(outcome.reserve)} RR`);
+  }
+  if (outcome.points !== 0) {
+    parts.push(`${outcome.points > 0 ? '+' : '−'}${Math.abs(outcome.points)} PTS`);
+  }
+  return parts.length ? parts.join(' ') : 'sin cambios';
+}
+
+function describeRogueRisk(option: RogueOptionDef): string {
+  const chance = Math.round((option.chance ?? 0) * 100);
+  return `${chance}% ${describeRogueOutcome(option.good)} / ${100 - chance}% ${describeRogueOutcome(option.bad)}`;
+}
+
+// Presentación del evento en curso. TODO(design): §3.2 fija el intro y las etiquetas de cada
+// opción, pero no el formato del encabezado; acá solo se componen esos textos y los números
+// de la tabla (más una línea de datos con Reserva y puntos para poder jugar la run).
+function describeRogueEvent(state: GameState): string[] {
+  const event = ROGUE_EVENT_DEFS[state.roguelikeEventIndex];
+  if (!event) return [];
+  return [
+    `🎮 Evento ${state.roguelikeEventIndex + 1}/${ROGUE_EVENTS} — ${event.name}`,
+    `"${event.intro}"`,
+    `Arriesgar (risk): ${event.risk.label} — ${describeRogueRisk(event.risk)}`,
+    `Cubrirte (safe): ${event.safe.label} — ${describeRogueOutcome(event.safe.outcome)}`,
+    `Reserva: ${state.roguelikeResource} | Puntos: ${state.roguelikeScore}`
+  ];
+}
+
+export function enterRoguelikeMode(state: GameState, now = Date.now()): ActionResult {
   if (!state.postGameCompleted) {
-    return { ok: false, messages: ['❌ Debes completar el post-game para el modo roguelike.'] };
+    return { ok: false, messages: [ROGUE_MESSAGES.locked] };
   }
   if (state.roguelikeModeActive) {
-    return { ok: false, messages: ['⚠️ Ya estás en una run roguelike.'] };
+    return { ok: false, messages: [ROGUE_MESSAGES.active] };
   }
+  if (now < state.roguelikeCooldownUntil) {
+    const seconds = Math.ceil((state.roguelikeCooldownUntil - now) / 1000);
+    return { ok: false, messages: [formatRogueText(ROGUE_MESSAGES.cooldown, { segundos: seconds })] };
+  }
+  // Entrar no paga bonus: solo incrementa `roguelikeRuns` (estadística) y abre la run (§3.3).
   state.roguelikeModeActive = true;
   state.roguelikeRuns += 1;
-  state.nextRunMultiplier = 1 + Math.min(0.5, 0.1 * state.roguelikeRuns);
-  applyPermanentBonuses(state);
-  return { ok: true, messages: [`🎮 Run #${state.roguelikeRuns} iniciada. Bonus CPS x${state.persistentBonuses.cps.toFixed(2)}.`] };
+  state.roguelikeResource = ROGUE_START_RESERVE;
+  state.roguelikeScore = 0;
+  state.roguelikeEventIndex = 0;
+  const messages = ROGUE_MESSAGES.opening.map(line => formatRogueText(line, { n: state.roguelikeRuns }));
+  return { ok: true, messages: [...messages, ...describeRogueEvent(state)] };
 }
 
-export function processRoguelikeEvent(state: GameState, risk: boolean): ActionResult {
-  if (!state.roguelikeModeActive) return { ok: false, messages: ['No hay run roguelike activa.'] };
-  if (risk) {
-    const lost = Math.min(state.coffee, Math.floor(state.coffee * 0.25));
-    state.coffee -= lost;
-    const bonus = 50 * state.nextRunMultiplier;
-    state.buenFindePoints += Math.floor(bonus);
-    return { ok: true, messages: [`🎲 Arriesgaste: -${lost} café, +${Math.floor(bonus)} puntos.`] };
+export function processRoguelikeEvent(
+  state: GameState,
+  risk: boolean,
+  random: () => number = Math.random,
+  now = Date.now()
+): ActionResult {
+  if (!state.roguelikeModeActive) return { ok: false, messages: [ROGUE_MESSAGES.noRun] };
+  const event = ROGUE_EVENT_DEFS[state.roguelikeEventIndex];
+  if (!event) return { ok: false, messages: [ROGUE_MESSAGES.noRun] };
+
+  const option = risk ? event.risk : event.safe;
+  const outcome = risk
+    ? (random() < (option.chance ?? 0) ? option.good : option.bad)
+    : option.outcome;
+  if (!outcome) return { ok: false, messages: [ROGUE_MESSAGES.noRun] };
+
+  // La Reserva es un recurso propio: nunca toca `coffee` ni `totalCoffee` (§3.1).
+  state.roguelikeResource += outcome.reserve;
+  state.roguelikeScore += outcome.points;
+  state.roguelikeEventIndex += 1;
+  const messages = [outcome.message];
+
+  if (state.roguelikeResource <= 0) {
+    state.roguelikeModeActive = false;
+    state.roguelikeDefeats += 1;
+    state.roguelikeCooldownUntil = now + ROGUE_DEFEAT_COOLDOWN_MS;
+    return {
+      ok: true,
+      messages: [...messages, ...ROGUE_MESSAGES.defeat.map(line => formatRogueText(line, { evento: event.name }))]
+    };
   }
-  state.coffee += 20;
-  return { ok: true, messages: ['🛡️ Conservador: +20 café.'] };
+  if (state.roguelikeEventIndex >= ROGUE_EVENTS) {
+    return { ok: true, messages: [...messages, ...closeRoguelikeVictory(state)] };
+  }
+  return { ok: true, messages: [...messages, ...describeRogueEvent(state)] };
 }
 
-export function completeRoguelikeRun(state: GameState): ActionResult {
-  if (!state.roguelikeModeActive) return { ok: false, messages: ['No hay run roguelike activa.'] };
+export function retireRoguelikeRun(state: GameState, now = Date.now()): ActionResult {
+  if (!state.roguelikeModeActive) return { ok: false, messages: [ROGUE_MESSAGES.noRun] };
+  // Retiro voluntario: 0 recompensa y cooldown de 10 min (§3.1 / §3.3).
   state.roguelikeModeActive = false;
-  applyPermanentBonuses(state);
-  return { ok: true, messages: [`🏁 Run completada. Runs totales: ${state.roguelikeRuns}. Bonus CPS x${state.persistentBonuses.cps.toFixed(2)}.`] };
+  state.roguelikeRetired += 1;
+  state.roguelikeCooldownUntil = now + ROGUE_RETIRE_COOLDOWN_MS;
+  // Run cerrada: no queda evento pendiente, el índice queda al final (igual que en la victoria).
+  state.roguelikeEventIndex = ROGUE_EVENTS;
+  return { ok: true, messages: [...ROGUE_MESSAGES.retire] };
+}
+
+// Cierra la run con victoria: es el único punto donde se paga el bonus permanente (§3.3).
+function closeRoguelikeVictory(state: GameState): string[] {
+  state.roguelikeModeActive = false;
+  state.roguelikeWins += 1;
+  const runBonus = state.roguelikeScore >= ROGUE_HIGH_SCORE
+    ? ROGUE_WIN_BONUS + ROGUE_HIGH_SCORE_BONUS
+    : ROGUE_WIN_BONUS;
+  const total = grantRoguelikeBonus(state, runBonus);
+  return ROGUE_MESSAGES.victory.map(line => formatRogueText(line, {
+    rr: state.roguelikeResource,
+    pts: state.roguelikeScore,
+    bonus: formatBonusPercent(runBonus),
+    total: formatBonusPercent(total)
+  }));
+}
+
+function grantRoguelikeBonus(state: GameState, delta: number): number {
+  const accumulated = Math.max(0, state.persistentBonuses.cps - 1) + delta;
+  const total = Math.min(ROGUE_BONUS_CAP, accumulated);
+  state.persistentBonuses.cps = 1 + total;
+  return total;
 }
 
 export function applyPermanentBonuses(state: GameState): void {
-  state.persistentBonuses.cps = 1 + Math.min(1, 0.1 * state.roguelikeRuns);
+  state.persistentBonuses.cps = 1 + Math.min(ROGUE_BONUS_CAP, Math.max(0, state.persistentBonuses.cps - 1));
 }
 
 // ── Serialización ─────────────────────────────────────────────────────
