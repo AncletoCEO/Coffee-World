@@ -39,7 +39,7 @@ Salidas:
 |---|---|
 | `e2e/full-run.spec.ts` | Partida completa, persistencia, fixes de la iteración y probes. |
 | `e2e/transcript.spec.ts` | Mensajes exactos del motor para cada paso manual, con una aserción por bloque. |
-| `e2e/browser-smoke.mjs` | `e2e/artifacts/browser-smoke.json` (rutas relativas). Capturas opt-in con `--screenshots`, fuera del repo. |
+| `e2e/browser-smoke.mjs` | `e2e/artifacts/browser-smoke.json` con `baseCommit` (SHA de develop) y rutas relativas. Capturas opt-in con `--screenshots`, fuera del repo. |
 | `e2e/sim.ts` | El "bot": usa el parser real y el motor real, sin mocks de reglas. |
 
 > El harness reemplaza `Date.now` por un reloj simulado (1 tick de UI = 1 s) y

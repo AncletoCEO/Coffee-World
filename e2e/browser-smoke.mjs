@@ -27,6 +27,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -255,8 +256,23 @@ const readLog = (cdp) =>
 const readHud = (cdp) => evaluate(cdp, `document.querySelector('.status-bar')?.textContent ?? ''`);
 
 // ── Main ──────────────────────────────────────────────────────────────
+/** SHA de develop sobre el que se corre la evidencia. */
+function readGitInfo() {
+  try {
+    const base = execSync('git merge-base HEAD origin/develop', {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return { baseCommit: base.slice(0, 7), baseBranch: 'develop' };
+  } catch {
+    return { baseCommit: null, baseBranch: 'develop' };
+  }
+}
+
 const report = {
   generatedAt: new Date().toISOString(),
+  ...readGitInfo(),
   url: URL_UNDER_TEST,
   distDir: path.relative(repoRoot, distDir),
   browser: null,

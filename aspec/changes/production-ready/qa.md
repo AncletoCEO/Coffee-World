@@ -160,65 +160,77 @@ Leyenda: ✅ cumple · ❌ falla · ⚠️ cumple con observación.
 
 ## 4. Bugs
 
-### 4.1 Abiertos
+Se mantiene la numeración del primer reporte para que el seguimiento sea
+continuo. Estado al `edefcaf`: 9 cerrados, 5 abiertos.
 
-#### B-01 — Post-game inalcanzable
-- **Severidad:** P0 (G-P0-1). **Dueño:** Dev + Design. **Estado:** Abierto (iteración 2).
-- **Pasos:** partida completa + 10 jueves.
-- **Esperado:** llegar a `fridayLevel 5` y `postGameCompleted`.
-- **Obtenido:** `150/1000`, `150`, `225`, `262`, `213`, `153`, `120`, `231`,
-  `219`, `170`. Nunca se desbloquea ni el nivel 1; `rogue` siempre rechaza.
-- **Causa:** puntaje por evento/jueves insuficiente contra `BASE_FRIDAY_POINTS = 1000`
-  (`content.ts`, `game-engine.ts:709`).
-- **Evidencia:** `e2e/full-run.spec.ts` → test “alcanza el post-game…”.
+| ID | Título | Severidad | Dueño | Estado |
+|---|---|---|---|---|
+| B-01 | Post-game inalcanzable (G-P0-1) | P0 | Dev + Design | **Abierto** (iteración 2) |
+| B-02 | Un jueves dura 15 h reales (G-P0-2) | P0 | Dev + Design | **Cerrado** (#26: 30 s/tick, 1.800 ticks = 30 min) |
+| B-03 | Roguelike stub con farmeo (G-P0-3) | P0 | Dev + Design | **Abierto** (iteración 2) |
+| B-04 | El guion no se muestra (G-P0-4) | P0 | Dev | **Cerrado** (#26: mensaje completo + `story`) |
+| B-05 | Vida del boss no persiste (G-P1-7) | P1 | Dev | **Cerrado** (#26: `syncBossHealth`, `200 → 199 → 199`) |
+| B-06 | Avisos con clave interna (G-P1-1) | P1 | Dev + Design | **Abierto** (iteración 2) |
+| B-07 | Feedback falso (G-P1-6) | P1 | Dev | **Cerrado** (#26: `hasSave`, `map`/`exit` reales, `fixnan` valida) |
+| B-08 | Créditos de una línea (G-P1-15) | P1 | Design + Dev | **Abierto** (iteración 2) |
+| B-09 | Mobile `100vh` + 14 px (G-P1-18) | P1 | Dev | **Cerrado** (#25: `100dvh` y 16 px en 390×844) |
+| B-10 | Onboarding sin primer paso (G-P1-17) | P1 | Design | **Abierto** (iteración 2) |
+| B-11 | `jueves` no informa (G-P1-11) | P1 | Dev | **Cerrado** (#26: panel con hora, puntos, eventos y Finde) |
+| B-12 | `reset confirm` duplicado | P2 | Dev | **Abierto** |
+| B-13 | CI sin `pull_request`/`concurrency` (P0-02/P0-03) | P0 pipeline | DevOps | **Cerrado** (#19) |
+| B-14 | `README.md` desactualizado (P1-04) | P1 | Design | **Abierto**: dice 60 tests de Angular; hoy son 65 |
 
-#### B-02 — Roguelike stub con farmeo de bonus
-- **Severidad:** P0 (G-P0-3). **Dueño:** Dev + Design. **Estado:** Abierto.
+### 4.1 Detalle de los abiertos
+
+#### B-01 — Post-game inalcanzable (G-P0-1)
+- **Estado:** Abierto (iteración 2). **Dueño:** Dev + Design.
+- **Esperado:** llegar a `fridayLevel 5` y `postGameCompleted` jugando normal.
+- **Obtenido:** los 10 jueves dan `150, 150, 225, 262, 213, 153, 120, 231, 219, 170`
+  contra `BASE_FRIDAY_POINTS = 1000`. Nunca se desbloquea ni el nivel 1; `rogue`
+  siempre rechaza.
+- **Evidencia:** `e2e/full-run.spec.ts` → “alcanza el post-game…”. No se relaja.
+
+#### B-03 — Roguelike stub con farmeo (G-P0-3)
+- **Estado:** Abierto (iteración 2). **Dueño:** Dev + Design.
 - **Obtenido:** `risk` resta 25 % del café, `safe` regala +20 sin límite, no hay
-  victoria/derrota y `enterRoguelikeMode` aplica el bonus al entrar
-  (`game-engine.ts:905-940`). Entrar/salir 10 veces da ×2 CPS.
-- **Evidencia:** QA-35…QA-38.
+  victoria/derrota y `enterRoguelikeMode` aplica el bonus al entrar.
+  Entrar/salir 10 veces da ×2 CPS.
+- **Evidencia:** QA-35…QA-38. El harness ya aserta `roguelikeWins`,
+  `roguelikeEventIndex` y `bonusAfterEnter === bonusBefore`, así que pasa solo
+  cuando se implemente el design. No se relaja.
 
-#### B-03 — Avisos de boss con clave interna
-- **Severidad:** P1 (G-P1-1). **Dueño:** Dev + Design. **Estado:** Abierto.
+#### B-06 — Avisos de boss con clave interna (G-P1-1)
 - **Obtenido:** `⚔️ ¡Damián Rebelde espera en salaReuniones!`, `Boss pendiente: … en salaReuniones`,
   `dungeons` lista `- salaReuniones`; `explore salaReuniones` es rechazado.
-- **Evidencia:** `e2e/transcript.spec.ts` → acto 1.
 
-#### B-04 — Créditos de una línea
-- **Severidad:** P1 (G-P1-15). **Dueño:** Design + Dev. **Estado:** Abierto.
-- **Obtenido:** `🏆 Ancleto's Coffee World — … ¡Gracias por jugar!` (una línea, sin
-  logro ni transición).
+#### B-08 — Créditos de una línea (G-P1-15)
+- **Obtenido:** `🏆 Ancleto's Coffee World — … ¡Gracias por jugar!` (sin logro ni
+  transición al post-game).
 
-#### B-05 — Onboarding sin primer paso accionable
-- **Severidad:** P1 (G-P1-17). **Dueño:** Design. **Estado:** Abierto.
+#### B-10 — Onboarding sin primer paso accionable (G-P1-17)
 - **Obtenido:** la bienvenida no explica `work` y `help` no tiene "Empezar acá".
 
-#### B-06 — Mensaje duplicado en `reset confirm`
-- **Severidad:** P2. **Dueño:** Dev. **Estado:** Abierto.
+#### B-12 — `reset confirm` duplicado
 - **Obtenido:** comando (`Juego reseteado.`) + servicio (`Juego reseteado. Nueva partida.`).
 
-#### B-07 — Pendientes de iteración 2 (sin regresión nueva)
-G-P1-5 (alias ES), G-P1-9 (combate sin riesgo), G-P1-10 (diálogo de acto antes
-del boss), G-P1-12 (maldiciones apiladas), G-P1-13 (moneda única), G-P1-14
-(sin offline). Siguen abiertos según `CONTRACT.md`.
+#### B-14 — `README.md` desactualizado (P1-04)
+- **Obtenido:** `README.md:77` dice “Angular: 60 tests”; la medición es 65/65.
 
-### 4.2 Cerrados y verificados por QA en esta iteración
+### 4.2 Cerrados y verificados por QA
 
-| Bug | Cómo se verificó | Evidencia |
+| ID | Bug | Cómo se verificó |
 |---|---|---|
-| G-P0-2 jueves de 15 h | 1.800 ticks de 30 s = 30 min | QA-55: `simSeconds = 1800` |
-| G-P0-4 guion no se muestra | Mensaje completo en el tick + `story N` | QA-54 |
-| G-P1-2 sin historial/autocompletado | Cubierto por tests de #25 (fuera del harness E2E) | `npm test` 65/65 |
-| G-P1-3 scrollback no sigue el tick | Ídem | `npm test` 65/65 |
-| G-P1-4 HUD con CPS base | Ídem | `npm test` 65/65 |
-| G-P1-6 feedback falso | `load` sin save + `map`/`exit` reales | QA-23 |
-| G-P1-7 vida del boss | `200 → 199 → 199` tras save/load | QA-24 |
-| G-P1-8 monstruo pegado | Vida por tile y limpieza al salir | QA-56 |
-| G-P1-11 panel del jueves | Panel completo con hora, puntos, eventos y Finde | QA-28 |
-| G-P1-16 logros contaminados | Cubierto por #26 (fuera del harness) | `npm test` 47/47 |
-| G-P1-18 mobile | `100dvh` y 16 px en 390×844 | QA-47/48 |
-| P0-02/P0-03 pipeline | `concurrency`, `pull_request`, `workflow_dispatch` | QA-52/53 |
+| B-02 | G-P0-2 jueves de 15 h | 1.800 ticks de 30 s = 30 min (`simSeconds = 1800`) |
+| B-04 | G-P0-4 guion | Mensaje completo en el tick + `story 2` (QA-54) |
+| B-05 | G-P1-7 vida del boss | `200 → 199 → 199` tras save/load y re-entrada (QA-24) |
+| B-07 | G-P1-6 feedback falso | `load` sin save, `map`/`exit` reales y `fixnan` que corrige NaN (QA-23) |
+| B-09 | G-P1-18 mobile | `100dvh` y 16 px en 390×844 (QA-47/48) |
+| B-11 | G-P1-11 panel del jueves | Panel completo con hora, puntos, eventos y Finde (QA-28) |
+| B-13 | P0-02/P0-03 pipeline | `pull_request`, `concurrency`, `workflow_dispatch` (QA-52/53) |
+
+Además quedaron verdes por tests de #25/#26 (fuera del harness E2E): G-P1-2
+(historial/autocompletado), G-P1-3 (autoscroll), G-P1-4 (HUD con CPS efectivo),
+G-P1-8 (monstruo por tile, también cubierto por QA-56) y G-P1-16 (logros).
 
 ---
 
@@ -246,12 +258,12 @@ con cualquier semilla porque el puntaje por ciclo queda muy por debajo de 1.000.
 
 | Compuerta | Veredicto | Condición para pasar |
 |---|---|---|
-| Partida completa de principio a fin | **RECHAZADO** | Cerrar B-01 y B-02 (P0, iteración 2) |
+| Partida completa de principio a fin | **RECHAZADO** | Cerrar B-01 y B-03 (P0, iteración 2) |
 | Persistencia | **APROBADO** | — |
 | Navegador desktop | **APROBADO** | — |
 | Navegador mobile | **APROBADO** | Confirmación en dispositivo real |
 | Pipeline | **APROBADO** | — |
-| Créditos / onboarding | **RECHAZADO** | B-03/B-04/B-05 (textos, iteración 2) |
+| Créditos / onboarding | **RECHAZADO** | B-06/B-08/B-10/B-14 (textos, iteración 2) |
 
 **QA no aprueba el cierre de la iteración 2 todavía.** Todo lo que se mergeó en
 #25, #26 y #19 quedó verificado y verde en el harness. Quedan exactamente los dos
