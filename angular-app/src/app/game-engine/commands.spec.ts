@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { runCommand } from './commands';
+import { CANONICAL_COMMANDS, COMMAND_ALIASES, runCommand } from './commands';
 import { createInitialState, deserializeState, GameState, serializeState } from './game-engine';
 import { DEV_SECRET, DIALOGUES } from './content';
 
@@ -223,7 +223,23 @@ describe('CLI commands (Fase 5)', () => {
   it('load con partida guardada carga de verdad', () => {
     const out = runCommand(createInitialState(), 'load', ctx(false, () => true));
     expect(out.load).toBe(true);
-    expect(out.messages.join(' ')).toContain('Partida cargada');
+    // El banner lo arma el servicio después de cargar, para mostrar el save y no el estado previo.
+    expect(out.messages).toEqual([]);
+  });
+
+  it('todos los comandos canónicos y alias de §9.3 resuelven sin caer en el default', () => {
+    const names = [...CANONICAL_COMMANDS, ...Object.keys(COMMAND_ALIASES), 'lista', 'listar', 'mejoras', 'logros'];
+    for (const name of names) {
+      const out = runCommand(createInitialState(), name, ctx(false, () => true));
+      expect(out.messages.join(' '), `"${name}" no debería ser desconocido`).not.toContain('No conozco');
+    }
+  });
+
+  it('thursday y su alias en español despachan al mismo comando', () => {
+    const english = runCommand(createInitialState(), 'thursday', ctx(false, () => true));
+    const spanish = runCommand(createInitialState(), 'jueves', ctx(false, () => true));
+    expect(english.messages.join(' ')).not.toContain('No conozco');
+    expect(english.messages).toEqual(spanish.messages);
   });
 
   it('exit fuera de mazmorra no miente', () => {

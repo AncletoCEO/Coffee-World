@@ -113,6 +113,7 @@ export const COMMAND_ALIASES: Readonly<Record<string, string>> = {
   atacar: 'fight',
   bendicion: 'blessing',
   emergencia: 'emergency',
+  thursday: 'jueves',
   roguelike: 'rogue',
   incursion: 'rogue',
   arriesgar: 'risk',
@@ -198,7 +199,8 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
       if (ctx.hasSave && !ctx.hasSave()) {
         return { messages: ['💾 No hay partida guardada. Escribí "save" para crear una.'] };
       }
-      return { messages: describeLoadedGame(state), load: true };
+      // El banner lo arma el servicio después de cargar, para mostrar el save y no el estado previo.
+      return { messages: [], load: true };
     case 'reset': return reset(target);
     case 'story': return story(state, target);
     case 'explore': return explore(state, target);
@@ -348,8 +350,12 @@ function findHelpEntry(target: string): HelpEntry | undefined {
 }
 
 function history(entries: readonly string[]): CommandResult {
-  if (!entries.length) return { messages: ['Sin comandos en el historial.'] };
-  return { messages: entries.map((command, index) => `${index + 1}  ${command}`) };
+  // El comando en curso ya está en el historial: no se lista a sí mismo (§9.3).
+  const previous = entries.length && resolveCommand(entries[entries.length - 1]).command === 'history'
+    ? entries.slice(0, -1)
+    : entries;
+  if (!previous.length) return { messages: ['Sin comandos en el historial.'] };
+  return { messages: previous.map((command, index) => `${index + 1}  ${command}`) };
 }
 
 // ── Estado ────────────────────────────────────────────────────────────

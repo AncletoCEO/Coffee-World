@@ -1077,7 +1077,7 @@ export function unlockFriday(state: GameState, now = Date.now()): string[] {
 function checkPostGameCompletion(state: GameState): string[] {
   if (!state.postGameCompleted && state.fridayLevel >= POST_GAME_COMPLETION_FRIDAY_LEVEL) {
     state.postGameCompleted = true;
-    return ['🏆 ¡HAS COMPLETADO EL POST-GAME! Escribe "rogue" para el modo roguelike.'];
+    return ['🏆 ¡HAS COMPLETADO EL POST-GAME! Escribí "rogue" para el modo roguelike.'];
   }
   return [];
 }

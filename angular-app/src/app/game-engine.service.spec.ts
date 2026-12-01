@@ -165,6 +165,28 @@ describe('GameEngineService — onboarding (§4.6)', () => {
     ]);
     localStorage.clear();
   });
+
+  it('el banner de load muestra el save cargado y no el estado previo', () => {
+    localStorage.clear();
+    const saved = createInitialState();
+    saved.coffee = 777;
+    saved.cps = 5;
+    saved.defeatedBosses = ['Damián Rebelde'];
+    saved.totalCoffee = 5000;
+    localStorage.setItem('coffee-world-state', serializeState(saved));
+
+    const service = injectEngine();
+    service.log.set([]);
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({ ...service.state, coffee: 1, cps: 0 });
+
+    const messages = service.execute('load').join(' ');
+
+    expect(messages).toContain('Café: 777');
+    expect(messages).toContain('Acto 2: Crisis');
+    expect(messages).not.toContain('Café: 1 ');
+    localStorage.clear();
+  });
 });
 
 describe('GameEngineService — progreso offline (§9.2)', () => {

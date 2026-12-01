@@ -89,12 +89,14 @@ export class GameEngineService implements OnDestroy {
       history
     });
     this.applyResult(result);
+    // `load` ya recargó el estado: el banner se arma acá para mostrar el save cargado.
+    const messages = result.load ? [...result.messages, ...describeLoadedGame(this.state)] : result.messages;
     if (result.clearLog) {
       this.log.set([]);
     } else {
-      this.pushLog(result.messages);
+      this.pushLog(messages);
     }
-    return result.messages;
+    return messages;
   }
 
   tick(now = Date.now()): void {
