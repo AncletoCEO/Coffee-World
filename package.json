@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:angular": "cd angular-app && npm test -- --watch=false",
+    "test:e2e": "vitest run --config e2e/vitest.config.ts",
     "verify:deploy": "node scripts/verify-deploy.mjs",
     "coverage": "vitest run --coverage"
   },
