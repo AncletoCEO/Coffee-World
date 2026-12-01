@@ -8,7 +8,7 @@ describe('GameEngineService', () => {
   let stateService: GameStateService;
 
   beforeEach(() => {
-    localStorage.clear();
+    globalThis.localStorage?.clear();
     TestBed.configureTestingModule({
       providers: [GameEngineService]
     });

@@ -4,6 +4,9 @@
   "type": "module",
   "description": "¡Construye tu imperio cafetero! El juego incremental de Ancleto, el mejor CEO del mundo.",
   "main": "angular-app/src/main.ts",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "start": "cd angular-app && npm start",
     "dev": "cd angular-app && npm start",
