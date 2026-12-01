@@ -74,7 +74,8 @@
               "src/test-setup.ts"
             ],
             "exclude": [
-              "src/app/game-engine/**"
+              "src/app/game-engine/commands.spec.ts",
+              "src/app/game-engine/game-engine.spec.ts"
             ]
           }
         }
