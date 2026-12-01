@@ -9,17 +9,36 @@ on:
 permissions:
   contents: write
 
+# Un bump a la vez. Además, el commit que genera este workflow lleva
+# [skip-version] y [skip ci]: aunque el push deje de usar GITHUB_TOKEN
+# (que no re-dispara workflows), no puede entrar en loop.
+concurrency:
+  group: auto-version
+  cancel-in-progress: false
+
 jobs:
   update-version:
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip-version]')
-    
+    timeout-minutes: 10
+    if: >-
+      github.actor != 'github-actions[bot]' &&
+      !contains(github.event.head_commit.message, '[skip-version]')
+
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         token: ${{ secrets.GITHUB_TOKEN }}
         fetch-depth: 0
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+        cache: 'npm'
+        cache-dependency-path: |
+          package-lock.json
+          angular-app/package-lock.json
 
     - name: Get commit count for version
       id: version
@@ -27,21 +46,26 @@ jobs:
         # Usar el número de commits como versión patch
         COMMIT_COUNT=$(git rev-list --count HEAD)
         NEW_VERSION="2.1.$COMMIT_COUNT"
-        echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
+        echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
         echo "Nueva versión calculada: v$NEW_VERSION"
 
     - name: Update version in files
       run: |
-        # Actualizar package.json (raíz y app Angular)
-        sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"${{ steps.version.outputs.version }}\"/g" package.json
-        sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"${{ steps.version.outputs.version }}\"/g" angular-app/package.json
-        
-        echo "✅ Archivos actualizados con versión v${{ steps.version.outputs.version }}"
+        # npm version escribe package.json y package-lock.json de la raíz
+        # (sin tag ni commit); update-version.js sincroniza la app Angular.
+        npm version "${{ steps.version.outputs.version }}" --no-git-tag-version --allow-same-version
+        node update-version.js
+        cd angular-app
+        npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
     - name: Commit and push version updates
       run: |
         git config --local user.email "action@github.com"
         git config --local user.name "GitHub Action"
-        git add package.json angular-app/package.json
-        git commit -m "🔖 Auto-update version to v${{ steps.version.outputs.version }}" || echo "No changes to commit"
+        git add package.json package-lock.json angular-app/package.json angular-app/package-lock.json
+        if git diff --cached --quiet; then
+          echo "Sin cambios de versión: no se commitea"
+          exit 0
+        fi
+        git commit -m "chore(release): v${{ steps.version.outputs.version }} [skip-version] [skip ci]"
         git push

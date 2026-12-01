@@ -10,8 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:angular": "cd angular-app && npm test -- --watch=false",
-    "coverage": "vitest run --coverage",
-    "version": "2.1.128"
+    "coverage": "vitest run --coverage"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^1.6.1",
