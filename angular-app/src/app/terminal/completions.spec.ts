@@ -15,7 +15,7 @@ describe('COMMANDS_COMPLETIONS', () => {
 describe('complete', () => {
   it('completa el primer token contra los comandos (canónicos y alias)', () => {
     expect(complete('exp', state)).toEqual(['explorar', 'explore']);
-    expect(complete('his', state)).toEqual(['historial', 'history']);
+    expect(complete('his', state)).toEqual(['historia', 'historial', 'history']);
   });
 
   it('devuelve varias coincidencias cuando el prefijo es ambiguo', () => {

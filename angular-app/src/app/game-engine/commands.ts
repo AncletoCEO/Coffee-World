@@ -125,6 +125,7 @@ export const COMMAND_ALIASES: Readonly<Record<string, string>> = {
   terminar: 'endrun',
   limpiar: 'clear',
   historial: 'history',
+  historia: 'story',
   creditos: 'credits',
   reparar: 'fixnan'
 };
@@ -283,6 +284,7 @@ const HELP_LINES: readonly string[] = [
   'roguelike / arriesgar / cubrir / retirarse - Roguelike',
   'guardar / cargar / reiniciar     - Persistencia',
   'limpiar / historial (clear/history) - Scrollback y comandos',
+  'historia (story) [N]             - Diálogos desbloqueados',
   'creditos / reparar / ayuda'
 ];
 
@@ -295,35 +297,36 @@ interface HelpEntry {
 
 // Textos breves de §9.3, literales.
 const HELP_ENTRIES: readonly HelpEntry[] = [
-  { keys: ['help'], label: 'ayuda', text: 'Muestra la ayuda. "ayuda comprar" explica un comando puntual.' },
+  { keys: ['help'], label: 'ayuda', text: 'Mostrá la ayuda. "ayuda comprar" explica un comando puntual.' },
   { keys: ['status'], label: 'estado', text: 'Café, CPS, acto, progreso y jefes derrotados.' },
-  { keys: ['buy'], label: 'comprar', text: 'Compra una mejora: "comprar maquina". El costo sube 15% por unidad. "lista mejoras" muestra el catálogo.' },
-  { keys: ['list upgrades'], label: 'lista mejoras', text: 'Lista efecto, cantidad, costo y café por punto de cada mejora.' },
-  { keys: ['list achievements'], label: 'lista logros', text: 'Lista los logros desbloqueados.' },
-  { keys: ['boss'], label: 'jefe', text: 'Muestra el jefe activo o el pendiente y a qué mazmorra ir.' },
-  { keys: ['save'], label: 'guardar', text: 'Guarda la partida en el navegador.' },
-  { keys: ['load'], label: 'cargar', text: 'Carga la última partida guardada.' },
-  { keys: ['reset'], label: 'reiniciar', text: 'Borra todo. Requiere "reiniciar confirmar".' },
-  { keys: ['clear'], label: 'limpiar', text: 'Limpia el scrollback. No borra la partida.' },
-  { keys: ['history'], label: 'historial', text: 'Muestra los comandos usados, numerados.' },
-  { keys: ['explore'], label: 'explorar', text: 'Entra a una mazmorra: "explorar sala de reuniones".' },
-  { keys: ['go'], label: 'ir', text: 'Muévete: "ir norte", "ir sur", "ir este", "ir oeste".' },
-  { keys: ['exit'], label: 'salir', text: 'Sale de la mazmorra.' },
-  { keys: ['map'], label: 'mapa', text: 'Dibuja el mapa de la mazmorra.' },
-  { keys: ['dungeons'], label: 'mazmorras', text: 'Lista mazmorras con estado y jefe.' },
-  { keys: ['mail'], label: 'correo', text: 'Manda un correo corporativo por café (cooldown 120 s).' },
-  { keys: ['work'], label: 'trabajar', text: 'Gana café a mano (cooldown 5 s).' },
-  { keys: ['donate'], label: 'donar', text: 'Dona 100 café por +25% de CPS durante 90 s.' },
-  { keys: ['fight'], label: 'pelear', text: 'Ataca al enemigo o jefe activo.' },
-  { keys: ['jueves'], label: 'jueves', text: 'Activa o consulta el Feliz Jueves.' },
-  { keys: ['blessing'], label: 'bendicion', text: 'Gasta 30 FO en ×2 CPS por 10 min (1 activa).' },
-  { keys: ['emergency'], label: 'emergencia', text: 'Gasta 20 FO en café inmediato (cooldown 5 min).' },
-  { keys: ['rogue'], label: 'roguelike', text: 'Inicia una partida de 5 eventos.' },
-  { keys: ['risk'], label: 'arriesgar', text: 'Resuelve el evento actual arriesgando Reserva.' },
-  { keys: ['safe'], label: 'cubrir', text: 'Resuelve el evento actual gastando Reserva.' },
-  { keys: ['endrun'], label: 'retirarse', text: 'Abandona la partida sin recompensa (cooldown 10 min).' },
-  { keys: ['credits'], label: 'creditos', text: 'Muestra los créditos si completaste la historia.' },
-  { keys: ['fixnan'], label: 'reparar', text: 'Normaliza valores inválidos del estado.' }
+  { keys: ['buy'], label: 'comprar', text: 'Comprá una mejora: "comprar maquina". El costo sube 15% por unidad. "lista mejoras" muestra el catálogo.' },
+  { keys: ['list upgrades'], label: 'lista mejoras', text: 'Listá efecto, cantidad, costo y café por punto de cada mejora.' },
+  { keys: ['list achievements'], label: 'lista logros', text: 'Listá los logros desbloqueados.' },
+  { keys: ['story'], label: 'historia', text: 'Listá o releé los diálogos desbloqueados: "historia" o "historia N".' },
+  { keys: ['boss'], label: 'jefe', text: 'Mostrá el jefe activo o el pendiente y a qué mazmorra ir.' },
+  { keys: ['save'], label: 'guardar', text: 'Guardá la partida en el navegador.' },
+  { keys: ['load'], label: 'cargar', text: 'Cargá la última partida guardada.' },
+  { keys: ['reset'], label: 'reiniciar', text: 'Borrá todo. Requiere "reiniciar confirmar".' },
+  { keys: ['clear'], label: 'limpiar', text: 'Limpiá el scrollback. No borra la partida.' },
+  { keys: ['history'], label: 'historial', text: 'Mostrá los comandos usados, numerados.' },
+  { keys: ['explore'], label: 'explorar', text: 'Entrá a una mazmorra: "explorar sala de reuniones".' },
+  { keys: ['go'], label: 'ir', text: 'Movete: "ir norte", "ir sur", "ir este", "ir oeste".' },
+  { keys: ['exit'], label: 'salir', text: 'Salí de la mazmorra.' },
+  { keys: ['map'], label: 'mapa', text: 'Dibujá el mapa de la mazmorra.' },
+  { keys: ['dungeons'], label: 'mazmorras', text: 'Listá mazmorras con estado y jefe.' },
+  { keys: ['mail'], label: 'correo', text: 'Mandá un correo corporativo por café (cooldown 120 s).' },
+  { keys: ['work'], label: 'trabajar', text: 'Ganá café a mano (cooldown 5 s).' },
+  { keys: ['donate'], label: 'donar', text: 'Doná 100 café por +25% de CPS durante 90 s.' },
+  { keys: ['fight'], label: 'pelear', text: 'Atacá al enemigo o jefe activo.' },
+  { keys: ['jueves'], label: 'jueves', text: 'Activá o consultá el Feliz Jueves.' },
+  { keys: ['blessing'], label: 'bendicion', text: 'Gastá 30 FO en ×2 CPS por 10 min (1 activa).' },
+  { keys: ['emergency'], label: 'emergencia', text: 'Gastá 20 FO en café inmediato (cooldown 5 min).' },
+  { keys: ['rogue'], label: 'roguelike', text: 'Iniciá una partida de 5 eventos.' },
+  { keys: ['risk'], label: 'arriesgar', text: 'Resolvé el evento actual arriesgando Reserva.' },
+  { keys: ['safe'], label: 'cubrir', text: 'Resolvé el evento actual gastando Reserva.' },
+  { keys: ['endrun'], label: 'retirarse', text: 'Abandoná la partida sin recompensa (cooldown 10 min).' },
+  { keys: ['credits'], label: 'creditos', text: 'Mostrá los créditos si completaste la historia.' },
+  { keys: ['fixnan'], label: 'reparar', text: 'Normalizá valores inválidos del estado.' }
 ];
 
 // Nombres recomendados (ES) para el autocompletado de `help <comando>`.
