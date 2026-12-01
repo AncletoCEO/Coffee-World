@@ -197,7 +197,13 @@ async function evaluate(cdp, expression) {
     returnByValue: true,
     awaitPromise: true,
   });
-  if (exceptionDetails) throw new Error(`evaluate falló: ${exceptionDetails.text}`);
+  if (exceptionDetails) {
+    fs.mkdirSync(ARTIFACTS, { recursive: true });
+    fs.writeFileSync(path.join(ARTIFACTS, 'last-expression.txt'), expression);
+    throw new Error(
+      `evaluate falló: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`,
+    );
+  }
   return result.value;
 }
 
@@ -400,6 +406,16 @@ try {
         try { visit(sheet.cssRules); } catch { /* hoja cross-origin */ }
       }
 
+      // Fallback por si el navegador no expone cssRules: leer el texto de los
+      // <style> que Angular inyecta para el host del terminal.
+      const hostStyleText = hostAttribute
+        ? Array.from(document.querySelectorAll('style'))
+            .map((style) => style.textContent || '')
+            .filter((text) => text.includes('[' + hostAttribute + ']'))
+            .join('\\n')
+        : '';
+      const dvhInStyleText = hostStyleText.includes('dvh') || hostStyleText.includes('svh');
+
       return {
         innerHeight: window.innerHeight,
         visualViewportHeight: window.visualViewport ? window.visualViewport.height : null,
@@ -408,6 +424,7 @@ try {
         promptVisible: prompt.bottom <= window.innerHeight + 1 && prompt.top >= 0,
         hostHeight: host.height,
         declaredHeights,
+        dvhInStyleText,
         hostAttribute,
         inputFontSize: input.fontSize,
         docScrollHeight: document.documentElement.scrollHeight,
@@ -422,16 +439,17 @@ try {
     `font-size: ${mobile.inputFontSize}`,
   );
   const heightDeclarations = (mobile.declaredHeights ?? []).map((entry) => entry.height);
+  const declaresDvh = heightDeclarations.some((value) => /(dvh|svh)/.test(value)) || mobile.dvhInStyleText === true;
   check(
     'alto del host declarado con dvh/svh (no 100vh fijo)',
-    heightDeclarations.some((value) => /(dvh|svh)/.test(value)),
-    heightDeclarations.length
-      ? `declaraciones: ${heightDeclarations.join(', ')}`
+    declaresDvh,
+    heightDeclarations.length || mobile.dvhInStyleText
+      ? `declaraciones cssRules: ${heightDeclarations.join(', ') || 'ninguna'} | style inline con dvh: ${mobile.dvhInStyleText}`
       : 'no se encontró una regla de height para app-terminal',
   );
   report.keyboardNote =
     'El teclado virtual real no se puede emular con CDP headless: al achicar el device metrics también achica el layout viewport, así que el prompt "seguiría visible". ' +
-    'Por eso la verificación es por causa raíz (dvh y font-size 14px) y queda pendiente la pasada manual en iOS/Android que pide G-P1-18.';
+    'Por eso la verificación es por causa raíz (dvh y font-size) y queda pendiente la pasada manual en iOS/Android que pide G-P1-18.';
 
   if (SAVE_SCREENSHOTS) {
     const mobileShot = await cdp.send('Page.captureScreenshot', { format: 'png' });

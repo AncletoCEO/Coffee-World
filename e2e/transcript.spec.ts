@@ -86,6 +86,10 @@ describe('Transcripción del protocolo manual', () => {
       show('save', save.messages);
       const load = sim.cmdResult('load');
       show('load (con partida)', load.messages);
+      const empty = new CoffeeWorldSim(2);
+      const loadEmpty = empty.cmdResult('load');
+      show('load (sin partida)', loadEmpty.messages);
+      empty.dispose();
       const resetAsk = sim.cmdResult('reset');
       show('reset (sin confirm)', resetAsk.messages);
       const resetConfirm = sim.cmdResult('reset confirm');
@@ -93,6 +97,7 @@ describe('Transcripción del protocolo manual', () => {
 
       expect(save.save).toBe(true);
       expect(load.load).toBe(true);
+      expect(loadEmpty.load).toBeFalsy();
       expect(resetAsk.reset).toBeFalsy();
       expect(resetConfirm.reset).toBe(true);
     } finally {
@@ -118,6 +123,8 @@ describe('Transcripción del protocolo manual', () => {
       show('rogue sin post-game', rogue);
 
       expect(activate.save).toBe(true);
+      expect(activate.messages.join('\n')).toContain('FELIZ JUEVES');
+      expect(activate.messages.join('\n')).toContain('Buen Finde:');
       expect(status.join(' ')).toContain('Jueves');
       expect(rogue.join(' ')).toContain('post-game');
       expect(sim.state.thursdayModeUnlocked).toBe(true);
@@ -139,6 +146,8 @@ describe('Transcripción del protocolo manual', () => {
 
       // Estable antes y después del fix: la historia se anuncia por título.
       expect(narrated.join(' ')).toContain(dialogue.title);
+      // G-P0-4 (mergeado en #26): el mensaje completo también se imprime.
+      expect(messageShown).toBe(true);
     } finally {
       sim.dispose();
     }

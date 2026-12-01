@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T15:36:43.542Z",
+  "generatedAt": "2026-12-01T15:47:09.685Z",
   "url": "http://127.0.0.1:8123/Coffee-World/",
   "distDir": "angular-app\\dist\\angular-app\\browser",
   "browser": "Edg/158.0.4370.45",
@@ -17,7 +17,7 @@
     {
       "name": "`help` responde en la terminal",
       "pass": true,
-      "detail": "> help | === COMANDOS === | status                     - Estadísticas | list upgrades|achievements - Listar | buy [upgrade]              - Comprar mejora | work / mail / donate       - Acciones de café | dungeons                   - Mazmorras disponibles | explore [dungeon]          - Entrar a mazmorra | go north|south|east|west   - Moverse | map / fight / exit         - Mapa, atacar, salir | jueves / blessing / emergency - Feliz Jueves | rogue / risk / safe / endrun - Roguelike | save / load / reset confirm - Persistencia | credits / fixnan / help"
+      "detail": "=== COMANDOS === | status                     - Estadísticas | list upgrades|achievements - Listar | buy [upgrade]              - Comprar mejora | work / mail / donate       - Acciones de café | dungeons                   - Mazmorras disponibles | explore [dungeon]          - Entrar a mazmorra | go north|south|east|west   - Moverse | map / fight / exit         - Mapa, atacar, salir | story [N]                  - Guion: lista o relee diálogos | jueves / blessing / emergency - Feliz Jueves | rogue / risk / safe / endrun - Roguelike | save / load / reset confirm - Persistencia | credits / fixnan / help"
     },
     {
       "name": "`status` responde con estadísticas",
@@ -52,17 +52,17 @@
     {
       "name": "en 390x844 el prompt queda dentro del viewport",
       "pass": true,
-      "detail": "{\"innerHeight\":844,\"visualViewportHeight\":844,\"promptTop\":802,\"promptBottom\":832,\"promptVisible\":true,\"hostHeight\":\"844px\",\"declaredHeights\":[{\"selector\":\"[_nghost-ng-c1327964947]\",\"height\":\"100vh\"}],\"hostAttribute\":\"_nghost-ng-c1327964947\",\"inputFontSize\":\"14px\",\"docScrollHeight\":844}"
+      "detail": "{\"innerHeight\":844,\"visualViewportHeight\":844,\"promptTop\":802,\"promptBottom\":832,\"promptVisible\":true,\"hostHeight\":\"844px\",\"declaredHeights\":[{\"selector\":\"[_nghost-ng-c3910623528]\",\"height\":\"100dvh\"}],\"dvhInStyleText\":true,\"hostAttribute\":\"_nghost-ng-c3910623528\",\"inputFontSize\":\"16px\",\"docScrollHeight\":844}"
     },
     {
       "name": "input con font-size >= 16px (evita zoom iOS)",
-      "pass": false,
-      "detail": "font-size: 14px"
+      "pass": true,
+      "detail": "font-size: 16px"
     },
     {
       "name": "alto del host declarado con dvh/svh (no 100vh fijo)",
-      "pass": false,
-      "detail": "declaraciones: 100vh"
+      "pass": true,
+      "detail": "declaraciones cssRules: 100dvh | style inline con dvh: true"
     },
     {
       "name": "assets del build servidos bajo /Coffee-World/ sin 404",
@@ -91,15 +91,16 @@
     "hostHeight": "844px",
     "declaredHeights": [
       {
-        "selector": "[_nghost-ng-c1327964947]",
-        "height": "100vh"
+        "selector": "[_nghost-ng-c3910623528]",
+        "height": "100dvh"
       }
     ],
-    "hostAttribute": "_nghost-ng-c1327964947",
-    "inputFontSize": "14px",
+    "dvhInStyleText": true,
+    "hostAttribute": "_nghost-ng-c3910623528",
+    "inputFontSize": "16px",
     "docScrollHeight": 844
   },
   "screenshots": [],
-  "verdict": "RECHAZADO",
-  "keyboardNote": "El teclado virtual real no se puede emular con CDP headless: al achicar el device metrics también achica el layout viewport, así que el prompt \"seguiría visible\". Por eso la verificación es por causa raíz (dvh y font-size 14px) y queda pendiente la pasada manual en iOS/Android que pide G-P1-18."
+  "verdict": "APROBADO",
+  "keyboardNote": "El teclado virtual real no se puede emular con CDP headless: al achicar el device metrics también achica el layout viewport, así que el prompt \"seguiría visible\". Por eso la verificación es por causa raíz (dvh y font-size) y queda pendiente la pasada manual en iOS/Android que pide G-P1-18."
 }

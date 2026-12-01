@@ -301,6 +301,8 @@ export class CoffeeWorldSim {
       if (this.state.currentDialogueIndex > previousDialogue) {
         const dialogue = DIALOGUES[this.state.currentDialogueIndex];
         messages.push(`📧 Nueva historia: "${dialogue.title}" (${dialogue.narrator}).`);
+        // Igual que el servicio: el guion completo se imprime (G-P0-4).
+        messages.push(...dialogue.message.split('\n'));
       }
       const act = getCurrentAct(this.state);
       if (act > this.lastAct) {

@@ -12,8 +12,8 @@
  *   npx.cmd vitest run --config e2e/vitest.config.ts
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ACTS, INITIAL_BOSSES, POST_GAME_COMPLETION_FRIDAY_LEVEL, SAVE_VERSION } from '../angular-app/src/app/game-engine/content';
-import { deserializeState, serializeState } from '../angular-app/src/app/game-engine/game-engine';
+import { ACTS, DIALOGUES, INITIAL_BOSSES, POST_GAME_COMPLETION_FRIDAY_LEVEL, SAVE_VERSION, THURSDAY_TICK_SECONDS } from '../angular-app/src/app/game-engine/content';
+import { deserializeState, getThursdayClock, serializeState } from '../angular-app/src/app/game-engine/game-engine';
 import { CoffeeWorldSim, FullRunReport, runFullGame } from './sim';
 
 const SEED = 20261201;
@@ -220,6 +220,75 @@ describe('Persistencia (serializeState/deserializeState reales)', () => {
       expect(migrated.fridayLevel).toBe(2);
       expect(migrated.roguelikeWins ?? 0).toBe(0);
       expect(migrated.roguelikeEventIndex ?? 0).toBe(0);
+    } finally {
+      sim.dispose();
+    }
+  });
+});
+
+describe('Motor — fixes de la iteración 1 (G-P1-8, G-P0-4, G-P0-2/G-P1-11)', () => {
+  it('G-P1-8: el monstruo conserva la vida por tile y no se ataca desde lejos', () => {
+    const sim = new CoffeeWorldSim(19);
+    try {
+      sim.state.totalCoffee = INITIAL_BOSSES[0].spawnAt;
+      sim.state.charisma = 10; // daño a monstruo: floor(10 * 0.3) = 3
+      sim.cmd('explore sala reuniones');
+      sim.cmd('go west'); // (2,2) → (1,2) = M
+      expect(sim.state.currentMonster?.name).toBe('Actitud Tóxica');
+      sim.cmd('fight');
+      const healthAfterHit = sim.state.currentMonster?.health ?? -1;
+      expect(healthAfterHit).toBeLessThan(100);
+
+      sim.cmd('go east'); // vuelve al pasillo, fuera del tile del monstruo
+      expect(sim.state.currentMonster).toBeNull();
+      const healthWhileAway = sim.state.currentMonster?.health ?? -1;
+      expect(healthWhileAway).toBe(-1);
+
+      sim.cmd('go west'); // vuelve al mismo tile
+      expect(sim.state.currentMonster?.health).toBe(healthAfterHit);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it('G-P0-4: el guion imprime el mensaje completo y `story N` lo relee', () => {
+    const sim = new CoffeeWorldSim(23);
+    try {
+      sim.state.totalCoffee = 50;
+      sim.state.coffee = 0;
+      const narrated = sim.tick(1);
+      const dialogue = DIALOGUES[1];
+      expect(narrated.join('\n')).toContain(dialogue.title);
+      expect(narrated.join('\n')).toContain(dialogue.message);
+
+      const listed = sim.cmd('story');
+      expect(listed.join('\n')).toContain('GUION DESBLOQUEADO');
+      expect(listed.join('\n')).toContain(dialogue.title);
+
+      const read = sim.cmd('story 2');
+      expect(read.join('\n')).toContain(dialogue.message);
+      expect(read.join('\n')).toContain(`Narrador: ${dialogue.narrator}`);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it('G-P0-2/G-P1-11: el jueves corre a 30 s por tick (1.800 ticks) y el panel informa', () => {
+    const sim = new CoffeeWorldSim(29);
+    try {
+      sim.state.thursdayModeUnlocked = true;
+      const panel = sim.cmd('jueves');
+      expect(panel.join('\n')).toContain('FELIZ JUEVES');
+      expect(panel.join('\n')).toContain('Buen Finde:');
+      expect(getThursdayClock(sim.state)).toBe('09:00');
+
+      const expectedTicks = (86400 - 32400) / THURSDAY_TICK_SECONDS;
+      const cycle = sim.playThursdayCycle(1);
+      expect(cycle.simSeconds).toBe(expectedTicks);
+      expect(cycle.simSeconds).toBe(1800);
+      // Sin puntos no desbloquea Finde: vuelve a las 09:00 del jueves.
+      expect(sim.state.thursdayTime).toBe(32400);
+      expect(sim.state.fridayUnlocked).toBe(false);
     } finally {
       sim.dispose();
     }
