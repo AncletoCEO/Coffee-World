@@ -109,6 +109,102 @@ describe('TerminalComponent', () => {
     });
   });
 
+  describe('objetivo persistente', () => {
+    it('muestra el objetivo inicial fuera del scrollback', () => {
+      const objective = (fixture.nativeElement as HTMLElement).querySelector('.objective') as HTMLElement;
+
+      expect(objective.textContent).toContain('1) trabajar');
+      expect(objective.textContent).toContain('3) juntar 3.600 (0/3.600) → Damián Rebelde');
+    });
+
+    it('se actualiza solo y no agrega líneas al scrollback', () => {
+      const stateService = TestBed.inject(GameStateService);
+      const before = engine.log().length;
+
+      stateService.setState({ ...engine.state, totalCoffee: 40 });
+      fixture.detectChanges();
+
+      const objective = (fixture.nativeElement as HTMLElement).querySelector('.objective') as HTMLElement;
+      expect(objective.textContent).toContain('1) trabajar [hecho]');
+      expect(objective.textContent).toContain('(40/3.600)');
+      expect(engine.log().length).toBe(before);
+    });
+  });
+
+  describe('sugerencias contextuales', () => {
+    function suggestionCommands(): string[] {
+      return Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll('.suggestion-command')
+      ).map(element => element.textContent ?? '');
+    }
+
+    it('aparece con un prefijo y muestra el hint de Tab', () => {
+      type('he');
+      fixture.detectChanges();
+
+      expect(suggestionCommands()).toContain('help');
+      const hint = (fixture.nativeElement as HTMLElement).querySelector('.completion-hint') as HTMLElement;
+      expect(hint.textContent).toContain('Tab completa');
+    });
+
+    it('navega la lista con las flechas cuando está abierta', async () => {
+      type('ex');
+      fixture.detectChanges();
+      const [first, second] = suggestionCommands();
+
+      await press('ArrowDown');
+      expect(input.value).toBe(first);
+
+      await press('ArrowDown');
+      expect(input.value).toBe(second);
+    });
+
+    it('con la lista cerrada, las flechas siguen recorriendo el historial', async () => {
+      await submitCommand('help');
+      await submitCommand('status');
+      type('zzz');
+
+      await press('ArrowUp');
+      expect(input.value).toBe('status');
+    });
+
+    it('el click rellena el input y no ejecuta el comando', async () => {
+      type('he');
+      fixture.detectChanges();
+      const before = engine.log().length;
+      const button = (fixture.nativeElement as HTMLElement).querySelector('.suggestion') as HTMLButtonElement;
+
+      button.click();
+      fixture.detectChanges();
+      await flush();
+
+      expect(input.value).toBe('help');
+      expect(engine.log().length).toBe(before);
+      expect(engine.log().some(line => line.startsWith('>'))).toBe(false);
+    });
+
+    it('oculta comandos que todavía no están disponibles', () => {
+      type('jue');
+      fixture.detectChanges();
+      expect(suggestionCommands()).not.toContain('jueves');
+
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({ ...engine.state, thursdayModeUnlocked: true });
+      fixture.detectChanges();
+      expect(suggestionCommands()).toContain('jueves');
+    });
+  });
+
+  describe('Enter vacío', () => {
+    it('sugiere help sin ejecutar ningún comando', async () => {
+      await submitCommand('   ');
+
+      const lines = engine.log();
+      expect(lines[lines.length - 1]).toContain('help');
+      expect(lines.some(line => line.startsWith('>'))).toBe(false);
+    });
+  });
+
   describe('autocompletado', () => {
     it('completa con Tab y evita el submit', async () => {
       type('he');
@@ -190,6 +286,19 @@ describe('TerminalComponent', () => {
       expect(bar.textContent).toContain('CPS: 360 (×3)');
       expect(bar.textContent).toContain('Café');
       expect(bar.textContent).toContain('Acto');
+    });
+
+    it('muestra la vida actual y máxima y la actualiza sola', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({ ...engine.state, playerHealth: 42 });
+      fixture.detectChanges();
+
+      const bar = (fixture.nativeElement as HTMLElement).querySelector('.status-bar') as HTMLElement;
+      expect(bar.textContent).toContain('❤️ Vida: 42/100');
+
+      stateService.setState({ ...engine.state, playerHealth: 73 });
+      fixture.detectChanges();
+      expect(bar.textContent).toContain('❤️ Vida: 73/100');
     });
 
     it('no redondea a cero los multiplicadores de maldición', () => {

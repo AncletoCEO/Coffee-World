@@ -1,4 +1,5 @@
-import { COMMANDS_COMPLETIONS, CompletionState, complete } from './completions';
+import { COMMANDS_COMPLETIONS, CompletionState, complete, suggestCommands } from './completions';
+import { createInitialState } from '../game-engine/game-engine';
 
 const state: CompletionState = { upgrades: { upgrade1: {}, upgrade2: {} } };
 
@@ -58,5 +59,35 @@ describe('complete', () => {
     expect(complete('zzz', state)).toEqual([]);
     expect(complete('status ', state)).toEqual([]);
     expect(complete('   ', state)).toEqual([...COMMANDS_COMPLETIONS].sort((a, b) => a.localeCompare(b, 'es')));
+  });
+});
+
+describe('suggestCommands', () => {
+  it('no sugiere nada con la entrada vacía', () => {
+    expect(suggestCommands('   ', createInitialState())).toEqual([]);
+  });
+
+  it('sugiere comandos con descripción al escribir un prefijo', () => {
+    const suggestions = suggestCommands('he', createInitialState());
+    expect(suggestions.map(item => item.value)).toContain('help');
+    expect(suggestions.find(item => item.value === 'help')?.description).toContain('ayuda');
+  });
+
+  it('oculta comandos bloqueados por el estado', () => {
+    const state = createInitialState();
+    expect(suggestCommands('jue', state)).toEqual([]);
+    state.thursdayModeUnlocked = true;
+    expect(suggestCommands('jue', state).map(item => item.value)).toContain('jueves');
+  });
+
+  it('filtra mazmorras no desbloqueadas y conserva la disponible', () => {
+    const suggestions = suggestCommands('explore ', createInitialState());
+    expect(suggestions.map(item => item.value)).toContain('explore sala de reuniones');
+    expect(suggestions.map(item => item.value)).not.toContain('explore oficina central');
+  });
+
+  it('respeta el límite de sugerencias', () => {
+    expect(suggestCommands('', createInitialState(), 3)).toHaveLength(0);
+    expect(suggestCommands('s', createInitialState(), 3)).toHaveLength(3);
   });
 });
