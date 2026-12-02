@@ -1554,6 +1554,28 @@ export function deserializeState(jsonString: string): GameState {
     const base = INITIAL_BOSSES.find(candidate => candidate.name === state.currentBoss!.name);
     if (base) state.currentBoss = { ...base, health: state.currentBoss.health };
   }
+  // Balance: re-derivá los campos estáticos de cada boss desde INITIAL_BOSSES
+  // (spawnAt/maxHealth/dungeon/act/displayName), conservando la vida del save.
+  state.bosses = state.bosses.map(saved => {
+    const base = INITIAL_BOSSES.find(candidate => candidate.name === saved.name);
+    if (!base) return saved;
+    return {
+      ...base,
+      health: Math.min(Math.max(normalizeInteger(saved.health, base.maxHealth), 0), base.maxHealth)
+    };
+  });
+  if (state.currentBoss) {
+    const base = INITIAL_BOSSES.find(candidate => candidate.name === state.currentBoss!.name);
+    if (base) {
+      state.currentBoss = {
+        ...base,
+        health: Math.min(
+          Math.max(normalizeInteger(state.currentBoss.health, base.maxHealth), 0),
+          base.maxHealth
+        )
+      };
+    }
+  }
   // MID-4: un save dentro de una mazmorra se restaura (inDungeon/posición/monstruo/jefe).
   if (state.inDungeon) {
     const map = state.currentDungeonKey ? state.dungeonMaps[state.currentDungeonKey] : undefined;

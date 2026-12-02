@@ -21,6 +21,7 @@ import {
   getCpsMultiplier,
   getCurrentAct,
   getLatestDialogueIndex,
+  getPendingBoss,
   getPlayerDamage,
   getPlayerMaxHealth,
   getRequiredFridayPoints,
@@ -2048,5 +2049,23 @@ describe('Iteración 2 Review: load en mazmorra', () => {
     state.currentMonster = { name: 'X', health: 10, maxHealth: 10, reward: 0, x: 3, y: 3 };
     const restored = deserializeState(serializeState(state));
     expect(restored.currentMonster).toBeNull();
+  });
+});
+
+describe('Balance: migración de spawnAt en saves viejos', () => {
+  it('re-deriva spawnAt/maxHealth desde INITIAL_BOSSES y conserva la vida', () => {
+    const legacy = createInitialState();
+    legacy.bosses[0].spawnAt = 3600;
+    legacy.bosses[4].spawnAt = 47100;
+    legacy.bosses[5].spawnAt = 47500;
+    legacy.bosses[0].health = 50;
+    legacy.totalCoffee = 2400;
+
+    const restored = deserializeState(serializeState(legacy));
+    expect(restored.bosses[0].spawnAt).toBe(2400);
+    expect(restored.bosses[4].spawnAt).toBe(42000);
+    expect(restored.bosses[5].spawnAt).toBe(60000);
+    expect(restored.bosses[0].health).toBe(50);
+    expect(isBossAvailable(restored, restored.bosses[0])).toBe(true);
   });
 });
