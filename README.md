@@ -64,6 +64,8 @@ La historia está bloqueada por jefes: el acto actual es **jefes derrotados + 1*
 
 Los umbrales de aparición son **3.000 / 8.100 / 17.100 / 27.100 / 42.000 / 60.000**. Al superar el rango de café de un acto sin haber derrotado a su jefe, solo se pueden comprar mejoras de combate (carisma o fuerza) hasta cerrarlo.
 
+**Salida:** la `E` es la salida de la mazmorra. `salir` solo funciona ahí; si estás en otra casilla, la terminal te dice `No estás en la salida. La E está en el mapa; usá "mapa" para ubicarla.` Pisar la `E` no sale automáticamente: muestra `Estás en la salida. Escribí "salir" para irte.` Al salir o ser derrotado, **el combate se reinicia** (`Salir reinicia el combate: los enemigos vuelven a su vida máxima.`).
+
 ### Combate
 
 - Vida del jugador: `100 + 5 × (Carisma + Fuerza Cafetera)`.
@@ -71,7 +73,7 @@ Los umbrales de aparición son **3.000 / 8.100 / 17.100 / 27.100 / 42.000 / 60.0
 - Daño a un monstruo: `max(10, floor((Carisma + Fuerza) × 0,4))`.
 - Contrataque del jefe: `6 + 3 × acto`; del monstruo: `2 + 2 × acto`. El enemigo solo contrataquea si sobrevive al golpe.
 - Cooldowns: **2 s** contra jefes, **1 s** contra monstruos.
-- Si el jugador llega a 0 de vida, es **expulsado de la mazmorra** sin perder café, progreso ni logros. La vida se restaura y el jefe (y el monstruo, por tile) conservan el daño recibido: se puede volver a intentar.
+- Si el jugador llega a 0 de vida, es **expulsado de la mazmorra** sin perder café, progreso ni logros. La vida se restaura, pero **la mazmorra se reinicia**: el jefe y los monstruos vuelven a su vida máxima. No se conserva daño entre salidas ni derrotas.
 
 ### Economía y mejoras
 
