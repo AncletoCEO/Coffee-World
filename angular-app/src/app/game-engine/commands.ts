@@ -894,7 +894,7 @@ function runDevCommand(state: GameState, action: string, target: string, ctx: Co
       state.coffee = 999999; state.totalCoffee = 999999; state.cps = 9999; state.charisma = 999; state.coffeeStrength = 999;
       return { messages: ['🔧 MODO DIOS: recursos al máximo.'], save: true };
     case 'listbosses':
-      return { messages: ['🔧 Jefes:', ...state.bosses.map(b => `🔧 ${b.name} ${state.defeatedBosses.includes(b.name) ? '✅' : '❌'} acto ${b.act}`)] };
+      return { messages: ['🔧 Jefes:', ...state.bosses.map(b => `🔧 ${bossDisplayName(b)} ${state.defeatedBosses.includes(b.name) ? '✅' : '❌'} acto ${b.act}`)] };
     case 'spawnboss': {
       const boss = state.bosses.find(b => normalizeText(b.name).includes(target));
       if (!boss) return { messages: ['🔧 Jefe no encontrado.'] };

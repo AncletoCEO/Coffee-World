@@ -113,7 +113,8 @@ export const INITIAL_BOSSES: Boss[] = [
 ];
 
 export function bossDisplayName(boss: Boss): string {
-  return boss.displayName ?? boss.name;
+  if (boss.displayName) return boss.displayName;
+  return INITIAL_BOSSES.find(candidate => candidate.name === boss.name)?.displayName ?? boss.name;
 }
 
 export function actBossDisplayName(act: number): string {

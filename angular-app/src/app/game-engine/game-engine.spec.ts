@@ -57,6 +57,7 @@ import {
   BOSS_DAMAGE_FACTOR,
   BOSS_DAMAGE_MIN,
   DIALOGUES,
+  bossDisplayName,
   DONATE_DURATION_MS,
   EMERGENCY_COOLDOWN_MS,
   EMERGENCY_COST_FO,
@@ -2067,5 +2068,19 @@ describe('Balance: migración de spawnAt en saves viejos', () => {
     expect(restored.bosses[5].spawnAt).toBe(60000);
     expect(restored.bosses[0].health).toBe(50);
     expect(isBossAvailable(restored, restored.bosses[0])).toBe(true);
+  });
+});
+
+describe('Iteración 2 Review: save sin displayName', () => {
+  it('muestra Esbirro aunque el boss guardado no tenga displayName', () => {
+    const legacy = createInitialState();
+    legacy.bosses = legacy.bosses.map(boss => {
+      const { displayName, ...rest } = boss;
+      return rest as typeof boss;
+    });
+    const restored = deserializeState(serializeState(legacy));
+    const minion = restored.bosses.find(boss => boss.name === 'Minion de Lucía');
+    expect(minion?.displayName).toBe('Esbirro de Lucía');
+    expect(bossDisplayName(minion!)).toBe('Esbirro de Lucía');
   });
 });
