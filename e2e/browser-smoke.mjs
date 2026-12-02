@@ -176,6 +176,8 @@ async function launchBrowser(browserPath) {
       '--disable-extensions',
       '--disable-gpu',
       '--window-size=1280,900',
+      // En CI (contenedores) Chrome no arranca con sandbox.
+      ...(process.env.CI ? ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'] : []),
       'about:blank',
     ],
     { stdio: 'ignore' },
