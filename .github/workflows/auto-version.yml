@@ -40,10 +40,12 @@ jobs:
           package-lock.json
           angular-app/package-lock.json
 
+    # PIPE-03: esquema de versión = 2.1.<commit count>. Saltos entre releases son
+    # esperados (cada merge suma commits); la versión no se embebe en el bundle,
+    # así que el deploy de un commit y el bump posterior no se contradicen.
     - name: Get commit count for version
       id: version
       run: |
-        # Usar el número de commits como versión patch
         COMMIT_COUNT=$(git rev-list --count HEAD)
         NEW_VERSION="2.1.$COMMIT_COUNT"
         echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
@@ -68,4 +70,14 @@ jobs:
           exit 0
         fi
         git commit -m "chore(release): v${{ steps.version.outputs.version }} [skip-version] [skip ci]"
-        git push
+
+        # PIPE-04: si main avanzó mientras corría el job, rebasar y reintentar.
+        for attempt in 1 2 3; do
+          if git pull --rebase && git push; then
+            exit 0
+          fi
+          echo "Push rechazado (intento $attempt); reintentando en 5 s..."
+          sleep 5
+        done
+        echo "::error::No se pudo pushear el bump de versión tras 3 intentos."
+        exit 1

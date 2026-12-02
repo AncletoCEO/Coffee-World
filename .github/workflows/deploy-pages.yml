@@ -1,5 +1,11 @@
 name: CI and GitHub Pages Deploy
 
+# Requisitos de Pages (PIPE-01/05):
+# - baseHref relativo ("./") en angular.json; ningún asset absoluto (/...).
+# - Sin rutas path-based: si se agrega Router, usar hash o un 404.html.
+# - La validez del deploy se prueba con el smoke de la URL pública, no con
+#   pages/builds/latest (API legacy congelada con build_type=workflow).
+
 on:
   push:
     branches: [main]
@@ -86,6 +92,17 @@ jobs:
           echo "name=$BUNDLE" >> "$GITHUB_OUTPUT"
           echo "Bundle: $BUNDLE"
 
+      # PIPE-02: gate de navegador real sobre el build (mobile 390x844, consola y
+      # HTTP >= 400). Si el runner no trae Chrome, se omite con warning.
+      - name: Browser smoke (mobile + consola)
+        run: |
+          CHROME=$(command -v google-chrome || command -v google-chrome-stable || command -v chromium-browser || true)
+          if [ -z "$CHROME" ]; then
+            echo "::warning::Chrome no disponible en el runner; se omite el browser smoke."
+            exit 0
+          fi
+          BROWSER_PATH="$CHROME" node e2e/browser-smoke.mjs --full
+
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
@@ -121,25 +138,8 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v5
 
-      - name: Wait for Pages build to report "built"
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for attempt in $(seq 1 30); do
-            STATUS=$(gh api "repos/${{ github.repository }}/pages/builds/latest" --jq '.status' 2>/dev/null || echo "unknown")
-            COMMIT=$(gh api "repos/${{ github.repository }}/pages/builds/latest" --jq '.commit' 2>/dev/null || echo "")
-            echo "Intento $attempt: status=$STATUS commit=${COMMIT:0:7} (workflow commit: ${GITHUB_SHA:0:7})"
-            if [ "$STATUS" = "built" ]; then
-              if [ "$COMMIT" != "$GITHUB_SHA" ]; then
-                echo "::warning::pages/builds/latest apunta a ${COMMIT:0:7} y no a ${GITHUB_SHA:0:7}; se valida el bundle servido."
-              fi
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "::error::El deployment de Pages no llegó a 'built' en 5 minutos."
-          exit 1
-
+      # PIPE-01: no se consulta pages/builds/latest (API legacy congelada).
+      # El gate real es el smoke de la URL y del bundle servido.
       - name: Smoke test de la URL pública
         env:
           GH_TOKEN: ${{ github.token }}
