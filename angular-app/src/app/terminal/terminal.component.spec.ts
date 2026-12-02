@@ -348,6 +348,12 @@ describe('TerminalComponent', () => {
       expect((live.textContent ?? '').length).toBeGreaterThan(0);
     });
 
+    it('tras trabajar el indicador pasa a ⏳ de inmediato', async () => {
+      await submitCommand('work');
+      const hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
+      expect(hint.textContent).toContain('⏳ Trabajo en');
+    });
+
     it('muestra indicadores de cooldown junto al prompt', () => {
       const stateService = TestBed.inject(GameStateService);
       stateService.setState({ ...engine.state, lastWorkTime: 0 });
