@@ -59,7 +59,7 @@ describe('CLI commands (Fase 5)', () => {
     const out = runCommand(createInitialState(), 'sttus', ctx());
     const text = out.messages.join(' ');
     expect(text).toContain('No conozco "sttus"');
-    expect(text).toContain('¿Quisiste decir "status"?');
+    expect(text).toContain('¿Quisiste decir "estado (status)"?');
     expect(text).toContain('ayuda');
   });
 
@@ -152,7 +152,8 @@ describe('CLI commands (Fase 5)', () => {
 
     const pending = runCommand(state, 'boss', ctx()).messages.join('\n');
     expect(pending).toContain('Damián Rebelde te espera en Sala de Reuniones.');
-    expect(pending).toContain('Escribí: explorar sala de reuniones');
+    expect(pending).toContain('Estás dentro: usá "pelear"');
+    expect(pending).not.toContain('Escribí: explorar');
     expect(pending).not.toContain('salaReuniones');
   });
 
@@ -735,5 +736,26 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     expect(text).toContain('Próxima compra');
     expect(text).toContain('otra Máquina Verde');
     expect(text).toContain('3.600');
+  });
+});
+
+describe('Iteración 1: typos, lista y recomendación', () => {
+  it('wrok sugiere trabajar (work)', () => {
+    const out = runCommand(createInitialState(), 'wrok', ctx());
+    expect(out.messages.join(' ')).toContain('¿Quisiste decir "trabajar (work)"?');
+  });
+
+  it('lista mejoras explica ★ y café/punto', () => {
+    const out = runCommand(createInitialState(), 'lista mejoras', ctx());
+    expect(out.messages.join('\n')).toContain('★ = mejor café/punto · café/punto = costo por punto');
+  });
+
+  it('la recomendación muestra CPS actual → estimado', () => {
+    const state = createInitialState();
+    state.coffee = 100;
+    state.totalCoffee = 100;
+    const out = runCommand(state, 'buy machine', ctx());
+    expect(out.messages.join('\n')).toContain('CPS:');
+    expect(out.messages.join('\n')).toContain('→');
   });
 });

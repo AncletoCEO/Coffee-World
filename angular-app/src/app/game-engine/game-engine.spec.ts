@@ -1781,3 +1781,41 @@ describe('isUpgradeLockedByAct', () => {
     expect(isUpgradeLockedByAct(state, cpsUpgrade)).toBe(true);
   });
 });
+
+describe('Iteración 1: post-jefe, jefe bloqueado y acto', () => {
+  it('al vencer al jefe sugiere salir para curarse', () => {
+    const state = createInitialState();
+    state.totalCoffee = state.bosses[0].spawnAt;
+    state.charisma = 500;
+    state.coffeeStrength = 500;
+    enterDungeon(state, 'salaReuniones');
+    state.currentBoss = { ...state.bosses[0], health: 1 };
+    const out = fightBoss(state, 100000);
+    expect(out.messages.join('\n')).toContain('Salí con "salir" para curarte');
+  });
+
+  it('avisa vida baja tras el contraataque', () => {
+    const state = createInitialState();
+    state.totalCoffee = state.bosses[0].spawnAt;
+    enterDungeon(state, 'salaReuniones');
+    state.playerHealth = 20;
+    state.currentBoss = { ...state.bosses[0] };
+    const out = fightBoss(state, 100000);
+    expect(out.messages.join('\n')).toContain('Vida baja');
+  });
+
+  it('jefe no disponible dice cuánto falta y conserva la B', () => {
+    const state = createInitialState();
+    state.totalCoffee = 100;
+    enterDungeon(state, 'salaReuniones');
+    const out = movePlayer(state, 0, -1);
+    expect(out.messages.join('\n')).toContain('te faltan');
+    expect(out.messages.join('\n')).toContain('La B queda en el mapa');
+  });
+
+  it('el progreso del acto no llega a 100% antes del jefe', () => {
+    const state = createInitialState();
+    state.totalCoffee = 4000;
+    expect(getActProgress(state)).toBeLessThan(1);
+  });
+});

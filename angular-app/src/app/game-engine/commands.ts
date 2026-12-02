@@ -247,7 +247,7 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
       const typed = rawInput.trim().split(/\s+/)[0].toLowerCase();
       const suggestion = suggestCommand(typed);
       if (suggestion) {
-        return { messages: [`❓ No conozco "${typed}". ¿Quisiste decir "${suggestion}"? Escribí "ayuda" para ver todos los comandos.`] };
+        return { messages: [`❓ No conozco "${typed}". ¿Quisiste decir "${suggestion.display}"? Escribí "ayuda" para ver todos los comandos.`] };
       }
       return { messages: [`❓ No conozco "${typed}". Escribí "ayuda" para ver todos los comandos.`] };
     }
@@ -384,6 +384,7 @@ function help(state: GameState, target: string, devMode: boolean): CommandResult
   }
   lines.push('', '=== GLOSARIO ===', ...HELP_GLOSSARY);
   if (devMode) lines.push('=== DEV ===', 'devhelp - Comandos de desarrollo');
+  lines.push('', 'Tip: "EMPEZAR ACÁ" está al inicio de esta ayuda.');
   return { messages: lines };
 }
 
@@ -441,6 +442,12 @@ function describePendingBoss(state: GameState): string[] {
   if (!pending) return [];
   const dungeon = getDungeonByKey(pending.dungeon);
   if (!dungeon) return [`⚔️ ${pending.name} te espera en su mazmorra.`];
+  if (state.inDungeon) {
+    return [
+      `⚔️ ${pending.name} te espera en ${dungeon.displayName}.`,
+      '   Estás dentro: usá "pelear" o acercate al jefe.'
+    ];
+  }
   return [
     `⚔️ ${pending.name} te espera en ${dungeon.displayName}.`,
     `   Escribí: explorar ${getDungeonAlias(dungeon)}`
@@ -501,7 +508,10 @@ function recommendNextUpgrade(state: GameState, boughtName: string): string | un
   const tail = affordable.length
     ? 'Sigue siendo la mejor relación café/punto; el CPS es la vía a 3.600.'
     : 'Es la opción más barata para seguir; el CPS es la vía a 3.600.';
-  return `💡 Próxima compra: ${name} — ${formatExact(pick.cost)} café (${effects.join(' ')}). ${missingText} ${tail}`;
+  const cpsText = pick.upgrade.cpsIncrease
+    ? ` CPS: ${formatExact(state.cps)} → ${formatExact(state.cps + pick.upgrade.cpsIncrease)}.`
+    : '';
+  return `💡 Próxima compra: ${name} — ${formatExact(pick.cost)} café (${effects.join(' ')}). ${missingText}${cpsText} ${tail}`;
 }
 
 function list(state: GameState, target: string): CommandResult {
@@ -542,7 +552,7 @@ function formatUpgradeCatalog(state: GameState, showAffordability = false): stri
   return [
     'Mejoras (★ = mejor relación café/punto):',
     ...lines,
-    '★ = mejor relación café/punto. "café/punto" = cuánto café cuesta cada punto de mejora.'
+    '★ = mejor café/punto · café/punto = costo por punto'
   ];
 }
 
@@ -630,8 +640,14 @@ function map(state: GameState): CommandResult {
 }
 
 function explore(state: GameState, target: string): CommandResult {
-  // Sin argumento se listan todas las mazmorras con su estado (§5.4).
-  if (!target) return dungeons(state);
+  // Sin argumento, dentro de una mazmorra no se sugiere explorar.
+  if (!target) {
+    if (state.inDungeon && state.currentDungeonKey) {
+      const dungeon = getDungeonByKey(state.currentDungeonKey);
+      return { messages: [`Estás dentro de ${dungeon?.displayName ?? 'la mazmorra'}. Usá "mapa", "pelear" o "salir".`] };
+    }
+    return dungeons(state);
+  }
   // §5.2: una sola resolución para clave interna, `displayName` y alias (con o sin tildes).
   const key = findDungeonKey(target);
   if (!key) {
@@ -810,17 +826,33 @@ function levenshtein(a: string, b: string): number {
   return matrix[a.length][b.length];
 }
 
-function suggestCommand(input: string): string | undefined {
+interface CommandSuggestion {
+  canonical: string;
+  display: string;
+}
+
+function suggestCommand(input: string): CommandSuggestion | undefined {
   const normalized = normalizeText(input);
   let best: { key: string; distance: number } | null = null;
   for (const name of COMMAND_NAMES) {
     const distance = levenshtein(normalized, name);
     if (!best || distance < best.distance) best = { key: name, distance };
   }
-  const maxDistance = normalized.length <= 4 ? 1 : 2;
-  if (best && best.distance <= maxDistance) return best.key;
+  const maxDistance = normalized.length <= 3 ? 1 : 2;
+  if (best && best.distance <= maxDistance) return suggestionFor(best.key);
   const prefix = COMMAND_NAMES.find(name => name.startsWith(normalized) || normalized.startsWith(name));
-  return prefix;
+  return prefix ? suggestionFor(prefix) : undefined;
+}
+
+// Muestra el label ES aunque se haya tipeado un alias EN (wrok → trabajar (work)).
+function suggestionFor(name: string): CommandSuggestion {
+  const canonical = COMMAND_ALIASES[name] ?? name;
+  const entry = HELP_ENTRIES.find(candidate => candidate.keys.includes(canonical));
+  const label = entry?.label;
+  return {
+    canonical,
+    display: label && label !== canonical ? `${label} (${canonical})` : canonical
+  };
 }
 
 export function describeAvailableUpgrades(): string[] {

@@ -419,10 +419,13 @@ export function getActRange(act: number): { start: number; end: number } {
 }
 
 export function getActProgress(state: GameState): number {
-  const { start, end } = getActRange(getCurrentAct(state));
+  const act = getCurrentAct(state);
+  const { start, end } = getActRange(act);
   const range = end - start;
   if (range <= 0) return 1;
-  return Math.min(Math.max((state.totalCoffee - start) / range, 0), 1);
+  const raw = Math.min(Math.max((state.totalCoffee - start) / range, 0), 1);
+  // No mostrar 100% antes de derrotar al jefe del acto.
+  return isBossDefeated(state, actByNumber(act).bossName) ? raw : Math.min(raw, 0.99);
 }
 
 export function isBossDefeated(state: GameState, name: string): boolean {
@@ -769,8 +772,9 @@ function formatExact(value: number): string {
   return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
-function bossUnavailableMessage(boss: Boss): string {
-  return `👑 ${boss.name} todavía no está disponible. Aparece a los ${formatExact(boss.spawnAt)} de café total.`;
+function bossUnavailableMessage(boss: Boss, state: GameState): string {
+  const missing = Math.max(0, boss.spawnAt - state.totalCoffee);
+  return `👑 ${boss.name} todavía no está disponible. Aparece a los ${formatExact(boss.spawnAt)} de café total; te faltan ${formatExact(missing)}. La B queda en el mapa.`;
 }
 
 type EncounterMode = 'engage' | 'encounter';
@@ -794,7 +798,7 @@ function engageEnemyAt(state: GameState, x: number, y: number, mode: EncounterMo
   if (tile === 'B') {
     const boss = state.bosses.find(b => b.dungeon === state.currentDungeonKey);
     if (!boss || isBossDefeated(state, boss.name)) return null;
-    if (!isBossAvailable(state, boss)) return { ok: false, messages: [bossUnavailableMessage(boss)] };
+    if (!isBossAvailable(state, boss)) return { ok: false, messages: [bossUnavailableMessage(boss, state)] };
     state.currentBoss = { ...boss };
     const health = Math.max(0, boss.health);
     const message = mode === 'engage'
@@ -924,6 +928,8 @@ export function fightMonster(state: GameState, now = Date.now()): ActionResult {
   messages.push(`💥 ${monster.name} contraataca: -${counter} HP. Vos ${state.playerHealth}/${playerMax} · ${monster.name} ${remaining}/${monster.maxHealth}.`);
   if (state.playerHealth <= 0) {
     messages.push(...resolvePlayerDefeat(state, monster.name));
+  } else if (state.playerHealth / playerMax < 0.3) {
+    messages.push('⚠️ Vida baja: salí/curate.');
   }
   return { ok: true, messages };
 }
@@ -956,6 +962,8 @@ export function fightBoss(state: GameState, now = Date.now()): ActionResult {
     if (!state.defeatedBosses.includes(boss.name)) state.defeatedBosses.push(boss.name);
     state.currentBoss = null;
     messages.push(`🏆 ¡Victoria! Derrotaste a ${boss.name}. +${boss.reward} café.`);
+    messages.push('Salí con "salir" para curarte.');
+    if (state.playerHealth / getPlayerMaxHealth(state) < 0.3) messages.push('⚠️ Vida baja: salí/curate.');
     messages.push(...checkAchievements(state));
     return { ok: true, messages };
   }
@@ -965,6 +973,8 @@ export function fightBoss(state: GameState, now = Date.now()): ActionResult {
   messages.push(`💥 ${boss.name} contraataca: -${counter} HP. Vos ${state.playerHealth}/${playerMax} · ${boss.name} ${boss.health}/${boss.maxHealth}.`);
   if (state.playerHealth <= 0) {
     messages.push(...resolvePlayerDefeat(state, boss.name));
+  } else if (state.playerHealth / playerMax < 0.3) {
+    messages.push('⚠️ Vida baja: salí/curate.');
   }
   return { ok: true, messages };
 }
