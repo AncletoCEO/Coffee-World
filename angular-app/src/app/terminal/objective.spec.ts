@@ -17,7 +17,7 @@ function withMachine(state: GameState): GameState {
 }
 
 describe('buildObjective', () => {
-  it('O1: arranca con trabajar, comprar la máquina y juntar 2.400', () => {
+  it('O1: arranca con trabajar, comprar la máquina y juntar 3.000', () => {
     const view = buildObjective(initialState());
 
     expect(view.desktop).toBe('🥅 1/5 Trabajar (0/1) → "work"');
@@ -42,13 +42,13 @@ describe('buildObjective', () => {
 
     const view = buildObjective(state);
 
-    expect(view.desktop).toBe('🥅 3/5 Juntar 2.400 de café total (40/2.400)');
+    expect(view.desktop).toBe('🥅 3/5 Juntar 3.000 de café total (40/3.000)');
     expect(view.mobile).toBe(view.desktop);
   });
 
   it('O4: con el jefe disponible y fuera de la mazmorra', () => {
     const state = withMachine(initialState());
-    state.totalCoffee = 2400;
+    state.totalCoffee = 3000;
 
     const view = buildObjective(state);
 
@@ -60,7 +60,7 @@ describe('buildObjective', () => {
 
   it('O5: dentro de la mazmorra del acto 1', () => {
     const state = withMachine(initialState());
-    state.totalCoffee = 2400;
+    state.totalCoffee = 3000;
     state.inDungeon = true;
 
     const view = buildObjective(state);
@@ -151,7 +151,7 @@ describe('formatGoal', () => {
 describe('post-jefe', () => {
   it('dentro de la mazmorra con el jefe derrotado pide salir para curarse', () => {
     const state = withMachine(initialState());
-    state.totalCoffee = 2400;
+    state.totalCoffee = 3000;
     state.inDungeon = true;
     state.currentDungeonKey = 'salaReuniones';
     state.defeatedBosses.push('Damián Rebelde');

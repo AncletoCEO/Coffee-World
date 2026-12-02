@@ -192,6 +192,11 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
 
   // A11Y: una sola región polite; solo cambios significativos (paso/acto/vida baja).
   protected readonly liveMessage = signal('');
+  // Hitos de CPS: toast no modal ~3s + flash del CPS ~800ms.
+  protected readonly toast = signal<string | null>(null);
+  protected readonly cpsFlash = signal(false);
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private flashTimer: ReturnType<typeof setTimeout> | null = null;
   private statusTimer: ReturnType<typeof setInterval> | null = null;
   private lastStatusKey = '';
 
@@ -248,6 +253,16 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
       const announcement = this.suggestionAnnouncement();
       if (announcement) this.liveMessage.set(announcement);
     });
+    effect(() => {
+      const message = this.engine.milestone();
+      if (!message) return;
+      this.toast.set(message);
+      this.cpsFlash.set(true);
+      if (this.toastTimer !== null) clearTimeout(this.toastTimer);
+      if (this.flashTimer !== null) clearTimeout(this.flashTimer);
+      this.toastTimer = setTimeout(() => this.toast.set(null), 3000);
+      this.flashTimer = setTimeout(() => this.cpsFlash.set(false), 800);
+    });
   }
 
   ngAfterViewInit(): void {
@@ -267,6 +282,14 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     if (this.statusTimer !== null) {
       clearInterval(this.statusTimer);
       this.statusTimer = null;
+    }
+    if (this.toastTimer !== null) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+    if (this.flashTimer !== null) {
+      clearTimeout(this.flashTimer);
+      this.flashTimer = null;
     }
     this.compactMedia?.removeEventListener('change', this.onCompactChange);
     this.touchMedia?.removeEventListener('change', this.onTouchChange);

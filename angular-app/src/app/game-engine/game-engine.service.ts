@@ -26,6 +26,7 @@ import { SaveLoadService } from '../save-load.service';
 export class GameEngineService implements OnDestroy {
   public readonly log = signal<string[]>([]);
   public readonly devMode = signal(false);
+  public readonly milestone = signal<string | null>(null);
 
   private interval: ReturnType<typeof setInterval> | null = null;
   private ticksSinceSave = 0;
@@ -48,6 +49,7 @@ export class GameEngineService implements OnDestroy {
     if (milestoneMessages.length) {
       // Emití el CPS con hitos aunque no haya offline, y antes del catch-up.
       this.gameStateService.setState({ ...this.state });
+      this.milestone.set(milestoneMessages[milestoneMessages.length - 1]);
       this.pushLog(milestoneMessages);
     }
     this.catchUpOffline();
@@ -113,7 +115,11 @@ export class GameEngineService implements OnDestroy {
     const messages: string[] = [];
 
     produceCoffee(state, now);
-    messages.push(...checkCpsMilestones(state));
+    const milestones = checkCpsMilestones(state);
+    if (milestones.length) {
+      this.milestone.set(milestones[milestones.length - 1]);
+      messages.push(...milestones);
+    }
 
     if (state.thursdayModeUnlocked) {
       messages.push(...tickThursday(state));

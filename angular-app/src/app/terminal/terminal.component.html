@@ -1,7 +1,7 @@
 <section class="terminal" aria-label="Terminal de Coffee World">
   <div class="status-bar" role="status" aria-live="off" [class.low-health]="lowHealth()">
     @for (line of hudLines(); track $index) {
-      <div class="hud-line">{{ line }}</div>
+      <div class="hud-line" [class.cps-flash]="cpsFlash() && line.includes('CPS')">{{ line }}</div>
     }
   </div>
   <div class="objective" aria-live="off">{{ objectiveLabel() }}</div>
@@ -57,4 +57,7 @@
       [placeholder]="placeholder()">
     <button class="prompt-send" type="submit" aria-label="Enviar comando">↵</button>
   </form>
+  @if (toast()) {
+    <div class="milestone-toast" aria-hidden="true">{{ toast() }}</div>
+  }
 </section>

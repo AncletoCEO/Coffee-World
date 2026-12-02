@@ -87,7 +87,7 @@ al fin del acto hasta derrotar al jefe.
 
 | Acto | Jefe | `spawnAt` | Entrada | Camino hasta `B` |
 |---|---|---|---|---|
-| 1 | Damián Rebelde (200 HP) | 2.400 | `explorar sala de reuniones` | `ir norte` |
+| 1 | Damián Rebelde (200 HP) | 3.000 | `explorar sala de reuniones` | `ir norte` |
 | 2 | Crisis de Arganaraz (400 HP) | 8.100 | `explorar cafeteria oscura` | `ir norte` · `ir este` · `ir norte` · `ir este` |
 | 3 | Esbirro de Lucía (600 HP) | 17.100 | `explorar casa damian` | `ir norte` · `ir este` · `ir este` · `ir este` |
 | 4 | Sonrisa Inquebrantable (1.000 HP) | 27.100 | `explorar bodega secreta` | `ir norte` · `ir este` · `ir este` · `ir este` |

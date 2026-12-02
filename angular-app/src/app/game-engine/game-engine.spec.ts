@@ -104,7 +104,7 @@ describe('Progresión (Fase 1)', () => {
 
   it('el progreso del acto se calcula sobre el spawnAt del jefe', () => {
     const state = createInitialState();
-    state.totalCoffee = 1200;
+    state.totalCoffee = 1500;
     expect(getActProgress(state)).toBeCloseTo(0.5, 5);
   });
 
@@ -165,12 +165,12 @@ describe('Progresión (Fase 1)', () => {
 
 describe('Spawns y guion (design §5.1)', () => {
   it('los jefes aparecen en los umbrales esperados', () => {
-    expect(INITIAL_BOSSES.map(boss => boss.spawnAt)).toEqual([2400, 8100, 17100, 27100, 42000, 60000]);
+    expect(INITIAL_BOSSES.map(boss => boss.spawnAt)).toEqual([3000, 8100, 17100, 27100, 42000, 60000]);
   });
 
   it('cada acto anuncia a su jefe en el umbral de spawn con displayName y alias', () => {
     const expected = [
-      { title: 'Boss del Acto 1: Damián Rebelde', threshold: 2400, place: 'Sala de Reuniones', alias: 'sala de reuniones' },
+      { title: 'Boss del Acto 1: Damián Rebelde', threshold: 3000, place: 'Sala de Reuniones', alias: 'sala de reuniones' },
       { title: 'Boss del Acto 2: Crisis de Arganaraz', threshold: 8100, place: 'Cafetería Oscura', alias: 'cafetería oscura' },
       { title: 'Boss del Acto 3: Esbirro de Lucía', threshold: 17100, place: 'Casa de Damián', alias: 'casa de damián' },
       { title: 'Boss del Acto 4: Sonrisa Inquebrantable', threshold: 27100, place: 'Bodega Secreta', alias: 'bodega secreta' },
@@ -1881,19 +1881,19 @@ describe('Iteración 2: hitos de CPS', () => {
     expect(checkCpsMilestones(state)).toEqual([]);
 
     state.totalCoffee = 100;
-    expect(checkCpsMilestones(state)).toEqual(['🎁 Hito: +1 CPS.']);
+    expect(checkCpsMilestones(state)).toEqual(['🎁 Hito 100: +1 CPS.']);
     expect(state.cps).toBe(1);
 
     state.totalCoffee = 400;
-    expect(checkCpsMilestones(state)).toEqual(['🎁 Hito: +1 CPS.']);
+    expect(checkCpsMilestones(state)).toEqual(['🎁 Hito 400: +1 CPS.']);
     expect(state.cps).toBe(2);
 
     state.totalCoffee = 750;
-    expect(checkCpsMilestones(state)).toEqual(['🎁 Hito: +2 CPS.']);
+    expect(checkCpsMilestones(state)).toEqual(['🎁 Hito 750: +2 CPS.']);
     expect(state.cps).toBe(4);
 
     state.totalCoffee = 1000;
-    expect(checkCpsMilestones(state)).toEqual(['🎁 Hito: +2 CPS.']);
+    expect(checkCpsMilestones(state)).toEqual(['🎁 Hito 1000: +2 CPS.']);
     expect(state.cps).toBe(6);
   });
 
@@ -1912,10 +1912,10 @@ describe('Iteración 2: hitos de CPS', () => {
     state.cps = 0;
     state.cpsMilestones = 0;
     expect(checkCpsMilestones(state)).toEqual([
-      '🎁 Hito: +1 CPS.',
-      '🎁 Hito: +1 CPS.',
-      '🎁 Hito: +2 CPS.',
-      '🎁 Hito: +2 CPS.'
+      '🎁 Hito 100: +1 CPS.',
+      '🎁 Hito 400: +1 CPS.',
+      '🎁 Hito 750: +2 CPS.',
+      '🎁 Hito 1000: +2 CPS.'
     ]);
     expect(state.cps).toBe(6);
   });
@@ -1931,7 +1931,7 @@ describe('Iteración 2: hitos de CPS', () => {
 describe('Iteración 2 QA: save dentro de una mazmorra', () => {
   it('restaura inDungeon, posición y monstruo al cargar', () => {
     const state = createInitialState();
-    state.totalCoffee = 2400;
+    state.totalCoffee = 3000;
     enterDungeon(state, 'salaReuniones');
     movePlayer(state, -1, 0);
     expect(state.currentMonster).not.toBeNull();
@@ -1949,7 +1949,7 @@ describe('Iteración 2 Playtest: mapa con jefe bloqueado', () => {
     const state = createInitialState();
     state.totalCoffee = 0;
     enterDungeon(state, 'salaReuniones');
-    expect(renderMap(state)).toContain('🔒 Damián Rebelde aparece a los 2.400');
+    expect(renderMap(state)).toContain('🔒 Damián Rebelde aparece a los 3.000');
   });
 });
 
@@ -1966,7 +1966,7 @@ describe('Iteración 2 Playtest: save con ID viejo de Minion', () => {
 describe('Iteración 2 Design: salir solo en la E', () => {
   it('pisar la E no sale y lo indica', () => {
     const state = createInitialState();
-    state.totalCoffee = 2400;
+    state.totalCoffee = 3000;
     enterDungeon(state, 'salaReuniones');
     movePlayer(state, 1, 0);
     const out = movePlayer(state, 1, 0);
@@ -1976,7 +1976,7 @@ describe('Iteración 2 Design: salir solo en la E', () => {
 
   it('salir fuera de la E explica dónde está', () => {
     const state = createInitialState();
-    state.totalCoffee = 2400;
+    state.totalCoffee = 3000;
     enterDungeon(state, 'salaReuniones');
     const out = exitDungeon(state);
     expect(out.ok).toBe(false);
@@ -1987,7 +1987,7 @@ describe('Iteración 2 Design: salir solo en la E', () => {
 describe('Iteración 2 Design: salir reinicia el combate', () => {
   it('resetea boss y monstruos al salir', () => {
     const state = createInitialState();
-    state.totalCoffee = 2400;
+    state.totalCoffee = 3000;
     state.charisma = 10;
     state.coffeeStrength = 10;
     enterDungeon(state, 'salaReuniones');
@@ -2013,14 +2013,14 @@ describe('Balance: migración de boss spawnAt', () => {
     const raw = JSON.parse(serializeState(state));
     raw.bosses[0].spawnAt = 3600;
     const restored = deserializeState(JSON.stringify(raw));
-    expect(restored.bosses[0].spawnAt).toBe(2400);
+    expect(restored.bosses[0].spawnAt).toBe(3000);
   });
 });
 
 describe('Iteración 2 Review: load en mazmorra', () => {
   it('no cura al cargar en medio de un combate', () => {
     const state = createInitialState();
-    state.totalCoffee = 2400;
+    state.totalCoffee = 3000;
     state.charisma = 10;
     state.coffeeStrength = 10;
     enterDungeon(state, 'salaReuniones');
@@ -2045,7 +2045,7 @@ describe('Iteración 2 Review: load en mazmorra', () => {
 
   it('si el monstruo no está sobre una M, se limpia', () => {
     const state = createInitialState();
-    state.totalCoffee = 2400;
+    state.totalCoffee = 3000;
     enterDungeon(state, 'salaReuniones');
     state.currentMonster = { name: 'X', health: 10, maxHealth: 10, reward: 0, x: 3, y: 3 };
     const restored = deserializeState(serializeState(state));
@@ -2060,10 +2060,10 @@ describe('Balance: migración de spawnAt en saves viejos', () => {
     legacy.bosses[4].spawnAt = 47100;
     legacy.bosses[5].spawnAt = 47500;
     legacy.bosses[0].health = 50;
-    legacy.totalCoffee = 2400;
+    legacy.totalCoffee = 3000;
 
     const restored = deserializeState(serializeState(legacy));
-    expect(restored.bosses[0].spawnAt).toBe(2400);
+    expect(restored.bosses[0].spawnAt).toBe(3000);
     expect(restored.bosses[4].spawnAt).toBe(42000);
     expect(restored.bosses[5].spawnAt).toBe(60000);
     expect(restored.bosses[0].health).toBe(50);

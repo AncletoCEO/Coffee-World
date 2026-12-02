@@ -135,8 +135,8 @@ describe('TerminalComponent', () => {
 
       const element = fixture.nativeElement as HTMLElement;
       const objective = element.querySelector('.objective') as HTMLElement;
-      expect(objective.textContent).toContain('3/5 Juntar 2.400 de café total');
-      expect(objective.textContent).toContain('(40/2.400)');
+      expect(objective.textContent).toContain('3/5 Juntar 3.000 de café total');
+      expect(objective.textContent).toContain('(40/3.000)');
       expect(engine.log().length).toBe(before);
       expect(objective.getAttribute('aria-live')).toBe('off');
       expect(element.querySelector('.scrollback')?.getAttribute('aria-live')).toBe('off');
@@ -152,7 +152,7 @@ describe('TerminalComponent', () => {
           ...state.upgrades,
           upgrade1: { ...state.upgrades['upgrade1'], owned: 1 }
         },
-        totalCoffee: 2400,
+        totalCoffee: 3000,
         lastWorkTime: 1,
         inDungeon: true
       });
@@ -322,6 +322,17 @@ describe('TerminalComponent', () => {
   });
 
   describe('a11y y mobile', () => {
+    it('muestra toast y flash de CPS al cruzar un hito', () => {
+      engine.milestone.set('🎁 Hito 100: +1 CPS.');
+      fixture.detectChanges();
+
+      const element = fixture.nativeElement as HTMLElement;
+      const toast = element.querySelector('.milestone-toast') as HTMLElement;
+      expect(toast.textContent).toContain('Hito 100');
+      expect(toast.getAttribute('aria-hidden')).toBe('true');
+      expect(element.querySelector('.hud-line.cps-flash')).not.toBeNull();
+    });
+
     it('el HUD muestra la donación activa', () => {
       const stateService = TestBed.inject(GameStateService);
       stateService.setState({ ...engine.state, cps: 20, donateEndTime: Date.now() + 60000 });

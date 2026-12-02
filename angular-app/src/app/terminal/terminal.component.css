@@ -38,6 +38,31 @@
   color: #ff5b5b;
 }
 
+.hud-line.cps-flash {
+  animation: cps-flash 800ms ease-out;
+}
+
+@keyframes cps-flash {
+  0% { color: #ffffff; text-shadow: 0 0 10px rgba(0, 255, 0, 0.9); }
+  100% { color: #00ff00; }
+}
+
+.milestone-toast {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 8px 14px;
+  background: #003300;
+  border: 1px solid #00ff00;
+  color: #8aff8a;
+  font-family: inherit;
+  font-size: 13px;
+  pointer-events: none;
+  box-shadow: 0 0 10px rgba(0, 255, 0, 0.4);
+}
+
 .objective {
   flex: 0 0 auto;
   border-bottom: 1px solid rgba(0, 255, 0, 0.45);

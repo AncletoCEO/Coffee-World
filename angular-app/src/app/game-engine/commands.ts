@@ -554,7 +554,7 @@ function recommendNextUpgrade(state: GameState, boughtName: string): { message: 
   const missing = Math.max(0, Math.ceil(pick.cost - state.coffee));
   const missingText = missing > 0 ? `Te faltan ${formatExact(missing)}.` : 'Ya te alcanza.';
   const act = getCurrentAct(state);
-  const nextGate = state.bosses.find(boss => boss.act === act)?.spawnAt ?? 2400;
+  const nextGate = state.bosses.find(boss => boss.act === act)?.spawnAt ?? 3000;
   const tail = affordable.length
     ? `Sigue siendo la mejor relación café/punto; el CPS es la vía a ${formatExact(nextGate)}.`
     : `Es la opción más barata para seguir; el CPS es la vía a ${formatExact(nextGate)}.`;
