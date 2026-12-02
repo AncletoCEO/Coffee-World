@@ -3,6 +3,7 @@ import {
   GameState,
   applyOfflineProgress,
   checkAchievements,
+  checkCpsMilestones,
   checkThursdayUnlock,
   createInitialState,
   deserializeState,
@@ -43,7 +44,9 @@ export class GameEngineService implements OnDestroy {
     private readonly gameStateService: GameStateService
   ) {
     const hasSave = this.loadState();
+    const milestoneMessages = checkCpsMilestones(this.state);
     this.catchUpOffline();
+    if (milestoneMessages.length) this.pushLog(milestoneMessages);
     this.syncNarrationTrackers();
     if (hasSave) {
       this.narrateLoadedGame();
@@ -106,6 +109,7 @@ export class GameEngineService implements OnDestroy {
     const messages: string[] = [];
 
     produceCoffee(state, now);
+    messages.push(...checkCpsMilestones(state));
 
     if (state.thursdayModeUnlocked) {
       messages.push(...tickThursday(state));

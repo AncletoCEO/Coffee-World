@@ -61,8 +61,8 @@ export function buildObjective(state: GameState): ObjectiveView {
     if (!machineOwned) {
       return objective(`🥅 2/5 Comprar la ${machineName} → "buy machine"`);
     }
-    if (state.totalCoffee < 3600) {
-      return objective(`🥅 3/5 Juntar 3.600 de café total (${total}/3.600)`);
+    if (state.totalCoffee < 2400) {
+      return objective(`🥅 3/5 Juntar 2.400 de café total (${total}/2.400)`);
     }
     if (state.inDungeon) {
       return objective(`🥅 5/5 Derrotar a ${bossShort} → "pelear"`);

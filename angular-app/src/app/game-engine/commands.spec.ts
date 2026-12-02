@@ -94,7 +94,7 @@ describe('CLI commands (Fase 5)', () => {
     const statusText = runCommand(state, 'status', ctx()).messages.join('\n');
     expect(statusText).toContain('⚔️ En combate: Damián Rebelde');
     expect(statusText).not.toContain('te espera');
-    expect(statusText).toContain('Total juntado: 3.600');
+    expect(statusText).toContain('Total juntado: 2.400');
   });
 
   it('list upgrades muestra costos', () => {
@@ -733,7 +733,7 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     expect(text).not.toContain('Sigue siendo la mejor relación');
   });
 
-  it('tras comprar la máquina recomienda la próxima mejora y el camino a 3.600', () => {
+  it('tras comprar la máquina recomienda la próxima mejora y el camino a 2.400', () => {
     const state = createInitialState();
     state.coffee = 100;
     state.totalCoffee = 100;
@@ -741,7 +741,7 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     const text = out.messages.join('\n');
     expect(text).toContain('Próxima compra');
     expect(text).toContain('otra Máquina Verde');
-    expect(text).toContain('3.600');
+    expect(text).toContain('2.400');
   });
 });
 

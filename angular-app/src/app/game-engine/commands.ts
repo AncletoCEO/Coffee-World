@@ -523,8 +523,8 @@ function recommendNextUpgrade(state: GameState, boughtName: string): string | un
   const missing = Math.max(0, Math.ceil(pick.cost - state.coffee));
   const missingText = missing > 0 ? `Te faltan ${formatExact(missing)}.` : 'Ya te alcanza.';
   const tail = affordable.length
-    ? 'Sigue siendo la mejor relación café/punto; el CPS es la vía a 3.600.'
-    : 'Es la opción más barata para seguir; el CPS es la vía a 3.600.';
+    ? 'Sigue siendo la mejor relación café/punto; el CPS es la vía a 2.400.'
+    : 'Es la opción más barata para seguir; el CPS es la vía a 2.400.';
   const cpsText = pick.upgrade.cpsIncrease
     ? ` CPS: ${formatExact(state.cps)} → ${formatExact(state.cps + pick.upgrade.cpsIncrease)}.`
     : '';

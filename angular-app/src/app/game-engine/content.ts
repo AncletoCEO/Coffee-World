@@ -102,7 +102,7 @@ export const UPGRADE_ALIASES: Record<string, string> = {
 
 // ── Bosses ────────────────────────────────────────────────────────────
 export const INITIAL_BOSSES: Boss[] = [
-  { name: 'Damián Rebelde', health: 200, maxHealth: 200, reward: 100, spawnAt: 3600, dungeon: 'salaReuniones', act: 1 },
+  { name: 'Damián Rebelde', health: 200, maxHealth: 200, reward: 100, spawnAt: 2400, dungeon: 'salaReuniones', act: 1 },
   { name: 'Crisis de Arganaraz', health: 400, maxHealth: 400, reward: 200, spawnAt: 8100, dungeon: 'cafeteriaOscura', act: 2 },
   { name: 'Minion de Lucía', health: 600, maxHealth: 600, reward: 400, spawnAt: 17100, dungeon: 'casaDamian', act: 3 },
   { name: 'Sonrisa Inquebrantable', health: 1000, maxHealth: 1000, reward: 800, spawnAt: 27100, dungeon: 'bodegaSecreta', act: 4 },
@@ -303,7 +303,7 @@ export const DIALOGUES: Dialogue[] = [
   { act: 1, threshold: 600, title: 'Guerra al Diccionario', narrator: 'Ancleto', message: "Su nueva respuesta fue 'yo havlo como quiero'. Ahora declara la guerra a la colaboración y a la gramática básica." },
   { act: 1, threshold: 750, title: 'Llamado a la Responsabilidad', narrator: 'Ancleto', message: 'He decidido crear la Lista de la Vergüenza. No como castigo, sino como recordatorio de que todos remamos juntos.' },
   { act: 1, threshold: 1000, title: 'Cruzada Global por la Excelencia', narrator: 'Ancleto', message: 'He recorrido el mundo buscando la cafetera perfecta. En Estambul negocié con comerciantes, en Kioto probé sifones alquímicos.' },
-  { act: 1, threshold: 3600, title: 'Boss del Acto 1: Damián Rebelde', narrator: 'Sistema', message: 'El jefe de este acto te espera: Sala de Reuniones. Escribí: explorar sala de reuniones' },
+  { act: 1, threshold: 2400, title: 'Boss del Acto 1: Damián Rebelde', narrator: 'Sistema', message: 'El jefe de este acto te espera: Sala de Reuniones. Escribí: explorar sala de reuniones' },
 
   { act: 2, threshold: 4000, title: 'Renuncia Operística', narrator: 'Ancleto', message: 'Recibí una renuncia de Arganaraz: quiere desvincularse pero seguir cobrando. Una ópera barroca de emociones.' },
   { act: 2, threshold: 4200, title: 'Tómate un Café y Respirá', narrator: 'Ancleto', message: "Le sugerí a Arganaraz: 'Tómate un café, preparalo bien, sentate tranquilo y respirá.'" },

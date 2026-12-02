@@ -135,8 +135,8 @@ describe('TerminalComponent', () => {
 
       const element = fixture.nativeElement as HTMLElement;
       const objective = element.querySelector('.objective') as HTMLElement;
-      expect(objective.textContent).toContain('3/5 Juntar 3.600 de café total');
-      expect(objective.textContent).toContain('(40/3.600)');
+      expect(objective.textContent).toContain('3/5 Juntar 2.400 de café total');
+      expect(objective.textContent).toContain('(40/2.400)');
       expect(engine.log().length).toBe(before);
       expect(objective.getAttribute('aria-live')).toBe('off');
       expect(element.querySelector('.scrollback')?.getAttribute('aria-live')).toBe('off');
@@ -152,7 +152,7 @@ describe('TerminalComponent', () => {
           ...state.upgrades,
           upgrade1: { ...state.upgrades['upgrade1'], owned: 1 }
         },
-        totalCoffee: 3600,
+        totalCoffee: 2400,
         lastWorkTime: 1,
         inDungeon: true
       });

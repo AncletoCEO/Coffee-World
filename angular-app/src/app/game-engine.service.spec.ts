@@ -156,6 +156,7 @@ describe('GameEngineService — onboarding (§4.6)', () => {
     saved.cps = 10;
     saved.defeatedBosses = ['Damián Rebelde'];
     saved.totalCoffee = 4000;
+    saved.cpsMilestones = 4;
     localStorage.setItem('coffee-world-state', serializeState(saved));
 
     const service = injectEngine();
@@ -223,6 +224,24 @@ describe('GameEngineService — estado inmediato', () => {
     const before = engine.state.lastWorkTime;
     engine.execute('work');
     expect(engine.state.lastWorkTime).toBeGreaterThan(before);
+    engine.stop();
+  });
+});
+
+describe('GameEngineService — hitos de CPS al cargar', () => {
+  it('un save por encima de 1.000 recibe los hitos al entrar', () => {
+    localStorage.clear();
+    const saved = createInitialState();
+    saved.totalCoffee = 1200;
+    saved.cps = 0;
+    saved.cpsMilestones = 0;
+    saved.lastSeen = Date.now();
+    localStorage.setItem('coffee-world-state', serializeState(saved));
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    expect(engine.state.cps).toBe(6);
     engine.stop();
   });
 });
