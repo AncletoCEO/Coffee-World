@@ -699,6 +699,22 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     expect(text).toContain('1.000 café');
   });
 
+  it('ayuda bendicion y emergencia muestran su condición propia', () => {
+    const bendicion = runCommand(createInitialState(), 'ayuda bendicion', ctx()).messages.join('\n');
+    expect(bendicion).toContain('🔒 Bendición y emergencia — dentro del Feliz Jueves.');
+    expect(bendicion).not.toContain('🔒 Feliz Jueves');
+    const emergencia = runCommand(createInitialState(), 'ayuda emergencia', ctx()).messages.join('\n');
+    expect(emergencia).toContain('🔒 Bendición y emergencia');
+  });
+
+  it('Disponible ahora usa descripciones cortas y ayuda guardar usa SAVE-04', () => {
+    const help = runCommand(createInitialState(), 'help', ctx()).messages.join('\n');
+    expect(help).toContain('guardar (save) — Guardá ahora. El juego también guarda solo.');
+    expect(help).toContain('cargar (load) — Recargá el último guardado.');
+    const save = runCommand(createInitialState(), 'ayuda guardar', ctx()).messages.join('\n');
+    expect(save).toContain('Autoguardado: el juego guarda solo cada 15 segundos');
+  });
+
   it('tras comprar la máquina recomienda la próxima mejora y el camino a 3.600', () => {
     const state = createInitialState();
     state.coffee = 100;

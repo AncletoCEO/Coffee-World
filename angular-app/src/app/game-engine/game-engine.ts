@@ -448,6 +448,16 @@ export function getUpgradeCost(upgrade: Upgrade): number {
   return upgrade.cost * Math.pow(1.15, upgrade.owned);
 }
 
+// Una mejora queda bloqueada cuando el acto cerró y no es una mejora de combate
+// con jefe pendiente. Único lugar de la regla: lo usan buy y las recomendaciones.
+export function isUpgradeLockedByAct(state: GameState, upgrade: Upgrade): boolean {
+  const act = getCurrentAct(state);
+  const { end } = getActRange(act);
+  const pending = getPendingBoss(state);
+  const combatUpgrade = Boolean(upgrade.coffeeStrengthIncrease || upgrade.charismaIncrease);
+  return state.totalCoffee >= end && !(pending && combatUpgrade);
+}
+
 export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
   const upgrade = state.upgrades[upgradeKey];
   if (!upgrade) return { ok: false, messages: [`❓ No existe la mejora "${upgradeKey}". Escribí "lista mejoras" para ver el catálogo.`] };
@@ -458,11 +468,8 @@ export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
     return { ok: false, messages: [`❌ No te alcanza: ${upgrade.name} cuesta ${Math.round(cost)} café y tenés ${Math.floor(state.coffee)}. Te faltan ${faltan}.`] };
   }
 
-  const act = getCurrentAct(state);
-  const { end } = getActRange(act);
-  const pending = getPendingBoss(state);
-  const combatUpgrade = Boolean(upgrade.coffeeStrengthIncrease || upgrade.charismaIncrease);
-  if (state.totalCoffee >= end && !(pending && combatUpgrade)) {
+  if (isUpgradeLockedByAct(state, upgrade)) {
+    const act = getCurrentAct(state);
     return { ok: false, messages: [`🔒 El Acto ${act} está cerrado: derrotá a ${actByNumber(act).bossName} para desbloquear esta mejora.`] };
   }
 
@@ -477,6 +484,7 @@ export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
     state.thursdayUpgradesScored += 1;
     addThursdayPoints(state, THURSDAY_UPGRADE_POINTS);
   }
+  const combatUpgrade = Boolean(upgrade.coffeeStrengthIncrease || upgrade.charismaIncrease);
   const messages = [`🛒 Compraste ${upgrade.name} por ${Math.round(cost)} café. Te quedan ${Math.floor(state.coffee)}. CPS: ${state.cps}.`];
   if (combatUpgrade) messages.push(`❤️ Vida máxima: ${getPlayerMaxHealth(state)}. Te curás al entrar a una mazmorra.`);
   return { ok: true, messages };

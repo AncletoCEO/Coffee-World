@@ -38,6 +38,7 @@ import {
   isBossAvailable,
   isBossDefeated,
   isDungeonUnlocked,
+  isUpgradeLockedByAct,
   movePlayer,
   processRoguelikeEvent,
   renderMap,
@@ -291,6 +292,10 @@ interface HelpEntry {
   label: string;
   usage: string;
   text: string;
+  // Texto largo solo para `ayuda <comando>` (p. ej. SAVE-04 en guardar/cargar).
+  helpText?: string;
+  // Condición propia de `ayuda <comando>` cuando está bloqueado.
+  condition?: string;
   group?: HelpGroup;
 }
 
@@ -302,8 +307,8 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['list achievements'], label: 'lista logros', usage: 'lista logros', text: 'Logros desbloqueados.' },
   { keys: ['story'], label: 'historia', usage: 'historia [N] (story)', text: 'Diálogos desbloqueados; "historia N" lee uno.' },
   { keys: ['boss'], label: 'jefe', usage: 'jefe (boss)', text: 'Jefe activo o el próximo, con su mazmorra.' },
-  { keys: ['save'], label: 'guardar', usage: 'guardar (save)', text: '💾 Autoguardado: el juego guarda solo cada 15 segundos y al cerrar la pestaña. "guardar" fuerza un guardado ahora; "cargar" recarga el último.' },
-  { keys: ['load'], label: 'cargar', usage: 'cargar (load)', text: '💾 Autoguardado: el juego guarda solo cada 15 segundos y al cerrar la pestaña. "guardar" fuerza un guardado ahora; "cargar" recarga el último.' },
+  { keys: ['save'], label: 'guardar', usage: 'guardar (save)', text: 'Guardá ahora. El juego también guarda solo.', helpText: '💾 Autoguardado: el juego guarda solo cada 15 segundos y al cerrar la pestaña. "guardar" fuerza un guardado ahora; "cargar" recarga el último.' },
+  { keys: ['load'], label: 'cargar', usage: 'cargar (load)', text: 'Recargá el último guardado.', helpText: '💾 Autoguardado: el juego guarda solo cada 15 segundos y al cerrar la pestaña. "guardar" fuerza un guardado ahora; "cargar" recarga el último.' },
   { keys: ['reset'], label: 'reiniciar', usage: 'reiniciar (reset)', text: 'Borrá la partida y empezar de cero. Pide confirmación.' },
   { keys: ['clear'], label: 'limpiar', usage: 'limpiar (clear)', text: 'Limpiá la pantalla. No borra la partida.' },
   { keys: ['history'], label: 'historial', usage: 'historial (history)', text: 'Comandos usados, numerados.' },
@@ -317,8 +322,8 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['donate'], label: 'donar', usage: 'donar (donate)', text: 'Doná 100 café por +25% de CPS durante 90 s.' },
   { keys: ['fight'], label: 'pelear', usage: 'pelear', text: 'Atacá al enemigo que tenés al lado.' },
   { keys: ['jueves'], label: 'jueves', usage: 'jueves (thursday)', text: 'Activá o consultá el Feliz Jueves.', group: 'thursday' },
-  { keys: ['blessing'], label: 'bendicion', usage: 'bendicion (blessing)', text: 'Gastá 30 de Favor de Oficina en ×2 CPS por 10 min.', group: 'thursday' },
-  { keys: ['emergency'], label: 'emergencia', usage: 'emergencia', text: 'Gastá 20 de Favor de Oficina en café inmediato (cada 5 min).', group: 'thursday' },
+  { keys: ['blessing'], label: 'bendicion', usage: 'bendicion (blessing)', text: 'Gastá 30 de Favor de Oficina en ×2 CPS por 10 min.', condition: '🔒 Bendición y emergencia — dentro del Feliz Jueves.', group: 'thursday' },
+  { keys: ['emergency'], label: 'emergencia', usage: 'emergencia', text: 'Gastá 20 de Favor de Oficina en café inmediato (cada 5 min).', condition: '🔒 Bendición y emergencia — dentro del Feliz Jueves.', group: 'thursday' },
   { keys: ['rogue'], label: 'roguelike', usage: 'roguelike (rogue)', text: 'Iniciá una partida de 5 eventos.', group: 'roguelike' },
   { keys: ['risk'], label: 'arriesgar', usage: 'arriesgar (risk)', text: 'Resolvé el evento actual arriesgando Reserva.', group: 'roguelike' },
   { keys: ['safe'], label: 'cubrir', usage: 'cubrir (safe)', text: 'Resolvé el evento actual gastando Reserva.', group: 'roguelike' },
@@ -327,8 +332,6 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['fixnan'], label: 'reparar', usage: 'reparar (fixnan)', text: 'Normalizá valores inválidos.' }
 ];
 
-// Nombres recomendados (ES) para el autocompletado de `help <comando>`.
-export const HELP_COMMAND_NAMES: readonly string[] = HELP_ENTRIES.map(entry => entry.label);
 
 function creditsUnlocked(state: GameState): boolean {
   return state.totalCoffee >= 100000 && state.defeatedBosses.length >= 6;
@@ -354,8 +357,8 @@ function help(state: GameState, target: string, devMode: boolean): CommandResult
   if (target) {
     const entry = findHelpEntry(target);
     if (!entry) return { messages: [`❓ No conozco "${target}". Escribí "ayuda" para ver los comandos.`] };
-    const messages = [entry.text];
-    if (entry.group && groupBlocked(entry.group, state)) messages.push(blockedCondition(entry.group));
+    const messages = [entry.helpText ?? entry.text];
+    if (entry.group && groupBlocked(entry.group, state)) messages.push(entry.condition ?? blockedCondition(entry.group));
     return { messages };
   }
 
@@ -481,7 +484,8 @@ function recommendNextUpgrade(state: GameState, boughtName: string): string | un
       cost: getUpgradeCost(upgrade),
       points: (upgrade.cpsIncrease ?? 0) + (upgrade.charismaIncrease ?? 0) + (upgrade.coffeeStrengthIncrease ?? 0)
     }))
-    .filter(row => row.points > 0);
+    .filter(row => row.points > 0)
+    .filter(row => !isUpgradeLockedByAct(state, row.upgrade));
   if (!rows.length) return undefined;
 
   const ratio = (row: { cost: number; points: number }): number => row.cost / row.points;
