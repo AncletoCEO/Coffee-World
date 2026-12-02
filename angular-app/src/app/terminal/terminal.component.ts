@@ -78,11 +78,15 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     const coffee = formatNumber(Math.floor(state.coffee));
     const hp = `${state.playerHealth}/${getPlayerMaxHealth(state)}`;
 
+    const donateRemaining = Math.ceil((state.donateEndTime - Date.now()) / 1000);
     if (this.isCompact()) {
       const lines = [
         `Café: ${coffee} · CPS: ${formatNumber(effectiveCps)} · ❤️ Vida: ${hp}`,
         actLabel
       ];
+      if (donateRemaining > 0) {
+        lines.push(`☕ Donación activa: +25% CPS (${donateRemaining}s restantes)`);
+      }
       if (state.thursdayModeUnlocked) {
         lines.push(`⏰ ${getThursdayClock(state)} · ${state.buenFindePoints}/${getRequiredFridayPoints(state)}`);
       }
@@ -95,6 +99,9 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     const lines = [
       `Café: ${coffee} · ${cpsLabel} · ❤️ Vida: ${hp} · ${actLabel}`
     ];
+    if (donateRemaining > 0) {
+      lines.push(`☕ Donación activa: +25% CPS (${donateRemaining}s restantes)`);
+    }
     if (state.thursdayModeUnlocked) {
       lines.push(`⏰ Jueves ${getThursdayClock(state)} · Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)}`);
     }

@@ -322,6 +322,15 @@ describe('TerminalComponent', () => {
   });
 
   describe('a11y y mobile', () => {
+    it('el HUD muestra la donación activa', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({ ...engine.state, cps: 20, donateEndTime: Date.now() + 60000 });
+      fixture.detectChanges();
+
+      const text = (fixture.nativeElement as HTMLElement).querySelector('.status-bar')?.textContent ?? '';
+      expect(text).toContain('Donación activa: +25% CPS');
+    });
+
     it('el HUD muestra Campaña completa al derrotar a los 6 jefes', () => {
       const stateService = TestBed.inject(GameStateService);
       const state = engine.state;

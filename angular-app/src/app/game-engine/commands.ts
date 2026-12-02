@@ -16,6 +16,7 @@ import {
   GameState,
   ActionResult,
   buyUpgrade,
+  calculateEffectiveCPS,
   checkAchievements,
   checkThursdayUnlock,
   describeRogueEvent,
@@ -196,7 +197,7 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
 
   switch (command) {
     case 'help': return help(state, target, ctx.devMode);
-    case 'status': return status(state);
+    case 'status': return status(state, ctx.now);
     case 'buy': return buy(state, target);
     case 'list': return list(state, target);
     case 'boss': return boss(state);
@@ -418,7 +419,7 @@ function formatExact(value: number): string {
   return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
-function status(state: GameState): CommandResult {
+function status(state: GameState, now = Date.now()): CommandResult {
   const act = getCurrentAct(state);
   const progress = Math.floor(getActProgress(state) * 100);
   const maxHealth = getPlayerMaxHealth(state);
@@ -428,7 +429,7 @@ function status(state: GameState): CommandResult {
     ? `🏆 Campaña completa (100%) · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`
     : `Acto ${act}: ${actByNumber(act).name} (${progress}%) · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`;
   const lines = [
-    `Café disponible: ${formatExact(state.coffee)} · Total juntado: ${formatExact(state.totalCoffee)} · CPS: ${formatExact(state.cps)}`,
+    `Café disponible: ${formatExact(state.coffee)} · Total juntado: ${formatExact(state.totalCoffee)} · CPS: ${formatExact(calculateEffectiveCPS(state, now))}`,
     `Carisma: ${state.charisma} · Fuerza Cafetera: ${state.coffeeStrength}`,
     state.playerHealth < maxHealth && !state.inDungeon
       ? `${health} — te curás al entrar o salir.`
@@ -444,6 +445,10 @@ function status(state: GameState): CommandResult {
     lines.push('🏆 Jefe derrotado. Salí para continuar.');
   } else {
     lines.push(...describePendingBoss(state));
+  }
+  if (now < state.donateEndTime) {
+    const seconds = Math.ceil((state.donateEndTime - now) / 1000);
+    lines.push(`☕ Donación activa: +25% CPS (${seconds}s restantes)`);
   }
   if (state.thursdayModeUnlocked) {
     lines.push(`⏰ Jueves ${getThursdayClock(state)} | Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} | Finde nivel ${state.fridayLevel}`);
@@ -721,11 +726,17 @@ function reset(target: string): CommandResult {
 }
 
 function story(state: GameState, target: string): CommandResult {
-  const unlocked = Math.min(state.currentDialogueIndex, DIALOGUES.length - 1);
+  const storyDialogues = DIALOGUES.filter(dialogue => dialogue.narrator !== 'Sistema');
+  const maxIndex = Math.min(state.currentDialogueIndex, DIALOGUES.length - 1);
+  let unlocked = -1;
+  for (let i = 0; i <= maxIndex; i++) {
+    if (DIALOGUES[i].narrator !== 'Sistema') unlocked += 1;
+  }
+
   if (!target) {
     const lines = ['=== GUION DESBLOQUEADO ==='];
     for (let i = 0; i <= unlocked; i++) {
-      lines.push(`${i + 1}. [Acto ${DIALOGUES[i].act}] ${DIALOGUES[i].title}`);
+      lines.push(`${i + 1}. [Acto ${storyDialogues[i].act}] ${storyDialogues[i].title}`);
     }
     lines.push('Escribí "historia N" para leer un diálogo completo.');
     return { messages: lines };
@@ -738,7 +749,7 @@ function story(state: GameState, target: string): CommandResult {
   if (number < 1 || index > unlocked) {
     return { messages: [`El diálogo ${number} todavía no está desbloqueado (podés leer del 1 al ${unlocked + 1}).`] };
   }
-  const dialogue = DIALOGUES[index];
+  const dialogue = storyDialogues[index];
   return {
     messages: [
       `${number}. ${dialogue.title}`,
@@ -806,7 +817,10 @@ function dungeons(state: GameState): CommandResult {
 function fight(state: GameState, ctx: CommandContext): CommandResult {
   if (state.currentBoss) return merge(fightBoss(state, ctx.now), { save: true });
   if (state.currentMonster) return merge(fightMonster(state, ctx.now), { save: true });
-  if (state.inDungeon) return merge(fightMonster(state, ctx.now), { save: true });
+  if (state.inDungeon) {
+    if (dungeonBossDefeated(state)) return { messages: ['El jefe ya cayó. Escribí "salir" para continuar.'] };
+    return merge(fightMonster(state, ctx.now), { save: true });
+  }
   return { messages: ['🗺️ No estás en una mazmorra. Entrá con "explorar <mazmorra>".'] };
 }
 

@@ -915,3 +915,41 @@ describe('Iteración 2 QA: nombres completos de mejoras', () => {
     expect(state.upgrades.upgrade8.owned).toBe(1);
   });
 });
+
+describe('Iteración 2 Playtest: HUD, historia y pelear', () => {
+  it('status usa el progreso hacia el spawnAt', () => {
+    const state = createInitialState();
+    state.totalCoffee = 1200;
+    const text = runCommand(state, 'status', ctx()).messages.join('\n');
+    expect(text).toContain('Acto 1: Fundación de la Cultura Cafetera (50%)');
+  });
+
+  it('status muestra CPS efectivo y la donación activa', () => {
+    const state = createInitialState();
+    state.cps = 20;
+    state.donateEndTime = 60000;
+    const text = runCommand(state, 'status', { ...ctx(), now: 30000 }).messages.join('\n');
+    expect(text).toContain('CPS: 25');
+    expect(text).toContain('☕ Donación activa: +25% CPS (30s restantes)');
+  });
+
+  it('historia no mezcla los avisos de sistema del jefe', () => {
+    const state = createInitialState();
+    state.currentDialogueIndex = DIALOGUES.length - 1;
+    const list = runCommand(state, 'historia', ctx()).messages.join('\n');
+    expect(list).not.toContain('Boss del Acto');
+    const one = runCommand(state, 'historia 1', ctx()).messages.join('\n');
+    expect(one).toContain('Narrador:');
+    expect(one).not.toContain('Narrador: Sistema');
+  });
+
+  it('pelear tras la victoria pide salir', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    state.defeatedBosses.push('Damián Rebelde');
+    state.inDungeon = true;
+    state.currentDungeonKey = 'salaReuniones';
+    const out = runCommand(state, 'pelear', ctx());
+    expect(out.messages.join(' ')).toContain('El jefe ya cayó');
+  });
+});

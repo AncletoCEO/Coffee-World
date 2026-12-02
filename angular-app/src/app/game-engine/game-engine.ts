@@ -431,12 +431,10 @@ export function getActRange(act: number): { start: number; end: number } {
 
 export function getActProgress(state: GameState): number {
   const act = getCurrentAct(state);
-  const { start, end } = getActRange(act);
-  const range = end - start;
-  if (range <= 0) return 1;
-  const raw = Math.min(Math.max((state.totalCoffee - start) / range, 0), 1);
-  // No mostrar 100% antes de derrotar al jefe del acto.
-  return isBossDefeated(state, actByNumber(act).bossName) ? raw : Math.min(raw, 0.99);
+  const boss = state.bosses.find(candidate => candidate.act === act);
+  const target = boss?.spawnAt ?? getActRange(act).end;
+  if (target <= 0) return 1;
+  return Math.min(Math.max(state.totalCoffee / target, 0), 1);
 }
 
 export function isBossDefeated(state: GameState, name: string): boolean {
@@ -798,6 +796,13 @@ export function renderMap(state: GameState): string {
   if (state.currentBoss) {
     lines.push(`👑 Jefe: ${state.currentBoss.name} · ${Math.max(0, state.currentBoss.health)}/${state.currentBoss.maxHealth} HP`);
   }
+  const dungeonBoss = state.currentDungeonKey
+    ? state.bosses.find(candidate => candidate.dungeon === state.currentDungeonKey)
+    : undefined;
+  if (dungeonBoss && !isBossDefeated(state, dungeonBoss.name) && !isBossAvailable(state, dungeonBoss)) {
+    const missing = Math.max(0, dungeonBoss.spawnAt - state.totalCoffee);
+    lines.push(`🔒 ${dungeonBoss.name} aparece a los ${formatExact(dungeonBoss.spawnAt)} de café total (faltan ${formatExact(missing)}).`);
+  }
   lines.push(`❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`);
   return lines.join('\n');
 }
@@ -944,7 +949,7 @@ export function fightMonster(state: GameState, now = Date.now()): ActionResult {
   }
   if (now - state.lastFightTime < FIGHT_COOLDOWN_MONSTER_MS) {
     const seconds = Math.ceil((FIGHT_COOLDOWN_MONSTER_MS - (now - state.lastFightTime)) / 1000);
-    return { ok: false, messages: [...messages, `⏳ El enemigo se recompone: faltan ${seconds}s.`] };
+    return { ok: false, messages: [...messages, `⏳ Podés atacar en ${seconds}s.`] };
   }
   const monster = state.currentMonster;
   const damage = getPlayerDamage(state, false);
@@ -992,7 +997,7 @@ export function fightBoss(state: GameState, now = Date.now()): ActionResult {
   }
   if (now - state.lastFightTime < FIGHT_COOLDOWN_BOSS_MS) {
     const seconds = Math.ceil((FIGHT_COOLDOWN_BOSS_MS - (now - state.lastFightTime)) / 1000);
-    return { ok: false, messages: [...messages, `⏳ El enemigo se recompone: faltan ${seconds}s.`] };
+    return { ok: false, messages: [...messages, `⏳ Podés atacar en ${seconds}s.`] };
   }
   const boss = state.currentBoss;
   const damage = getPlayerDamage(state, true);

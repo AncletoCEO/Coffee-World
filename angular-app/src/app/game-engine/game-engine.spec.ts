@@ -34,6 +34,7 @@ import {
   movePlayer,
   processRoguelikeEvent,
   retireRoguelikeRun,
+  renderMap,
   sendMail,
   serializeState,
   applyOfflineProgress,
@@ -98,9 +99,9 @@ describe('Progresión (Fase 1)', () => {
     expect(getCurrentAct(state)).toBe(6);
   });
 
-  it('el progreso del acto se calcula sobre el rango del acto actual', () => {
+  it('el progreso del acto se calcula sobre el spawnAt del jefe', () => {
     const state = createInitialState();
-    state.totalCoffee = 2000;
+    state.totalCoffee = 1200;
     expect(getActProgress(state)).toBeCloseTo(0.5, 5);
   });
 
@@ -1154,7 +1155,7 @@ describe('Slice 1: combate adyacente y legible', () => {
     movePlayer(state, -1, 0);
     fightMonster(state, 100000);
     const cd = fightMonster(state, 100500);
-    expect(cd.messages[0]).toMatch(/⏳ El enemigo se recompone: faltan \d+s\./);
+    expect(cd.messages[0]).toMatch(/⏳ Podés atacar en \d+s\./);
   });
 
   it('compra exitosa informa costo, saldo y CPS', () => {
@@ -1457,12 +1458,12 @@ describe('Pulido P2 (design §9.4)', () => {
     enterDungeon(state, 'salaReuniones');
     movePlayer(state, -1, 0);
     expect(fightMonster(state, 100000).ok).toBe(true);
-    expect(fightMonster(state, 100500).messages).toEqual(['⏳ El enemigo se recompone: faltan 1s.']);
+    expect(fightMonster(state, 100500).messages).toEqual(['⏳ Podés atacar en 1s.']);
 
     state.currentMonster = null;
     state.currentBoss = { ...state.bosses[0] };
     expect(fightBoss(state, 200000).ok).toBe(true);
-    expect(fightBoss(state, 200500).messages).toEqual(['⏳ El enemigo se recompone: faltan 2s.']);
+    expect(fightBoss(state, 200500).messages).toEqual(['⏳ Podés atacar en 2s.']);
   });
 
   it('deserializeState restaura la vida del jugador al máximo (§9.1)', () => {
@@ -1823,10 +1824,11 @@ describe('Iteración 1: post-jefe, jefe bloqueado y acto', () => {
     expect(state.dungeonMaps['salaReuniones'][1][2]).toBe('B');
   });
 
-  it('el progreso del acto no llega a 100% antes del jefe', () => {
+  it('en Acto 2 el progreso usa el spawnAt del jefe (8.100)', () => {
     const state = createInitialState();
-    state.totalCoffee = 4000;
-    expect(getActProgress(state)).toBeLessThan(1);
+    state.defeatedBosses.push('Damián Rebelde');
+    state.totalCoffee = 4050;
+    expect(getActProgress(state)).toBeCloseTo(0.5, 5);
   });
 });
 
@@ -1941,5 +1943,14 @@ describe('Iteración 2 QA: save dentro de una mazmorra', () => {
     expect(restored.currentDungeonKey).toBe('salaReuniones');
     expect(restored.playerPos).toEqual(state.playerPos);
     expect(restored.currentMonster?.name).toBe(state.currentMonster?.name);
+  });
+});
+
+describe('Iteración 2 Playtest: mapa con jefe bloqueado', () => {
+  it('el mapa avisa que el jefe aún no aparece', () => {
+    const state = createInitialState();
+    state.totalCoffee = 0;
+    enterDungeon(state, 'salaReuniones');
+    expect(renderMap(state)).toContain('🔒 Damián Rebelde aparece a los 2.400');
   });
 });
