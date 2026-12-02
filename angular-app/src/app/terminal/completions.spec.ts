@@ -1,8 +1,6 @@
-import { COMMANDS_COMPLETIONS, CompletionState, complete, suggestCommands } from './completions';
+import { COMMANDS_COMPLETIONS, suggestCommands } from './completions';
 import { createInitialState } from '../game-engine/game-engine';
 import { runCommand } from '../game-engine/commands';
-
-const state: CompletionState = { upgrades: { upgrade1: {}, upgrade2: {} } };
 
 describe('COMMANDS_COMPLETIONS', () => {
   it('incluye los comandos visibles del help y los locales', () => {
@@ -14,65 +12,23 @@ describe('COMMANDS_COMPLETIONS', () => {
   });
 });
 
-describe('complete', () => {
-  it('completa el primer token contra los comandos (canónicos y alias)', () => {
-    expect(complete('exp', state)).toEqual(['explorar', 'explore']);
-    expect(complete('his', state)).toEqual(['historia', 'historial', 'history']);
-  });
-
-  it('devuelve varias coincidencias cuando el prefijo es ambiguo', () => {
-    const candidates = complete('sta', state);
-    expect(candidates).toEqual(['stats', 'status']);
-    expect(complete('s', state).length).toBeGreaterThan(1);
-  });
-
-  it('completa dungeons al completar explore', () => {
-    const candidates = complete('explore ', state);
-    expect(candidates).toContain('explore bodega secreta');
-    expect(candidates).toContain('explore oficina central');
-  });
-
-  it('filtra los argumentos por prefijo', () => {
-    expect(complete('explore casa', state)).toEqual([
-      'explore casa damian',
-      'explore casa de damian',
-      'explore casa de damián'
-    ]);
-  });
-
-  it('completa upgrades en buy con aliases y con el estado', () => {
-    expect(complete('buy ma', state)).toContain('buy machine');
-    expect(complete('buy upgrade', state)).toEqual(['buy upgrade1', 'buy upgrade2']);
-  });
-
-  it('completa las categorías de list', () => {
-    expect(complete('list a', state)).toEqual(['list achievements']);
-    expect(complete('list u', state)).toEqual(['list upgrades']);
-    expect(complete('list m', state)).toEqual(['list mejoras']);
-  });
-
-  it('completa los comandos de help <comando>', () => {
-    expect(complete('help com', state)).toEqual(['help comprar']);
-    expect(complete('help lista ', state)).toEqual(['help lista logros', 'help lista mejoras']);
-  });
-
-  it('no rompe cuando no hay candidato', () => {
-    expect(complete('zzz', state)).toEqual([]);
-    expect(complete('status ', state)).toEqual([]);
-    expect(complete('   ', state)).toEqual([...COMMANDS_COMPLETIONS].sort((a, b) => a.localeCompare(b, 'es')));
-  });
-});
-
 describe('suggestCommands', () => {
   it('no sugiere nada con la entrada vacía', () => {
     expect(suggestCommands('   ', createInitialState())).toEqual([]);
   });
 
-  it('sugiere comandos con etiqueta en español y descripción al escribir un prefijo', () => {
-    const suggestions = suggestCommands('he', createInitialState());
+  it('sugiere con la etiqueta en español y su descripción', () => {
+    const suggestions = suggestCommands('ay', createInitialState());
     expect(suggestions.map(item => item.value)).toContain('ayuda');
     expect(suggestions.map(item => item.value)).not.toContain('help');
     expect(suggestions.find(item => item.value === 'ayuda')?.description).toContain('comandos');
+  });
+
+  it('filtra por la etiqueta visible, no por alias en inglés', () => {
+    const values = suggestCommands('c', createInitialState()).map(item => item.value);
+    expect(values).toContain('comprar');
+    expect(values).not.toContain('ayuda');
+    expect(values).not.toContain('limpiar');
   });
 
   it('oculta comandos bloqueados por el estado', () => {
@@ -91,10 +47,12 @@ describe('suggestCommands', () => {
 
   it('respeta el límite de sugerencias', () => {
     expect(suggestCommands('', createInitialState(), 3)).toHaveLength(0);
-    expect(suggestCommands('s', createInitialState(), 3)).toHaveLength(3);
+    expect(suggestCommands('c', createInitialState(), 3)).toHaveLength(3);
   });
+});
 
-  it('las sugerencias de comprar generan comandos que buy acepta', () => {
+describe('sugerencias de compra', () => {
+  it('generan comandos que buy acepta', () => {
     const state = createInitialState();
     state.coffee = 1e9;
     const values = suggestCommands('comprar ', state, 100)

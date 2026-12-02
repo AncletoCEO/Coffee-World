@@ -448,6 +448,16 @@ export function getUpgradeCost(upgrade: Upgrade): number {
   return upgrade.cost * Math.pow(1.15, upgrade.owned);
 }
 
+// Una mejora queda bloqueada cuando el acto cerró y no es una mejora de combate
+// con jefe pendiente. Único lugar de la regla: lo usan buy y las recomendaciones.
+export function isUpgradeLockedByAct(state: GameState, upgrade: Upgrade): boolean {
+  const act = getCurrentAct(state);
+  const { end } = getActRange(act);
+  const pending = getPendingBoss(state);
+  const combatUpgrade = Boolean(upgrade.coffeeStrengthIncrease || upgrade.charismaIncrease);
+  return state.totalCoffee >= end && !(pending && combatUpgrade);
+}
+
 export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
   const upgrade = state.upgrades[upgradeKey];
   if (!upgrade) return { ok: false, messages: [`❓ No existe la mejora "${upgradeKey}". Escribí "lista mejoras" para ver el catálogo.`] };
@@ -458,11 +468,8 @@ export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
     return { ok: false, messages: [`❌ No te alcanza: ${upgrade.name} cuesta ${Math.round(cost)} café y tenés ${Math.floor(state.coffee)}. Te faltan ${faltan}.`] };
   }
 
-  const act = getCurrentAct(state);
-  const { end } = getActRange(act);
-  const pending = getPendingBoss(state);
-  const combatUpgrade = Boolean(upgrade.coffeeStrengthIncrease || upgrade.charismaIncrease);
-  if (state.totalCoffee >= end && !(pending && combatUpgrade)) {
+  if (isUpgradeLockedByAct(state, upgrade)) {
+    const act = getCurrentAct(state);
     return { ok: false, messages: [`🔒 El Acto ${act} está cerrado: derrotá a ${actByNumber(act).bossName} para desbloquear esta mejora.`] };
   }
 
@@ -477,6 +484,7 @@ export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
     state.thursdayUpgradesScored += 1;
     addThursdayPoints(state, THURSDAY_UPGRADE_POINTS);
   }
+  const combatUpgrade = Boolean(upgrade.coffeeStrengthIncrease || upgrade.charismaIncrease);
   const messages = [`🛒 Compraste ${upgrade.name} por ${Math.round(cost)} café. Te quedan ${Math.floor(state.coffee)}. CPS: ${state.cps}.`];
   if (combatUpgrade) messages.push(`❤️ Vida máxima: ${getPlayerMaxHealth(state)}. Te curás al entrar a una mazmorra.`);
   return { ok: true, messages };
@@ -594,7 +602,7 @@ export function sendMail(state: GameState, now = Date.now()): ActionResult {
   const remaining = cooldown - (now - state.lastMailTime);
   if (remaining > 0) {
     // §4.5 `cooldown`.
-    return { ok: false, messages: [`⏳ Esperá ${Math.ceil(remaining / 1000)}s.`] };
+    return { ok: false, messages: [`⏳ Correo disponible en ${Math.ceil(remaining / 1000)}s.`] };
   }
   const reward = 50 + Math.floor(state.cps * 30);
   state.coffee += reward;
@@ -613,7 +621,7 @@ export function getMailCooldown(state: GameState): number {
 
 export function work(state: GameState, now = Date.now()): ActionResult {
   if (now - state.lastWorkTime < WORK_COOLDOWN_MS) {
-    return { ok: false, messages: [`⏳ Esperá ${Math.ceil((WORK_COOLDOWN_MS - (now - state.lastWorkTime)) / 1000)}s.`] };
+    return { ok: false, messages: [`⏳ Esperá ${Math.ceil((WORK_COOLDOWN_MS - (now - state.lastWorkTime)) / 1000)}s para volver a trabajar.`] };
   }
   const earned = 20 + Math.floor(state.charisma / 2);
   state.coffee += earned;
@@ -626,7 +634,7 @@ export function work(state: GameState, now = Date.now()): ActionResult {
 // (sin buffs) y se avisa cuando el neto es negativo.
 export function donate(state: GameState, now = Date.now()): ActionResult {
   if (now - state.lastDonateTime < DONATE_COOLDOWN_MS) {
-    return { ok: false, messages: [`⏳ Esperá ${Math.ceil((DONATE_COOLDOWN_MS - (now - state.lastDonateTime)) / 1000)}s.`] };
+    return { ok: false, messages: [`⏳ Donación disponible en ${Math.ceil((DONATE_COOLDOWN_MS - (now - state.lastDonateTime)) / 1000)}s.`] };
   }
   if (state.coffee < DONATE_COST) {
     const faltan = Math.max(0, Math.ceil(DONATE_COST - state.coffee));

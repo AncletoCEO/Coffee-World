@@ -38,6 +38,7 @@ import {
   isBossAvailable,
   isBossDefeated,
   isDungeonUnlocked,
+  isUpgradeLockedByAct,
   movePlayer,
   processRoguelikeEvent,
   renderMap,
@@ -190,7 +191,7 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
   }
 
   switch (command) {
-    case 'help': return help(target, ctx.devMode);
+    case 'help': return help(state, target, ctx.devMode);
     case 'status': return status(state);
     case 'buy': return buy(state, target);
     case 'list': return list(state, target);
@@ -262,90 +263,127 @@ export function describeLoadedGame(state: GameState): string[] {
   ];
 }
 
-// ── Ayuda (design §9.3) ───────────────────────────────────────────────
-// Bloque literal de §9.3: reemplaza al de §4.7. Una sola lista, español primero.
-const HELP_LINES: readonly string[] = [
-  '=== EMPEZAR ACÁ ===',
-  '1. trabajar (work)              - ganá café a mano (5 s)',
-  '2. comprar maquina (buy)        - tu primera máquina (+1 CPS)',
-  '3. estado (status)              - café, CPS y acto',
-  '4. explorar sala de reuniones   - entrá a la primera mazmorra',
-  '5. pelear (fight)               - atacá al enemigo o jefe',
-  '6. ayuda <comando>              - ayuda de un comando puntual',
-  '',
-  '=== COMANDOS ===',
-  'estado (status)                  - Estadísticas',
-  'lista mejoras (list upgrades)    - Mejoras y costos',
-  'lista logros (list achievements) - Logros desbloqueados',
-  'comprar (buy) [mejora]           - Comprar una mejora',
-  'trabajar / correo / donar        - Acciones de café',
-  'mazmorras (dungeons)             - Mazmorras y estado',
-  'explorar (explore) [mazmorra]    - Entrar a una mazmorra',
-  'ir (go) norte|sur|este|oeste     - Moverse',
-  'mapa / pelear / salir            - Mapa, atacar, salir',
-  'jefe (boss)                      - Estado del jefe',
-  'jueves / bendicion / emergencia  - Feliz Jueves',
-  'roguelike / arriesgar / cubrir / retirarse - Roguelike',
-  'guardar / cargar / reiniciar     - Persistencia',
-  'limpiar / historial (clear/history) - Scrollback y comandos',
-  'historia (story) [N]             - Diálogos desbloqueados',
-  'creditos / reparar / ayuda'
+// ── Ayuda por capas (deck §8) ─────────────────────────────────────────
+const HELP_START: readonly string[] = [
+  '1. trabajar (work)               — ganá café a mano (cada 5 s)',
+  '2. comprar maquina               — tu primera máquina: +1 CPS (10 café)',
+  '3. estado (status)               — café disponible, total, CPS, vida y acto',
+  '4. explorar sala de reuniones    — entrá a la primera mazmorra',
+  '5. pelear                        — atacá al enemigo que tenés al lado',
+  '6. ayuda <comando>               — explicación de un comando puntual'
 ];
+
+const HELP_GLOSSARY: readonly string[] = [
+  'CPS: café por segundo que juntás automáticamente.',
+  'Café disponible: lo que tenés para gastar ahora.',
+  'Total juntado: todo el café que juntaste desde el inicio; no baja cuando comprás.',
+  'Carisma: sube tu daño y tu vida máxima.',
+  'Fuerza Cafetera: sube tu daño y tu vida máxima.',
+  'Acto: etapa de la historia; avanza cuando derrotás al jefe.',
+  'café/punto: cuánto café cuesta cada punto de mejora (más bajo, mejor).',
+  '★: la mejor relación café/punto de la lista.'
+];
+
+type HelpGroup = 'thursday' | 'roguelike' | 'credits';
 
 interface HelpEntry {
   // Claves ya resueltas: comando canónico, o `list <target>` resuelto.
   keys: readonly string[];
   label: string;
+  usage: string;
   text: string;
+  // Texto largo solo para `ayuda <comando>` (p. ej. SAVE-04 en guardar/cargar).
+  helpText?: string;
+  // Condición propia de `ayuda <comando>` cuando está bloqueado.
+  condition?: string;
+  group?: HelpGroup;
 }
 
-// Textos breves de §9.3, literales.
 const HELP_ENTRIES: readonly HelpEntry[] = [
-  { keys: ['help'], label: 'ayuda', text: 'Mostrá la ayuda. "ayuda comprar" explica un comando puntual.' },
-  { keys: ['status'], label: 'estado', text: 'Café, CPS, acto, progreso y jefes derrotados.' },
-  { keys: ['buy'], label: 'comprar', text: 'Comprá una mejora: "comprar maquina". El costo sube 15% por unidad. "lista mejoras" muestra el catálogo.' },
-  { keys: ['list upgrades'], label: 'lista mejoras', text: 'Listá efecto, cantidad, costo y café por punto de cada mejora.' },
-  { keys: ['list achievements'], label: 'lista logros', text: 'Listá los logros desbloqueados.' },
-  { keys: ['story'], label: 'historia', text: 'Listá o releé los diálogos desbloqueados: "historia" o "historia N".' },
-  { keys: ['boss'], label: 'jefe', text: 'Mostrá el jefe activo o el pendiente y a qué mazmorra ir.' },
-  { keys: ['save'], label: 'guardar', text: '💾 Autoguardado: el juego guarda solo cada 15 segundos y al cerrar la pestaña. "guardar" fuerza un guardado ahora; "cargar" recarga el último.' },
-  { keys: ['load'], label: 'cargar', text: '💾 Autoguardado: el juego guarda solo cada 15 segundos y al cerrar la pestaña. "guardar" fuerza un guardado ahora; "cargar" recarga el último.' },
-  { keys: ['reset'], label: 'reiniciar', text: '⚠️ Esto borra toda la partida y no se puede deshacer. Si estás seguro, escribí "reiniciar confirmar".' },
-  { keys: ['clear'], label: 'limpiar', text: 'Limpiá el scrollback. No borra la partida.' },
-  { keys: ['history'], label: 'historial', text: 'Mostrá los comandos usados, numerados.' },
-  { keys: ['explore'], label: 'explorar', text: 'Entrá a una mazmorra: "explorar sala de reuniones".' },
-  { keys: ['go'], label: 'ir', text: 'Movete: "ir norte", "ir sur", "ir este", "ir oeste".' },
-  { keys: ['exit'], label: 'salir', text: 'Salí de la mazmorra.' },
-  { keys: ['map'], label: 'mapa', text: 'Dibujá el mapa de la mazmorra.' },
-  { keys: ['dungeons'], label: 'mazmorras', text: 'Listá mazmorras con estado y jefe.' },
-  { keys: ['mail'], label: 'correo', text: 'Mandá un correo corporativo por café (cooldown 120 s).' },
-  { keys: ['work'], label: 'trabajar', text: 'Ganá café a mano (cooldown 5 s).' },
-  { keys: ['donate'], label: 'donar', text: 'Doná 100 café por +25% de CPS durante 90 s.' },
-  { keys: ['fight'], label: 'pelear', text: 'Atacá al enemigo o jefe activo.' },
-  { keys: ['jueves'], label: 'jueves', text: 'Activá o consultá el Feliz Jueves.' },
-  { keys: ['blessing'], label: 'bendicion', text: 'Gastá 30 FO en ×2 CPS por 10 min (1 activa).' },
-  { keys: ['emergency'], label: 'emergencia', text: 'Gastá 20 FO en café inmediato (cooldown 5 min).' },
-  { keys: ['rogue'], label: 'roguelike', text: 'Iniciá una partida de 5 eventos.' },
-  { keys: ['risk'], label: 'arriesgar', text: 'Resolvé el evento actual arriesgando Reserva.' },
-  { keys: ['safe'], label: 'cubrir', text: 'Resolvé el evento actual gastando Reserva.' },
-  { keys: ['endrun'], label: 'retirarse', text: 'Abandoná la partida sin recompensa (cooldown 10 min).' },
-  { keys: ['credits'], label: 'creditos', text: 'Mostrá los créditos si completaste la historia.' },
-  { keys: ['fixnan'], label: 'reparar', text: 'Normalizá valores inválidos del estado.' }
+  { keys: ['help'], label: 'ayuda', usage: 'ayuda <comando>', text: 'Ayuda de un comando puntual.' },
+  { keys: ['status'], label: 'estado', usage: 'estado (status)', text: 'Café disponible, total juntado, CPS, vida, acto y jefes.' },
+  { keys: ['buy'], label: 'comprar', usage: 'comprar <mejora> (buy)', text: 'Comprá una mejora. Ejemplo: "comprar maquina". El costo sube 15% por unidad.' },
+  { keys: ['list upgrades'], label: 'lista mejoras', usage: 'lista mejoras', text: 'Efecto, cantidad, costo y café/punto de cada mejora.' },
+  { keys: ['list achievements'], label: 'lista logros', usage: 'lista logros', text: 'Logros desbloqueados.' },
+  { keys: ['story'], label: 'historia', usage: 'historia [N] (story)', text: 'Diálogos desbloqueados; "historia N" lee uno.' },
+  { keys: ['boss'], label: 'jefe', usage: 'jefe (boss)', text: 'Jefe activo o el próximo, con su mazmorra.' },
+  { keys: ['save'], label: 'guardar', usage: 'guardar (save)', text: 'Guardá ahora. El juego también guarda solo.', helpText: '💾 Autoguardado: el juego guarda solo cada 15 segundos y al cerrar la pestaña. "guardar" fuerza un guardado ahora; "cargar" recarga el último.' },
+  { keys: ['load'], label: 'cargar', usage: 'cargar (load)', text: 'Recargá el último guardado.', helpText: '💾 Autoguardado: el juego guarda solo cada 15 segundos y al cerrar la pestaña. "guardar" fuerza un guardado ahora; "cargar" recarga el último.' },
+  { keys: ['reset'], label: 'reiniciar', usage: 'reiniciar (reset)', text: 'Borrá la partida y empezar de cero. Pide confirmación.' },
+  { keys: ['clear'], label: 'limpiar', usage: 'limpiar (clear)', text: 'Limpiá la pantalla. No borra la partida.' },
+  { keys: ['history'], label: 'historial', usage: 'historial (history)', text: 'Comandos usados, numerados.' },
+  { keys: ['explore'], label: 'explorar', usage: 'explorar <mazmorra>', text: 'Entrá a una mazmorra. Ejemplo: "explorar sala de reuniones".' },
+  { keys: ['go'], label: 'ir', usage: 'ir norte / sur / este / oeste', text: 'Movete dentro de la mazmorra. Moverte no te hace daño.' },
+  { keys: ['exit'], label: 'salir', usage: 'salir', text: 'Salí de la mazmorra.' },
+  { keys: ['map'], label: 'mapa', usage: 'mapa', text: 'Mirá el mapa de la mazmorra.' },
+  { keys: ['dungeons'], label: 'mazmorras', usage: 'mazmorras (dungeons)', text: 'Mazmorras con estado y jefe.' },
+  { keys: ['mail'], label: 'correo', usage: 'correo (mail)', text: 'Mandá un correo por café (cada 2 min).' },
+  { keys: ['work'], label: 'trabajar', usage: 'trabajar (work)', text: 'Ganá café a mano (cada 5 s).' },
+  { keys: ['donate'], label: 'donar', usage: 'donar (donate)', text: 'Doná 100 café por +25% de CPS durante 90 s.' },
+  { keys: ['fight'], label: 'pelear', usage: 'pelear', text: 'Atacá al enemigo que tenés al lado.' },
+  { keys: ['jueves'], label: 'jueves', usage: 'jueves (thursday)', text: 'Activá o consultá el Feliz Jueves.', group: 'thursday' },
+  { keys: ['blessing'], label: 'bendicion', usage: 'bendicion (blessing)', text: 'Gastá 30 de Favor de Oficina en ×2 CPS por 10 min.', condition: '🔒 Bendición y emergencia — dentro del Feliz Jueves.', group: 'thursday' },
+  { keys: ['emergency'], label: 'emergencia', usage: 'emergencia', text: 'Gastá 20 de Favor de Oficina en café inmediato (cada 5 min).', condition: '🔒 Bendición y emergencia — dentro del Feliz Jueves.', group: 'thursday' },
+  { keys: ['rogue'], label: 'roguelike', usage: 'roguelike (rogue)', text: 'Iniciá una partida de 5 eventos.', group: 'roguelike' },
+  { keys: ['risk'], label: 'arriesgar', usage: 'arriesgar (risk)', text: 'Resolvé el evento actual arriesgando Reserva.', group: 'roguelike' },
+  { keys: ['safe'], label: 'cubrir', usage: 'cubrir (safe)', text: 'Resolvé el evento actual gastando Reserva.', group: 'roguelike' },
+  { keys: ['endrun'], label: 'retirarse', usage: 'retirarse (endrun)', text: 'Abandoná la partida sin recompensa (cada 10 min).', group: 'roguelike' },
+  { keys: ['credits'], label: 'creditos', usage: 'creditos', text: 'Mirá los créditos al terminar la historia.', group: 'credits' },
+  { keys: ['fixnan'], label: 'reparar', usage: 'reparar (fixnan)', text: 'Normalizá valores inválidos.' }
 ];
 
-// Nombres recomendados (ES) para el autocompletado de `help <comando>`.
-export const HELP_COMMAND_NAMES: readonly string[] = HELP_ENTRIES.map(entry => entry.label);
 
-function help(target: string, devMode: boolean): CommandResult {
+function creditsUnlocked(state: GameState): boolean {
+  return state.totalCoffee >= 100000 && state.defeatedBosses.length >= 6;
+}
+
+function groupBlocked(group: HelpGroup, state: GameState): boolean {
+  if (group === 'thursday') return !state.thursdayModeUnlocked;
+  if (group === 'roguelike') return !state.postGameCompleted;
+  return !creditsUnlocked(state);
+}
+
+function blockedCondition(group: HelpGroup): string {
+  if (group === 'thursday') return '🔒 Feliz Jueves — al derrotar a los 6 jefes y juntar 100.000 café.';
+  if (group === 'roguelike') return '🔒 Roguelike — al completar el Feliz Jueves (nivel 5).';
+  return '🔒 Créditos — al derrotar a los 6 jefes y llegar a 100.000 café.';
+}
+
+function isEntryAvailable(entry: HelpEntry, state: GameState): boolean {
+  return !entry.group || !groupBlocked(entry.group, state);
+}
+
+function help(state: GameState, target: string, devMode: boolean): CommandResult {
   if (target) {
     const entry = findHelpEntry(target);
-    if (entry) return { messages: [entry.text] };
-    return { messages: [`❓ No conozco "${target}". Escribí "ayuda" para ver los comandos.`] };
+    if (!entry) return { messages: [`❓ No conozco "${target}". Escribí "ayuda" para ver los comandos.`] };
+    const messages = [entry.helpText ?? entry.text];
+    if (entry.group && groupBlocked(entry.group, state)) messages.push(entry.condition ?? blockedCondition(entry.group));
+    return { messages };
   }
-  const lines = [...HELP_LINES];
-  if (devMode) {
-    lines.push('=== DEV ===', 'devhelp - Comandos de desarrollo');
+
+  const available = HELP_ENTRIES.filter(entry => isEntryAvailable(entry, state));
+  const blockedGroups = new Set<HelpGroup>();
+  for (const entry of HELP_ENTRIES) {
+    if (entry.group && groupBlocked(entry.group, state)) blockedGroups.add(entry.group);
   }
+
+  const lines: string[] = ['=== EMPEZAR ACÁ ===', ...HELP_START, '', '=== DISPONIBLE AHORA ==='];
+  for (const entry of available) lines.push(`${entry.usage} — ${entry.text}`);
+  if (blockedGroups.size) {
+    lines.push('', '=== PRÓXIMAMENTE ===');
+    for (const group of ['thursday', 'roguelike', 'credits'] as const) {
+      if (!blockedGroups.has(group)) continue;
+      if (group === 'thursday') {
+        lines.push(blockedCondition('thursday'));
+        lines.push('🔒 Bendición y emergencia — dentro del Feliz Jueves.');
+      } else {
+        lines.push(blockedCondition(group));
+      }
+    }
+  }
+  lines.push('', '=== GLOSARIO ===', ...HELP_GLOSSARY);
+  if (devMode) lines.push('=== DEV ===', 'devhelp - Comandos de desarrollo');
   return { messages: lines };
 }
 
@@ -413,7 +451,7 @@ function describePendingBoss(state: GameState): string[] {
 function buy(state: GameState, target: string): CommandResult {
   if (!target) {
     const lines = [
-      `🛒 Falta el nombre de la mejora. Tu café: ${Math.floor(state.coffee)}.`,
+      `🛒 Falta el nombre de la mejora. Tu café: ${formatExact(state.coffee)}.`,
       ...formatUpgradeCatalog(state, true),
       'Escribí "comprar <mejora>", por ejemplo "comprar maquina".'
     ];
@@ -430,15 +468,46 @@ function buy(state: GameState, target: string): CommandResult {
   if (result.ok) {
     messages.push(...checkAchievements(state));
     messages.push(...checkThursdayUnlock(state));
+    if (key === 'upgrade1') {
+      const next = recommendNextUpgrade(state, state.upgrades[key]?.name ?? '');
+      if (next) messages.push(next);
+    }
   }
   return { messages, save: result.ok };
+}
+
+// ECO-01: tras la primera máquina, la mejor relación café/punto alcanzable.
+function recommendNextUpgrade(state: GameState, boughtName: string): string | undefined {
+  const rows = Object.values(state.upgrades)
+    .map(upgrade => ({
+      upgrade,
+      cost: getUpgradeCost(upgrade),
+      points: (upgrade.cpsIncrease ?? 0) + (upgrade.charismaIncrease ?? 0) + (upgrade.coffeeStrengthIncrease ?? 0)
+    }))
+    .filter(row => row.points > 0)
+    .filter(row => !isUpgradeLockedByAct(state, row.upgrade));
+  if (!rows.length) return undefined;
+
+  const ratio = (row: { cost: number; points: number }): number => row.cost / row.points;
+  const affordable = rows.filter(row => state.coffee >= row.cost).sort((left, right) => ratio(left) - ratio(right));
+  const pick = affordable[0] ?? [...rows].sort((left, right) => left.cost - right.cost)[0];
+  const effects: string[] = [];
+  if (pick.upgrade.cpsIncrease) effects.push(`+${pick.upgrade.cpsIncrease} CPS`);
+  if (pick.upgrade.charismaIncrease) effects.push(`+${pick.upgrade.charismaIncrease} Carisma`);
+  if (pick.upgrade.coffeeStrengthIncrease) effects.push(`+${pick.upgrade.coffeeStrengthIncrease} Fuerza`);
+  const name = pick.upgrade.name === boughtName ? `otra ${pick.upgrade.name}` : pick.upgrade.name;
+  const missing = Math.max(0, Math.ceil(pick.cost - state.coffee));
+  const missingText = missing > 0 ? `Te faltan ${formatExact(missing)}.` : 'Ya te alcanza.';
+  return `💡 Próxima compra: ${name} — ${formatExact(pick.cost)} café (${effects.join(' ')}). ${missingText} Sigue siendo la mejor relación café/punto; el CPS es la vía a 3.600.`;
 }
 
 function list(state: GameState, target: string): CommandResult {
   if (isAchievementsTarget(target)) return listAchievements(state);
   if (isUpgradesTarget(target)) return listUpgrades(state);
   // `list` sin argumento devuelve su propia ayuda (§5.4).
-  return { messages: [HELP_ENTRIES[3].text, HELP_ENTRIES[4].text] };
+  const upgrades = HELP_ENTRIES.find(entry => entry.keys.includes('list upgrades'));
+  const achievements = HELP_ENTRIES.find(entry => entry.keys.includes('list achievements'));
+  return { messages: [upgrades?.text ?? '', achievements?.text ?? ''].filter(Boolean) };
 }
 
 function formatUpgradeCatalog(state: GameState, showAffordability = false): string[] {
@@ -457,12 +526,12 @@ function formatUpgradeCatalog(state: GameState, showAffordability = false): stri
       ? `${row.ratio.toFixed(1).replace('.', ',')} café/punto`
       : 'sin efecto';
     const star = row.ratio === best ? ' ★' : '';
-    const cost = `${Math.round(row.cost)} café`;
+    const cost = `${formatExact(row.cost)} café`;
     const effects = row.effects.join(' ');
     if (showAffordability) {
       const affordable = state.coffee >= row.cost
         ? '✔ alcanza'
-        : `✖ faltan ${Math.max(0, Math.ceil(row.cost - state.coffee))}`;
+        : `✖ faltan ${formatExact(Math.max(0, Math.ceil(row.cost - state.coffee)))}`;
       return `${row.upgrade.name} — ${cost} — ${effects} — ${affordable}${star}`;
     }
     return `${row.upgrade.name} — ${effects} — tenés ${row.upgrade.owned} — ${cost} — ${ratio}${star}`;

@@ -171,7 +171,7 @@ describe('TerminalComponent', () => {
     }
 
     it('aparece con un prefijo, usa la etiqueta en español y muestra el hint', () => {
-      type('he');
+      type('ay');
       fixture.detectChanges();
 
       const texts = suggestionTexts().join(' ');
@@ -220,7 +220,7 @@ describe('TerminalComponent', () => {
     });
 
     it('el click rellena el input y no ejecuta el comando', async () => {
-      type('he');
+      type('ay');
       fixture.detectChanges();
       const before = engine.log().length;
       const button = (fixture.nativeElement as HTMLElement).querySelector('.suggestion') as HTMLButtonElement;
