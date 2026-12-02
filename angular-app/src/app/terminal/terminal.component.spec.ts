@@ -113,8 +113,7 @@ describe('TerminalComponent', () => {
     it('muestra el objetivo inicial del copy deck fuera del scrollback', () => {
       const objective = (fixture.nativeElement as HTMLElement).querySelector('.objective') as HTMLElement;
 
-      expect(objective.textContent).toContain('1) Trabajar (0/1)');
-      expect(objective.textContent).toContain('3) Juntar 3.600 de café total');
+      expect(objective.textContent).toContain('1/5 Trabajar (0/1)');
       expect(engine.log().some(line => line.includes('🥅'))).toBe(false);
     });
 
@@ -129,13 +128,14 @@ describe('TerminalComponent', () => {
           ...state.upgrades,
           upgrade1: { ...state.upgrades['upgrade1'], owned: 1 }
         },
+        lastWorkTime: 1,
         totalCoffee: 40
       });
       fixture.detectChanges();
 
       const element = fixture.nativeElement as HTMLElement;
       const objective = element.querySelector('.objective') as HTMLElement;
-      expect(objective.textContent).toContain('1) Trabajar ✔');
+      expect(objective.textContent).toContain('3/5 Juntar 3.600 de café total');
       expect(objective.textContent).toContain('(40/3.600)');
       expect(engine.log().length).toBe(before);
       expect(objective.getAttribute('aria-live')).toBe('off');
@@ -153,12 +153,13 @@ describe('TerminalComponent', () => {
           upgrade1: { ...state.upgrades['upgrade1'], owned: 1 }
         },
         totalCoffee: 3600,
+        lastWorkTime: 1,
         inDungeon: true
       });
       fixture.detectChanges();
 
       const objective = (fixture.nativeElement as HTMLElement).querySelector('.objective') as HTMLElement;
-      expect(objective.textContent).toContain('5) Derrotar a Damián');
+      expect(objective.textContent).toContain('5/5 Derrotar a Damián');
       expect(objective.textContent).not.toContain('4) Explorar la Sala de Reuniones →');
     });
   });

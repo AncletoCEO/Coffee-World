@@ -12,6 +12,7 @@ function defeat(state: GameState, ...names: string[]): void {
 
 function withMachine(state: GameState): GameState {
   state.upgrades.upgrade1.owned = 1;
+  state.lastWorkTime = 1;
   return state;
 }
 
@@ -19,23 +20,20 @@ describe('buildObjective', () => {
   it('O1: arranca con trabajar, comprar la máquina y juntar 3.600', () => {
     const view = buildObjective(initialState());
 
-    expect(view.desktop).toBe(
-      '🥅 Objetivo: 1) Trabajar (0/1) · 2) Comprar la Máquina Verde (10 café) · 3) Juntar 3.600 de café total → Damián'
-    );
-    expect(view.mobile).toBe('🥅 1/5 Trabajar (0/1) → "work"');
+    expect(view.desktop).toBe('🥅 1/5 Trabajar (0/1) → "work"');
+    expect(view.mobile).toBe(view.desktop);
     expect(view.label).toBe(view.desktop);
   });
 
   it('O2: ya trabajó pero todavía no compró la máquina', () => {
     const state = initialState();
     state.totalCoffee = 40;
+    state.lastWorkTime = 1;
 
     const view = buildObjective(state);
 
-    expect(view.desktop).toBe(
-      '🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la Máquina Verde (10 café) · 3) Juntar 3.600 de café total → Damián'
-    );
-    expect(view.mobile).toBe('🥅 2/5 Comprar la Máquina Verde → "buy machine"');
+    expect(view.desktop).toBe('🥅 2/5 Comprar la Máquina Verde → "buy machine"');
+    expect(view.mobile).toBe(view.desktop);
   });
 
   it('O3: muestra el total exacto, sin abreviar', () => {
@@ -44,10 +42,8 @@ describe('buildObjective', () => {
 
     const view = buildObjective(state);
 
-    expect(view.desktop).toBe(
-      '🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la Máquina Verde ✔ · 3) Juntar 3.600 de café total (40/3.600) → Damián'
-    );
-    expect(view.mobile).toBe('🥅 3/5 Juntar 3.600 de café total (40/3.600)');
+    expect(view.desktop).toBe('🥅 3/5 Juntar 3.600 de café total (40/3.600)');
+    expect(view.mobile).toBe(view.desktop);
   });
 
   it('O4: con el jefe disponible y fuera de la mazmorra', () => {
@@ -57,11 +53,9 @@ describe('buildObjective', () => {
     const view = buildObjective(state);
 
     expect(view.desktop).toBe(
-      '🥅 Objetivo: 3) Juntar 3.600 de café total ✔ · 4) Explorar la Sala de Reuniones → "explorar sala de reuniones"'
-    );
-    expect(view.mobile).toBe(
       '🥅 4/5 Explorar la Sala de Reuniones → "explorar sala de reuniones"'
     );
+    expect(view.mobile).toBe(view.desktop);
   });
 
   it('O5: dentro de la mazmorra del acto 1', () => {
@@ -71,10 +65,8 @@ describe('buildObjective', () => {
 
     const view = buildObjective(state);
 
-    expect(view.desktop).toBe(
-      '🥅 Objetivo: 4) Explorar la Sala de Reuniones ✔ · 5) Derrotar a Damián → "pelear"'
-    );
-    expect(view.mobile).toBe('🥅 5/5 Derrotar a Damián → "pelear"');
+    expect(view.desktop).toBe('🥅 5/5 Derrotar a Damián → "pelear"');
+    expect(view.mobile).toBe(view.desktop);
   });
 
   it('O6: acto 2 juntando café para el próximo jefe', () => {
@@ -84,10 +76,8 @@ describe('buildObjective', () => {
 
     const view = buildObjective(state);
 
-    expect(view.desktop).toBe(
-      '🥅 Acto 2: juntar 8.100 de café (4.500/8.100) → Crisis de Arganaraz en Cafetería Oscura'
-    );
-    expect(view.mobile).toBe('🥅 Acto 2: juntar 8.100 café (4.500/8.100)');
+    expect(view.desktop).toBe('🥅 Acto 2: juntar 8.100 café (4.500/8.100)');
+    expect(view.mobile).toBe(view.desktop);
   });
 
   it('O7: acto 2 con el jefe disponible y fuera de la mazmorra', () => {
@@ -167,5 +157,24 @@ describe('post-jefe', () => {
 
     expect(view.desktop).toContain('Salí con "salir" para curarte');
     expect(view.desktop).not.toContain('Acto 2');
+  });
+});
+
+describe('Iteración 1 addendum: paso Trabajar y unificación', () => {
+  it('Trabajar solo se completa con work, no con café de correo', () => {
+    const state = initialState();
+    state.totalCoffee = 500;
+    state.lastWorkTime = 0;
+    expect(buildObjective(state).label).toContain('1/5 Trabajar (0/1)');
+
+    state.lastWorkTime = 1;
+    expect(buildObjective(state).label).toContain('2/5 Comprar');
+  });
+
+  it('desktop y mobile usan el mismo modelo de 5 pasos', () => {
+    const state = withMachine(initialState());
+    state.totalCoffee = 40;
+    const view = buildObjective(state);
+    expect(view.desktop).toBe(view.mobile);
   });
 });
