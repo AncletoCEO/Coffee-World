@@ -883,12 +883,12 @@ describe('Iteración 2 quick wins', () => {
     expect(runCommand(closed, 'lista mejoras', ctx()).messages.join('\n')).toContain('Bloqueada por acto:');
   });
 
-  it('la recomendación suma una mejora de combate si hay jefe pendiente', () => {
+  it('la recomendación suma la mejor mejora de combate, no la máquina', () => {
     const state = createInitialState();
     state.totalCoffee = 2400;
-    state.coffee = 1000;
+    state.coffee = 2000;
     const text = runCommand(state, 'buy machine', ctx()).messages.join('\n');
-    expect(text).toContain('⚔️ Para Damián Rebelde');
+    expect(text).toContain('⚔️ Para Damián Rebelde: Perros Guardianes');
     expect(text).not.toContain('⚔️ Para Damián Rebelde: Máquina Verde');
   });
 });
@@ -965,5 +965,17 @@ describe('Iteración 2 Playtest: display-only de Esbirro', () => {
     expect(text).toContain('Esbirro de Lucía');
     expect(text).not.toContain('Minion de Lucía');
     expect(state.bosses.some(boss => boss.name === 'Minion de Lucía')).toBe(true);
+  });
+});
+
+describe('Iteración 2 Design: riesgo real del jefe', () => {
+  it('muestra riesgo con vida del jefe y contraataque', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    state.currentBoss = { ...state.bosses[0], health: 50 };
+    const text = runCommand(state, 'boss', ctx()).messages.join('\n');
+    expect(text).toContain('Riesgo');
+    expect(text).toContain('te mata en ~');
+    expect(text).toContain('necesitás ~');
   });
 });

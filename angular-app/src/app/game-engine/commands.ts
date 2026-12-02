@@ -576,7 +576,7 @@ function recommendCombatForBoss(state: GameState, excluded?: Upgrade): string | 
       points: (upgrade.charismaIncrease ?? 0) + (upgrade.coffeeStrengthIncrease ?? 0)
     }))
     .filter(row => row.upgrade !== excluded && row.points > 0 && !row.upgrade.cpsIncrease && row.key !== 'upgrade1' && state.coffee >= row.cost && !isUpgradeLockedByAct(state, row.upgrade))
-    .sort((left, right) => left.cost / left.points - right.cost / right.points);
+    .sort((left, right) => right.points - left.points || left.cost - right.cost);
   const pick = rows[0];
   if (!pick) return undefined;
   const effects: string[] = [];
