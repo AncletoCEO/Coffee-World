@@ -76,8 +76,10 @@ describe('buildObjective', () => {
 
     const view = buildObjective(state);
 
-    expect(view.desktop).toBe('🥅 Acto 2: juntar 8.100 café (4.500/8.100)');
-    expect(view.mobile).toBe(view.desktop);
+    expect(view.desktop).toBe(
+      '🥅 Acto 2: juntar 8.100 de café (4.500/8.100) → Crisis de Arganaraz en Cafetería Oscura'
+    );
+    expect(view.mobile).toBe('🥅 Acto 2: juntar 8.100 café (4.500/8.100)');
   });
 
   it('O7: acto 2 con el jefe disponible y fuera de la mazmorra', () => {

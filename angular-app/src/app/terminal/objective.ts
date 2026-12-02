@@ -78,7 +78,10 @@ export function buildObjective(state: GameState): ObjectiveView {
   const target = formatGoal(boss?.spawnAt ?? 0);
 
   if (state.totalCoffee < (boss?.spawnAt ?? 0)) {
-    return objective(`🥅 Acto ${act}: juntar ${target} café (${total}/${target})`);
+    return objectiveSplit(
+      `🥅 Acto ${act}: juntar ${target} de café (${total}/${target}) → ${bossName} en ${dungeonName}`,
+      `🥅 Acto ${act}: juntar ${target} café (${total}/${target})`
+    );
   }
   if (state.inDungeon) {
     return objective(`🥅 Acto ${act}: derrotar a ${bossName} → "pelear"`);
@@ -88,6 +91,10 @@ export function buildObjective(state: GameState): ObjectiveView {
 
 function objective(text: string): ObjectiveView {
   return { desktop: text, mobile: text, label: text };
+}
+
+function objectiveSplit(desktop: string, mobile: string): ObjectiveView {
+  return { desktop, mobile, label: desktop };
 }
 
 function bossForAct(state: GameState, act: number): Boss | undefined {
