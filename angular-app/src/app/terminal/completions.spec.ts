@@ -24,11 +24,23 @@ describe('suggestCommands', () => {
     expect(suggestions.find(item => item.value === 'ayuda')?.description).toContain('comandos');
   });
 
-  it('filtra por la etiqueta visible, no por alias en inglés', () => {
-    const values = suggestCommands('c', createInitialState()).map(item => item.value);
-    expect(values).toContain('comprar');
-    expect(values).not.toContain('ayuda');
-    expect(values).not.toContain('limpiar');
+  it('matchea labels y alias mostrando el label ES', () => {
+    const byValue = new Map(
+      suggestCommands('c', createInitialState()).map(item => [item.value, item.label])
+    );
+    expect(byValue.get('comprar')).toBe('comprar');
+    expect(byValue.get('ayuda')).toContain('ayuda');
+    expect(byValue.get('ayuda')).toContain('comandos');
+    expect(byValue.get('limpiar')).toContain('limpiar');
+    expect(byValue.get('limpiar')).toContain('clear');
+  });
+
+  it('matchea alias EN y muestra el label ES (w/work → trabajar)', () => {
+    const work = suggestCommands('w', createInitialState()).find(item => item.value === 'trabajar');
+    expect(work?.label).toContain('trabajar');
+    expect(work?.label).toContain('work');
+    const buy = suggestCommands('buy', createInitialState()).find(item => item.value === 'comprar');
+    expect(buy?.label).toContain('comprar');
   });
 
   it('oculta comandos bloqueados por el estado', () => {

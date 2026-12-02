@@ -354,6 +354,57 @@ describe('TerminalComponent', () => {
       expect(hint.textContent).toContain('⏳ Trabajo en');
     });
 
+    it('Tab no atrapa el foco cuando no hay sugerencias', async () => {
+      type('zzz');
+      const event = await press('Tab');
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it('Shift+Tab no se previene', async () => {
+      type('c');
+      fixture.detectChanges();
+      const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true, bubbles: true });
+      input.dispatchEvent(event);
+      fixture.detectChanges();
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it('expone semántica de combobox y nombres accesibles', () => {
+      expect(input.getAttribute('role')).toBe('combobox');
+      expect(input.getAttribute('aria-autocomplete')).toBe('list');
+      expect(input.getAttribute('aria-controls')).toBe('command-suggestions');
+      expect(input.getAttribute('aria-label')).toBe('Comando de terminal');
+      expect((form.querySelector('button[type=submit]') as HTMLButtonElement).getAttribute('aria-label')).toBe('Enviar comando');
+
+      type('c');
+      fixture.detectChanges();
+      expect(input.getAttribute('aria-expanded')).toBe('true');
+      expect(input.getAttribute('aria-activedescendant')).toBe('command-suggestion-0');
+      const listbox = (fixture.nativeElement as HTMLElement).querySelector('#command-suggestions');
+      expect(listbox?.getAttribute('role')).toBe('listbox');
+      const option = listbox?.querySelector('[role="option"]') as HTMLElement | null;
+      expect(option?.id).toBe('command-suggestion-0');
+      expect(option?.getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('anuncia la cantidad de sugerencias en una región polite', () => {
+      type('c');
+      fixture.detectChanges();
+      const texts = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll('.visually-hidden[aria-live="polite"]')
+      ).map(element => element.textContent ?? '');
+      expect(texts.some(text => text.includes('sugerencias'))).toBe(true);
+    });
+
+    it('anuncia el HUD y el objetivo sin ponerlos en el HUD visual', () => {
+      const element = fixture.nativeElement as HTMLElement;
+      const texts = Array.from(element.querySelectorAll('.visually-hidden[aria-live="polite"]'))
+        .map(node => node.textContent ?? '');
+      expect(texts.some(text => text.includes('Café:'))).toBe(true);
+      expect(element.querySelector('.status-bar')?.getAttribute('aria-live')).toBe('off');
+      expect(element.querySelector('.objective')?.getAttribute('aria-live')).toBe('off');
+    });
+
     it('muestra el indicador de pelea solo con enemigo activo (CD-07/08)', () => {
       const stateService = TestBed.inject(GameStateService);
       const monster = { name: 'Actitud Tóxica', health: 10, maxHealth: 10, reward: 0, x: 1, y: 1 };

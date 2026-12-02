@@ -166,6 +166,36 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.suggestionNavigation()?.index ?? 0
   );
 
+  protected suggestionId(index: number): string {
+    return `command-suggestion-${index}`;
+  }
+
+  protected readonly activeSuggestionId = computed(() => {
+    const items = this.suggestions();
+    if (!items.length) return null;
+    const index = this.activeSuggestionIndex();
+    return index >= 0 && index < items.length ? this.suggestionId(index) : null;
+  });
+
+  protected readonly suggestionAnnouncement = computed(() => {
+    const count = this.suggestions().length;
+    return count ? `${count} sugerencias` : '';
+  });
+
+  // A11Y: HUD/objetivo se anuncian con throttling, no en cada tick.
+  protected readonly announcedStatus = signal('');
+  private statusTimer: ReturnType<typeof setInterval> | null = null;
+
+  private statusSnapshot(): string {
+    return `${this.hudLines().join(' · ')} · ${this.objectiveLabel()}`;
+  }
+
+  protected readonly lowHealth = computed(() => {
+    const state = this.engine.state;
+    const max = getPlayerMaxHealth(state);
+    return max > 0 && state.playerHealth / max < 0.3;
+  });
+
   @ViewChild('scrollback') private scrollback?: ElementRef<HTMLElement>;
   @ViewChild('cliInput') private cliInput?: ElementRef<HTMLInputElement>;
 
@@ -190,6 +220,8 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.engine.start();
     // UX-06: los indicadores ⏳/✅ se refrescan varias veces por segundo, no al tick de 1 s.
     this.clockTimer = setInterval(() => this.clockTick.update(value => value + 1), 250);
+    this.announcedStatus.set(this.statusSnapshot());
+    this.statusTimer = setInterval(() => this.announcedStatus.set(this.statusSnapshot()), 1500);
     this.scrollToBottom();
   }
 
@@ -197,6 +229,10 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     if (this.clockTimer !== null) {
       clearInterval(this.clockTimer);
       this.clockTimer = null;
+    }
+    if (this.statusTimer !== null) {
+      clearInterval(this.statusTimer);
+      this.statusTimer = null;
     }
     this.compactMedia?.removeEventListener('change', this.onCompactChange);
     this.touchMedia?.removeEventListener('change', this.onTouchChange);
@@ -235,6 +271,8 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
         return;
       }
       case 'Tab':
+        // No atrapar Tab sin sugerencias: permite Shift+Tab y salir del input.
+        if (event.shiftKey || (!this.suggestions().length && !this.completionCycle)) return;
         event.preventDefault();
         this.applyCompletion();
         return;
