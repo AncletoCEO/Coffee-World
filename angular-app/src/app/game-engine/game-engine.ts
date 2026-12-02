@@ -775,7 +775,7 @@ function formatExact(value: number): string {
 
 function bossUnavailableMessage(boss: Boss, state: GameState): string {
   const missing = Math.max(0, boss.spawnAt - state.totalCoffee);
-  return `👑 ${boss.name} todavía no está disponible. Aparece a los ${formatExact(boss.spawnAt)} de café total; te faltan ${formatExact(missing)}. La B sigue en el mapa; movete para verla.`;
+  return `👑 ${boss.name} todavía no está disponible. Aparece a los ${formatExact(boss.spawnAt)} de café total; te faltan ${formatExact(missing)}.`;
 }
 
 type EncounterMode = 'engage' | 'encounter';
@@ -825,6 +825,14 @@ export function movePlayer(state: GameState, dx: number, dy: number): ActionResu
   }
   const tile = map[newY][newX];
   if (tile === '#') return { ok: false, messages: [WALL] };
+
+  // No pisar una B bloqueada: quedaría tapada por @.
+  if (tile === 'B') {
+    const boss = state.bosses.find(candidate => candidate.dungeon === state.currentDungeonKey);
+    if (boss && !isBossDefeated(state, boss.name) && !isBossAvailable(state, boss)) {
+      return { ok: false, messages: [bossUnavailableMessage(boss, state)] };
+    }
+  }
 
   state.playerPos = { x: newX, y: newY };
   const messages: string[] = [];

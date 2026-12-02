@@ -1804,13 +1804,15 @@ describe('Iteración 1: post-jefe, jefe bloqueado y acto', () => {
     expect(out.messages.join('\n')).toContain('Vida baja');
   });
 
-  it('jefe no disponible dice cuánto falta y conserva la B', () => {
+  it('jefe no disponible dice cuánto falta y bloquea el movimiento sobre la B', () => {
     const state = createInitialState();
     state.totalCoffee = 100;
     enterDungeon(state, 'salaReuniones');
+    const before = { ...state.playerPos };
     const out = movePlayer(state, 0, -1);
     expect(out.messages.join('\n')).toContain('te faltan');
-    expect(out.messages.join('\n')).toContain('La B sigue en el mapa');
+    expect(state.playerPos).toEqual(before);
+    expect(state.dungeonMaps['salaReuniones'][1][2]).toBe('B');
   });
 
   it('el progreso del acto no llega a 100% antes del jefe', () => {
