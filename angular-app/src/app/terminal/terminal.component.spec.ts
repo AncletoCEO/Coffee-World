@@ -354,6 +354,25 @@ describe('TerminalComponent', () => {
       expect(hint.textContent).toContain('⏳ Trabajo en');
     });
 
+    it('muestra el indicador de pelea solo con enemigo activo (CD-07/08)', () => {
+      const stateService = TestBed.inject(GameStateService);
+      const monster = { name: 'Actitud Tóxica', health: 10, maxHealth: 10, reward: 0, x: 1, y: 1 };
+      const hintText = () =>
+        ((fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement).textContent ?? '';
+
+      stateService.setState({ ...engine.state, inDungeon: true, currentMonster: null, currentBoss: null });
+      fixture.detectChanges();
+      expect(hintText()).not.toContain('Pelea');
+
+      stateService.setState({ ...engine.state, inDungeon: true, currentMonster: monster, currentBoss: null, lastFightTime: 0 });
+      fixture.detectChanges();
+      expect(hintText()).toContain('✅ Pelear listo');
+
+      stateService.setState({ ...engine.state, inDungeon: true, currentMonster: monster, currentBoss: null, lastFightTime: Date.now() - 200 });
+      fixture.detectChanges();
+      expect(hintText()).toContain('⏳ Pelea en');
+    });
+
     it('muestra indicadores de cooldown junto al prompt', () => {
       const stateService = TestBed.inject(GameStateService);
       stateService.setState({ ...engine.state, lastWorkTime: 0 });
