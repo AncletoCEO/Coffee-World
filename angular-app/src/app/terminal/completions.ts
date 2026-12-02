@@ -1,13 +1,12 @@
 // Candidatos de autocompletado y sugerencias contextuales de la terminal,
 // derivados del índice de `commands.ts` y del contenido ya exportado.
 import {
-  DUNGEON_ALIASES,
   UPGRADE_ALIASES,
   getDungeonAlias,
   getDungeonByKey,
   normalizeText
 } from '../game-engine/content';
-import { COMMAND_ALIASES, COMMAND_NAMES, HELP_COMMAND_NAMES } from '../game-engine/commands';
+import { COMMAND_ALIASES, COMMAND_NAMES } from '../game-engine/commands';
 import {
   getCurrentAct,
   getUpgradeCost,
@@ -16,13 +15,7 @@ import {
 
 export const COMMANDS_COMPLETIONS: readonly string[] = COMMAND_NAMES;
 
-const LIST_TARGETS: readonly string[] = ['achievements', 'logros', 'mejoras', 'upgrades'];
 export const MAX_SUGGESTIONS = 6;
-
-// Estructural a propósito: acepta `GameState` sin depender de su forma completa.
-export interface CompletionState {
-  readonly upgrades: Readonly<Record<string, unknown>>;
-}
 
 export interface Suggestion {
   readonly value: string;
@@ -80,27 +73,6 @@ const COMMAND_ENTRIES: readonly CommandEntry[] = [
 const ENTRY_BY_CANONICAL = new Map(COMMAND_ENTRIES.map(entry => [entry.canonical, entry]));
 
 /**
- * Devuelve las entradas completas que reemplazan a `currentInput`.
- * Sin candidatos devuelve un array vacío (la terminal no cambia nada).
- */
-export function complete(currentInput: string, state: CompletionState): string[] {
-  const input = currentInput.replace(/^\s+/, '');
-  const firstToken = /\S+/.exec(input);
-  if (!firstToken) return sortCandidates(COMMANDS_COMPLETIONS);
-
-  const token = firstToken[0].toLowerCase();
-  const rest = input.slice(firstToken[0].length);
-
-  if (!rest.trim()) {
-    const matches = sortCandidates(COMMANDS_COMPLETIONS.filter(command => command.startsWith(token)));
-    if (matches.length === 1 && matches[0] === token) return argumentCompletions(token, '', state);
-    return matches;
-  }
-
-  return argumentCompletions(token, rest.trimStart().toLowerCase(), state);
-}
-
-/**
  * Sugerencias acotadas para mostrar bajo el prompt. Reutiliza el catálogo
  * visible del copy deck y el estado para filtrar lo que todavía no existe.
  */
@@ -140,11 +112,12 @@ function collectSuggestions(currentInput: string, state: GameState): Suggestion[
 
 function commandSuggestions(token: string, state: GameState): Suggestion[] {
   const canonicals = new Set<string>();
-  for (const name of COMMANDS_COMPLETIONS) {
-    if (!name.startsWith(token)) continue;
-    const canonical = resolveCanonical(name);
-    if (ENTRY_BY_CANONICAL.has(canonical)) canonicals.add(canonical);
+  for (const entry of COMMAND_ENTRIES) {
+    if (entry.visible.startsWith(token)) canonicals.add(entry.canonical);
   }
+  // Un comando escrito completo en inglés también sugiere su etiqueta visible.
+  const exact = resolveCanonical(token);
+  if (ENTRY_BY_CANONICAL.has(exact)) canonicals.add(exact);
 
   return [...canonicals]
     .map(canonical => ENTRY_BY_CANONICAL.get(canonical))
@@ -271,45 +244,6 @@ function roguelikeAvailable(state: GameState): boolean {
 
 function creditsAvailable(state: GameState): boolean {
   return state.postGameCompleted;
-}
-
-function argumentCompletions(
-  command: string,
-  prefix: string,
-  state: CompletionState
-): string[] {
-  return sortCandidates(
-    argumentPool(command, state)
-      .filter(argument => argument.toLowerCase().startsWith(prefix))
-      .map(argument => `${command} ${argument}`)
-  );
-}
-
-function argumentPool(command: string, state: CompletionState): string[] {
-  switch (command) {
-    case 'explore':
-    case 'explorar':
-    case 'entrar':
-      return Object.keys(DUNGEON_ALIASES);
-    case 'buy':
-    case 'comprar':
-    case 'compra':
-      return [...new Set([...Object.keys(UPGRADE_ALIASES), ...Object.keys(state.upgrades)])];
-    case 'list':
-    case 'lista':
-    case 'listar':
-      return [...LIST_TARGETS];
-    case 'help':
-    case 'ayuda':
-    case 'comandos':
-      return [...HELP_COMMAND_NAMES];
-    default:
-      return [];
-  }
-}
-
-function sortCandidates(candidates: readonly string[]): string[] {
-  return [...candidates].sort((left, right) => left.localeCompare(right, 'es'));
 }
 
 function resolveCanonical(command: string): string {

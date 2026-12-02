@@ -99,8 +99,6 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     return lines;
   });
 
-  protected readonly hud = computed(() => this.hudLines().join('\n'));
-
   protected readonly objective = computed(() => buildObjective(this.engine.state));
   protected readonly objectiveLabel = computed(() =>
     this.isCompact() ? this.objective().mobile : this.objective().desktop

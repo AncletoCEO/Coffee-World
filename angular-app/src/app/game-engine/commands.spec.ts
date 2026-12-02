@@ -10,7 +10,7 @@ function ctx(devMode = false, hasSave?: () => boolean) {
 describe('CLI commands (Fase 5)', () => {
   it('help lista comandos', () => {
     const out = runCommand(createInitialState(), 'help', ctx());
-    expect(out.messages.join('\n')).toContain('COMANDOS');
+    expect(out.messages.join('\n')).toContain('DISPONIBLE AHORA');
   });
 
   it('status reporta estadísticas y acto', () => {
@@ -215,7 +215,7 @@ describe('CLI commands (Fase 5)', () => {
     const state = createInitialState();
     runCommand(state, 'mail', ctx());
     const second = runCommand(state, 'mail', ctx());
-    expect(second.messages.join(' ')).toContain('Esperá');
+    expect(second.messages.join(' ')).toContain('Correo disponible');
   });
 
   it('reset exige confirmación', () => {
@@ -576,49 +576,32 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
     expect(history.messages).toEqual(['1  help', '2  estado']);
   });
 
-  it('help (y ayuda, comandos) imprime el bloque literal bilingüe de §9.3', () => {
-    const expected = [
-      '=== EMPEZAR ACÁ ===',
-      '1. trabajar (work)              - ganá café a mano (5 s)',
-      '2. comprar maquina (buy)        - tu primera máquina (+1 CPS)',
-      '3. estado (status)              - café, CPS y acto',
-      '4. explorar sala de reuniones   - entrá a la primera mazmorra',
-      '5. pelear (fight)               - atacá al enemigo o jefe',
-      '6. ayuda <comando>              - ayuda de un comando puntual',
-      '',
-      '=== COMANDOS ===',
-      'estado (status)                  - Estadísticas',
-      'lista mejoras (list upgrades)    - Mejoras y costos',
-      'lista logros (list achievements) - Logros desbloqueados',
-      'comprar (buy) [mejora]           - Comprar una mejora',
-      'trabajar / correo / donar        - Acciones de café',
-      'mazmorras (dungeons)             - Mazmorras y estado',
-      'explorar (explore) [mazmorra]    - Entrar a una mazmorra',
-      'ir (go) norte|sur|este|oeste     - Moverse',
-      'mapa / pelear / salir            - Mapa, atacar, salir',
-      'jefe (boss)                      - Estado del jefe',
-      'jueves / bendicion / emergencia  - Feliz Jueves',
-      'roguelike / arriesgar / cubrir / retirarse - Roguelike',
-      'guardar / cargar / reiniciar     - Persistencia',
-      'limpiar / historial (clear/history) - Scrollback y comandos',
-      'historia (story) [N]             - Diálogos desbloqueados',
-      'creditos / reparar / ayuda'
-    ];
-    expect(runCommand(createInitialState(), 'help', fixed()).messages).toEqual(expected);
-    expect(runCommand(createInitialState(), 'ayuda', fixed()).messages).toEqual(expected);
-    expect(runCommand(createInitialState(), 'comandos', fixed()).messages).toEqual(expected);
+  it('help imprime la ayuda por capas del deck §8', () => {
+    const messages = runCommand(createInitialState(), 'help', fixed()).messages;
+    const text = messages.join('\n');
+    expect(text).toContain('=== EMPEZAR ACÁ ===');
+    expect(text).toContain('1. trabajar (work)');
+    expect(text).toContain('=== DISPONIBLE AHORA ===');
+    expect(text).toContain('trabajar (work) — Ganá café a mano (cada 5 s).');
+    expect(text).toContain('=== PRÓXIMAMENTE ===');
+    expect(text).toContain('🔒 Feliz Jueves');
+    expect(text).toContain('=== GLOSARIO ===');
+    expect(text).toContain('CPS: café por segundo');
+    expect(text).not.toContain('jueves (thursday) — Activá');
+    expect(runCommand(createInitialState(), 'ayuda', fixed()).messages).toEqual(messages);
+    expect(runCommand(createInitialState(), 'comandos', fixed()).messages).toEqual(messages);
   });
 
   it('help <comando> resuelve alias y usa los textos breves de §9.3', () => {
     const text = (input: string) => runCommand(createInitialState(), input, fixed()).messages.join('\n');
-    expect(text('ayuda comprar')).toBe('Comprá una mejora: "comprar maquina". El costo sube 15% por unidad. "lista mejoras" muestra el catálogo.');
+    expect(text('ayuda comprar')).toBe('Comprá una mejora. Ejemplo: "comprar maquina". El costo sube 15% por unidad.');
     expect(text('help comprar')).toBe(text('ayuda comprar'));
-    expect(text('ayuda lista mejoras')).toBe('Listá efecto, cantidad, costo y café por punto de cada mejora.');
-    expect(text('ayuda reiniciar')).toBe('⚠️ Esto borra toda la partida y no se puede deshacer. Si estás seguro, escribí "reiniciar confirmar".');
-    expect(text('ayuda mazmorras')).toBe('Listá mazmorras con estado y jefe.');
+    expect(text('ayuda lista mejoras')).toBe('Efecto, cantidad, costo y café/punto de cada mejora.');
+    expect(text('ayuda reiniciar')).toBe('Borrá la partida y empezar de cero. Pide confirmación.');
+    expect(text('ayuda mazmorras')).toBe('Mazmorras con estado y jefe.');
     expect(text('help donar')).toBe('Doná 100 café por +25% de CPS durante 90 s.');
-    expect(text('help reparar')).toBe('Normalizá valores inválidos del estado.');
-    expect(text('ayuda story')).toBe('Listá o releé los diálogos desbloqueados: "historia" o "historia N".');
+    expect(text('help reparar')).toBe('Normalizá valores inválidos.');
+    expect(text('ayuda story')).toBe('Diálogos desbloqueados; "historia N" lee uno.');
     expect(text('ayuda historia')).toBe(text('ayuda story'));
     expect(text('help xyz')).toContain('No conozco');
   });
@@ -634,8 +617,8 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
 
   it('list sin argumento devuelve su propia ayuda', () => {
     expect(runCommand(createInitialState(), 'list', fixed()).messages).toEqual([
-      'Listá efecto, cantidad, costo y café por punto de cada mejora.',
-      'Listá los logros desbloqueados.'
+      'Efecto, cantidad, costo y café/punto de cada mejora.',
+      'Logros desbloqueados.'
     ]);
   });
 
@@ -700,5 +683,28 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
     expect(runCommand(state, 'comprar maquina', fixed()).messages.join(' ')).toContain('Compraste Máquina Verde');
     // El save sigue siendo válido.
     expect(deserializeState(serializeState(state)).defeatedBosses).toHaveLength(5);
+  });
+});
+
+describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
+  it('ayuda de un comando bloqueado agrega la condición de Próximamente', () => {
+    const text = runCommand(createInitialState(), 'ayuda jueves', ctx()).messages.join('\n');
+    expect(text).toContain('Activá o consultá el Feliz Jueves.');
+    expect(text).toContain('🔒 Feliz Jueves');
+  });
+
+  it('comprar sin argumento usa separador de miles en el catálogo', () => {
+    const text = runCommand(createInitialState(), 'comprar', ctx()).messages.join('\n');
+    expect(text).toContain('1.000 café');
+  });
+
+  it('tras comprar la máquina recomienda la próxima mejora y el camino a 3.600', () => {
+    const state = createInitialState();
+    state.coffee = 100;
+    state.totalCoffee = 100;
+    const out = runCommand(state, 'buy machine', ctx());
+    const text = out.messages.join('\n');
+    expect(text).toContain('Próxima mejora');
+    expect(text).toContain('3.600');
   });
 });

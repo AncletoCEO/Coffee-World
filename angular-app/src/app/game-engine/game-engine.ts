@@ -594,7 +594,7 @@ export function sendMail(state: GameState, now = Date.now()): ActionResult {
   const remaining = cooldown - (now - state.lastMailTime);
   if (remaining > 0) {
     // §4.5 `cooldown`.
-    return { ok: false, messages: [`⏳ Esperá ${Math.ceil(remaining / 1000)}s.`] };
+    return { ok: false, messages: [`⏳ Correo disponible en ${Math.ceil(remaining / 1000)}s.`] };
   }
   const reward = 50 + Math.floor(state.cps * 30);
   state.coffee += reward;
@@ -613,7 +613,7 @@ export function getMailCooldown(state: GameState): number {
 
 export function work(state: GameState, now = Date.now()): ActionResult {
   if (now - state.lastWorkTime < WORK_COOLDOWN_MS) {
-    return { ok: false, messages: [`⏳ Esperá ${Math.ceil((WORK_COOLDOWN_MS - (now - state.lastWorkTime)) / 1000)}s.`] };
+    return { ok: false, messages: [`⏳ Esperá ${Math.ceil((WORK_COOLDOWN_MS - (now - state.lastWorkTime)) / 1000)}s para volver a trabajar.`] };
   }
   const earned = 20 + Math.floor(state.charisma / 2);
   state.coffee += earned;
@@ -626,7 +626,7 @@ export function work(state: GameState, now = Date.now()): ActionResult {
 // (sin buffs) y se avisa cuando el neto es negativo.
 export function donate(state: GameState, now = Date.now()): ActionResult {
   if (now - state.lastDonateTime < DONATE_COOLDOWN_MS) {
-    return { ok: false, messages: [`⏳ Esperá ${Math.ceil((DONATE_COOLDOWN_MS - (now - state.lastDonateTime)) / 1000)}s.`] };
+    return { ok: false, messages: [`⏳ Donación disponible en ${Math.ceil((DONATE_COOLDOWN_MS - (now - state.lastDonateTime)) / 1000)}s.`] };
   }
   if (state.coffee < DONATE_COST) {
     const faltan = Math.max(0, Math.ceil(DONATE_COST - state.coffee));
