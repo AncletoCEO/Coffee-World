@@ -183,7 +183,11 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     return { messages: ['🔧 MODO DESARROLLO ACTIVADO. Escribí "devhelp".'], devMode: true };
   }
 
-  const { command, target } = resolveCommand(input);
+  let { command, target } = resolveCommand(input);
+  if (state.inDungeon && DIRECTIONS[command]) {
+    target = command;
+    command = 'go';
+  }
 
   if (ctx.devMode) {
     const dev = runDevCommand(state, command, target, ctx);
@@ -270,7 +274,8 @@ const HELP_START: readonly string[] = [
   '3. estado (status)               — café disponible, total, CPS, vida y acto',
   '4. explorar sala de reuniones    — entrá a la primera mazmorra',
   '5. pelear                        — atacá al enemigo que tenés al lado',
-  '6. ayuda <comando>               — explicación de un comando puntual'
+  '6. ayuda <comando>               — explicación de un comando puntual',
+  '   Tip: "correo" suma +50 café cada 2 min; es el mejor ingreso temprano.'
 ];
 
 const HELP_GLOSSARY: readonly string[] = [
@@ -581,8 +586,8 @@ function listAchievements(state: GameState): CommandResult {
 
 // ── Jefe ──────────────────────────────────────────────────────────────
 function boss(state: GameState): CommandResult {
-  const health = `❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`;
   if (state.currentBoss) {
+    const health = `❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`;
     const damage = getPlayerDamage(state, true);
     return {
       messages: [
@@ -592,8 +597,8 @@ function boss(state: GameState): CommandResult {
     };
   }
   const pending = getPendingBoss(state);
-  if (pending) return { messages: [...describePendingBoss(state), health] };
-  return { messages: ['No hay jefe activo.', health] };
+  if (pending) return { messages: describePendingBoss(state) };
+  return { messages: ['No hay jefe activo.'] };
 }
 
 function reset(target: string): CommandResult {
@@ -688,7 +693,7 @@ function fight(state: GameState, ctx: CommandContext): CommandResult {
   if (state.currentBoss) return merge(fightBoss(state, ctx.now), { save: true });
   if (state.currentMonster) return merge(fightMonster(state, ctx.now), { save: true });
   if (state.inDungeon) return merge(fightMonster(state, ctx.now), { save: true });
-  return { messages: ['⚔️ No estás en una mazmorra. Entrá con "explorar <mazmorra>".'] };
+  return { messages: ['🗺️ No estás en una mazmorra. Entrá con "explorar <mazmorra>".'] };
 }
 
 // ── Créditos (design §4.3) ────────────────────────────────────────────

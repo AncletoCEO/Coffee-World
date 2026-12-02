@@ -759,3 +759,33 @@ describe('Iteración 1: typos, lista y recomendación', () => {
     expect(out.messages.join('\n')).toContain('→');
   });
 });
+
+describe('Iteración 1 addendum: onboarding y mazmorra', () => {
+  it('acepta norte/sur/este/oeste sin "ir" dentro de la mazmorra', () => {
+    const state = createInitialState();
+    state.totalCoffee = 3600;
+    runCommand(state, 'explore sala de reuniones', ctx());
+    runCommand(state, 'este', ctx());
+    expect(state.playerPos.x).toBe(3);
+  });
+
+  it('jefe sin jefe activo no agrega la línea de vida', () => {
+    const state = createInitialState();
+    state.totalCoffee = 3600;
+    const out = runCommand(state, 'jefe', ctx()).messages.join('\n');
+    expect(out).toContain('Damián Rebelde');
+    expect(out).not.toContain('❤️ Vida');
+  });
+
+  it('pelear fuera de mazmorra usa el icono de mapa', () => {
+    const out = runCommand(createInitialState(), 'pelear', ctx()).messages.join(' ');
+    expect(out).toContain('🗺️');
+    expect(out).not.toContain('⚔️');
+  });
+
+  it('Empezar acá menciona correo como ingreso temprano', () => {
+    const out = runCommand(createInitialState(), 'help', ctx()).messages.join('\n');
+    expect(out).toContain('correo');
+    expect(out).toContain('+50 café cada 2 min');
+  });
+});

@@ -1819,3 +1819,15 @@ describe('Iteración 1: post-jefe, jefe bloqueado y acto', () => {
     expect(getActProgress(state)).toBeLessThan(1);
   });
 });
+
+describe('Iteración 1 addendum: salida lejos del spawn', () => {
+  it('la salida de salaReuniones no está pegada al spawn', () => {
+    const state = createInitialState();
+    state.totalCoffee = 3600;
+    enterDungeon(state, 'salaReuniones');
+    movePlayer(state, 1, 0);
+    expect(state.inDungeon).toBe(true);
+    movePlayer(state, 1, 0);
+    expect(state.inDungeon).toBe(false);
+  });
+});
