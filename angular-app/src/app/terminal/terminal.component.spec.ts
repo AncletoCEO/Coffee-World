@@ -322,6 +322,16 @@ describe('TerminalComponent', () => {
   });
 
   describe('a11y y mobile', () => {
+    it('el HUD muestra Campaña completa al derrotar a los 6 jefes', () => {
+      const stateService = TestBed.inject(GameStateService);
+      const state = engine.state;
+      stateService.setState({ ...state, defeatedBosses: state.bosses.map(boss => boss.name) });
+      fixture.detectChanges();
+
+      const text = (fixture.nativeElement as HTMLElement).querySelector('.status-bar')?.textContent ?? '';
+      expect(text).toContain('Campaña completa (100%)');
+    });
+
     it('el HUD mobile muestra "❤️ Vida: x/y"', () => {
       const component = fixture.componentInstance as unknown as {
         isCompact: { set(value: boolean): void };

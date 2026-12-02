@@ -100,7 +100,7 @@ describe('CLI commands (Fase 5)', () => {
   it('list upgrades muestra costos', () => {
     const out = runCommand(createInitialState(), 'list upgrades', ctx());
     expect(out.messages.length).toBeGreaterThan(1);
-    expect(out.messages[1]).toContain('Máquina Verde');
+    expect(out.messages.join('\n')).toContain('Máquina Verde');
   });
 
   it('dungeons lista la primera mazmorra del acto 1', () => {
@@ -836,5 +836,57 @@ describe('Iteración 1 QA: post-jefe sin saltar al próximo', () => {
     const boss = runCommand(state, 'jefe', ctx()).messages.join('\n');
     expect(boss).toContain('Jefe derrotado');
     expect(boss).not.toContain('Crisis');
+  });
+});
+
+describe('Iteración 2 quick wins', () => {
+  it('status muestra Campaña completa al derrotar a los 6 jefes', () => {
+    const state = createInitialState();
+    state.defeatedBosses = state.bosses.map(boss => boss.name);
+    state.totalCoffee = 100000;
+    const text = runCommand(state, 'status', ctx()).messages.join('\n');
+    expect(text).toContain('Campaña completa (100%)');
+  });
+
+  it('jefe sin jefe activo muestra el próximo jefe y cuánto falta', () => {
+    const text = runCommand(createInitialState(), 'jefe', ctx()).messages.join('\n');
+    expect(text).toContain('Próximo jefe: Damián Rebelde');
+    expect(text).toContain('2.400');
+    expect(text).toContain('te faltan');
+    expect(text).not.toContain('No hay jefe activo');
+  });
+
+  it('jefe pendiente muestra un riesgo estimado', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    const text = runCommand(state, 'jefe', ctx()).messages.join('\n');
+    expect(text).toContain('Riesgo estimado');
+  });
+
+  it('mazmorras marca el jefe y cuánto falta', () => {
+    const text = runCommand(createInitialState(), 'dungeons', ctx()).messages.join('\n');
+    expect(text).toContain('jefe a 2.400');
+  });
+
+  it('lista mejoras agrupa y marca combate', () => {
+    const initial = runCommand(createInitialState(), 'lista mejoras', ctx()).messages.join('\n');
+    expect(initial).toContain('Próxima:');
+    expect(initial).toContain('[combate]');
+
+    const withCoffee = createInitialState();
+    withCoffee.coffee = 10;
+    expect(runCommand(withCoffee, 'lista mejoras', ctx()).messages.join('\n')).toContain('Alcanza ahora:');
+
+    const closed = createInitialState();
+    closed.totalCoffee = 4000;
+    expect(runCommand(closed, 'lista mejoras', ctx()).messages.join('\n')).toContain('Bloqueada por acto:');
+  });
+
+  it('la recomendación suma una mejora de combate si hay jefe pendiente', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    state.coffee = 1000;
+    const text = runCommand(state, 'buy machine', ctx()).messages.join('\n');
+    expect(text).toContain('⚔️ Para Damián Rebelde');
   });
 });

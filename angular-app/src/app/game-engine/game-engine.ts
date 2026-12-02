@@ -572,12 +572,15 @@ export function applyOfflineProgress(state: GameState, now: number): string[] {
   const coffeeGained = Math.floor(offlineCps * offlineSeconds);
   state.coffee += coffeeGained;
   state.totalCoffee += coffeeGained;
-  return [
+  const messages = [
     `💾 Volviste después de ${formatGameDuration(offlineSeconds)}. Producción offline: +${coffeeGained} café.` +
       (capped ? ' (tope 8 h)' : ''),
-    `CPS offline: ${offlineCps}/s (base + bonus permanente; sin buffs temporales).`,
-    'El reloj del Jueves quedó en pausa: no hay puntos de Finde offline.'
+    `CPS offline: ${offlineCps}/s (base + bonus permanente; sin buffs temporales).`
   ];
+  if (state.thursdayModeUnlocked) {
+    messages.push('El reloj del Jueves quedó en pausa: no hay puntos de Finde offline.');
+  }
+  return messages;
 }
 
 // ── Narrativa / logros ────────────────────────────────────────────────

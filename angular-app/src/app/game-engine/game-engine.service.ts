@@ -146,6 +146,7 @@ export class GameEngineService implements OnDestroy {
       const dungeon = getDungeonByKey(pendingBoss.dungeon);
       messages.push(`⚔️ ${pendingBoss.name} te espera en ${dungeon ? dungeon.displayName : 'su mazmorra'}.`);
       if (dungeon) messages.push(`   Escribí: explorar ${getDungeonAlias(dungeon)}`);
+      messages.push('   Tip: subí Carisma/Fuerza para pelear (suben tu daño y vida).');
       this.lastBossName = pendingBoss.name;
     }
 

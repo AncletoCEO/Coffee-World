@@ -423,13 +423,17 @@ function status(state: GameState): CommandResult {
   const progress = Math.floor(getActProgress(state) * 100);
   const maxHealth = getPlayerMaxHealth(state);
   const health = `❤️ Vida: ${state.playerHealth}/${maxHealth}`;
+  const campaignComplete = state.defeatedBosses.length >= state.bosses.length;
+  const actLine = campaignComplete
+    ? `🏆 Campaña completa (100%) · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`
+    : `Acto ${act}: ${actByNumber(act).name} (${progress}%) · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`;
   const lines = [
     `Café disponible: ${formatExact(state.coffee)} · Total juntado: ${formatExact(state.totalCoffee)} · CPS: ${formatExact(state.cps)}`,
     `Carisma: ${state.charisma} · Fuerza Cafetera: ${state.coffeeStrength}`,
     state.playerHealth < maxHealth && !state.inDungeon
-      ? `${health} — te curás al entrar a una mazmorra.`
+      ? `${health} — te curás al entrar o salir.`
       : health,
-    `Acto ${act}: ${actByNumber(act).name} (${progress}%) · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`,
+    actLine,
     `Logros: ${state.achievements.length}`
   ];
   if (state.currentBoss) {
@@ -495,6 +499,8 @@ function buy(state: GameState, target: string): CommandResult {
     if (key === 'upgrade1') {
       const next = recommendNextUpgrade(state, state.upgrades[key]?.name ?? '');
       if (next) messages.push(next);
+      const combat = recommendCombatForBoss(state);
+      if (combat) messages.push(combat);
     }
   }
   return { messages, save: result.ok };
@@ -531,6 +537,26 @@ function recommendNextUpgrade(state: GameState, boughtName: string): string | un
     ? ` CPS: ${formatExact(state.cps)} → ${formatExact(state.cps + pick.upgrade.cpsIncrease)}.`
     : '';
   return `💡 Próxima compra: ${name} — ${formatExact(pick.cost)} café (${effects.join(' ')}). ${missingText}${cpsText} ${tail}`;
+}
+
+// Si hay un jefe pendiente, sugerí una mejora de combate alcanzable junto a la de CPS.
+function recommendCombatForBoss(state: GameState): string | undefined {
+  const boss = getPendingBoss(state);
+  if (!boss) return undefined;
+  const rows = Object.values(state.upgrades)
+    .map(upgrade => ({
+      upgrade,
+      cost: getUpgradeCost(upgrade),
+      points: (upgrade.charismaIncrease ?? 0) + (upgrade.coffeeStrengthIncrease ?? 0)
+    }))
+    .filter(row => row.points > 0 && state.coffee >= row.cost && !isUpgradeLockedByAct(state, row.upgrade))
+    .sort((left, right) => left.cost / left.points - right.cost / right.points);
+  const pick = rows[0];
+  if (!pick) return undefined;
+  const effects: string[] = [];
+  if (pick.upgrade.charismaIncrease) effects.push(`+${pick.upgrade.charismaIncrease} Carisma`);
+  if (pick.upgrade.coffeeStrengthIncrease) effects.push(`+${pick.upgrade.coffeeStrengthIncrease} Fuerza`);
+  return `⚔️ Para ${boss.name}: ${pick.upgrade.name} (${effects.join(' ')}).`;
 }
 
 function list(state: GameState, target: string): CommandResult {
@@ -590,8 +616,47 @@ function suggestUpgrade(target: string): string | undefined {
 
 // Formato de §9.4: nombre visible, efectos, x{n}, costo, café/punto y ★ en la mejor
 // relación. El costo se redondea solo al mostrar; el puntaje no lleva juicio automático.
+function formatGroupedUpgrades(state: GameState): string[] {
+  const rows = Object.values(state.upgrades).map(upgrade => {
+    const points = (upgrade.cpsIncrease ?? 0) + (upgrade.charismaIncrease ?? 0) + (upgrade.coffeeStrengthIncrease ?? 0);
+    const effects: string[] = [];
+    if (upgrade.cpsIncrease) effects.push(`+${upgrade.cpsIncrease} CPS`);
+    if (upgrade.charismaIncrease) effects.push(`+${upgrade.charismaIncrease} Carisma`);
+    if (upgrade.coffeeStrengthIncrease) effects.push(`+${upgrade.coffeeStrengthIncrease} Fuerza`);
+    const cost = getUpgradeCost(upgrade);
+    return {
+      upgrade,
+      cost,
+      effects,
+      ratio: points > 0 ? cost / points : Number.POSITIVE_INFINITY,
+      combat: Boolean(upgrade.charismaIncrease || upgrade.coffeeStrengthIncrease),
+      blocked: isUpgradeLockedByAct(state, upgrade)
+    };
+  });
+  const best = Math.min(...rows.map(row => row.ratio));
+  const line = (row: typeof rows[number]): string => {
+    const ratio = Number.isFinite(row.ratio)
+      ? `${row.ratio.toFixed(1).replace('.', ',')} café/punto`
+      : 'sin efecto';
+    const star = row.ratio === best ? ' ★' : '';
+    const name = `${row.upgrade.name}${row.combat ? ' [combate]' : ''}`;
+    return `${name} — ${row.effects.join(' ')} — tenés ${row.upgrade.owned} — ${formatExact(row.cost)} café — ${ratio}${star}`;
+  };
+
+  const affordable = rows.filter(row => !row.blocked && state.coffee >= row.cost);
+  const next = rows.filter(row => !row.blocked && state.coffee < row.cost);
+  const blocked = rows.filter(row => row.blocked);
+
+  const lines = ['Mejoras (★ = mejor café/punto):'];
+  if (affordable.length) lines.push('Alcanza ahora:', ...affordable.map(line));
+  if (next.length) lines.push('Próxima:', ...next.map(line));
+  if (blocked.length) lines.push('Bloqueada por acto:', ...blocked.map(line));
+  lines.push('★ = mejor café/punto · café/punto = costo por punto');
+  return lines;
+}
+
 function listUpgrades(state: GameState): CommandResult {
-  return { messages: formatUpgradeCatalog(state) };
+  return { messages: formatGroupedUpgrades(state) };
 }
 
 function listAchievements(state: GameState): CommandResult {
@@ -603,16 +668,37 @@ function boss(state: GameState): CommandResult {
   if (state.currentBoss) {
     const health = `❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`;
     const damage = getPlayerDamage(state, true);
+    const hits = Math.ceil(state.currentBoss.maxHealth / damage);
     return {
       messages: [
         `Jefe: ${state.currentBoss.name} | Vida: ${state.currentBoss.health}/${state.currentBoss.maxHealth} | Daño: ${damage}`,
-        health
+        health,
+        `   Riesgo estimado: ~${hits} golpes para vencerlo.`
       ]
     };
   }
   if (dungeonBossDefeated(state)) return { messages: ['🏆 Jefe derrotado. Salí para continuar.'] };
+  if (state.defeatedBosses.length >= state.bosses.length) {
+    return { messages: ['🏆 Campaña completa. No quedan jefes.'] };
+  }
+
   const pending = getPendingBoss(state);
-  if (pending) return { messages: describePendingBoss(state) };
+  if (pending) {
+    const hits = Math.ceil(pending.maxHealth / Math.max(1, getPlayerDamage(state, true)));
+    return { messages: [...describePendingBoss(state), `   Riesgo estimado: ~${hits} golpes para vencerlo.`] };
+  }
+
+  const act = getCurrentAct(state);
+  const next = state.bosses.find(candidate => candidate.act === act && !state.defeatedBosses.includes(candidate.name));
+  if (next) {
+    const missing = Math.max(0, next.spawnAt - state.totalCoffee);
+    const dungeon = getDungeonByKey(next.dungeon);
+    const hits = Math.ceil(next.maxHealth / Math.max(1, getPlayerDamage(state, true)));
+    const lines = [`👑 Próximo jefe: ${next.name} — aparece a los ${formatExact(next.spawnAt)} de café total; te faltan ${formatExact(missing)}.`];
+    if (dungeon) lines.push(`   Irá en ${dungeon.displayName}: "explorar ${getDungeonAlias(dungeon)}".`);
+    lines.push(`   Riesgo estimado: ~${hits} golpes para vencerlo.`);
+    return { messages: lines };
+  }
   return { messages: ['No hay jefe activo.'] };
 }
 
@@ -698,6 +784,9 @@ function dungeons(state: GameState): CommandResult {
       statusLine = `🔒 acto ${boss ? boss.act : 1}`;
     } else if (boss && isBossAvailable(state, boss)) {
       statusLine = '⚔️ jefe disponible';
+    } else if (boss) {
+      const missing = Math.max(0, boss.spawnAt - state.totalCoffee);
+      statusLine = `👑 jefe a ${formatExact(boss.spawnAt)} (faltan ${formatExact(missing)})`;
     }
     return `- ${displayName} — ${command}${statusLine ? ` — ${statusLine}` : ''}`;
   });

@@ -245,3 +245,16 @@ describe('GameEngineService — hitos de CPS al cargar', () => {
     engine.stop();
   });
 });
+
+describe('GameEngineService — tip de preparación', () => {
+  it('lo imprime cuando el jefe queda disponible', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    engine.state.totalCoffee = 2400;
+    engine.tick(100000);
+    expect(engine.log().join('\n')).toContain('Tip: subí Carisma/Fuerza');
+    engine.stop();
+  });
+});

@@ -69,6 +69,10 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     const state = this.engine.state;
     const act = getCurrentAct(state);
     const progress = Math.floor(getActProgress(state) * 100);
+    const campaignComplete = state.defeatedBosses.length >= state.bosses.length;
+    const actLabel = campaignComplete
+      ? '🏆 Campaña completa (100%)'
+      : `Acto ${act}: ${actByNumber(act).name} (${progress}%)`;
     const effectiveCps = calculateEffectiveCPS(state);
     const multiplier = getCpsMultiplier(state);
     const coffee = formatNumber(Math.floor(state.coffee));
@@ -77,7 +81,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     if (this.isCompact()) {
       const lines = [
         `Café: ${coffee} · CPS: ${formatNumber(effectiveCps)} · ❤️ Vida: ${hp}`,
-        `Acto ${act}: ${actByNumber(act).name} (${progress}%)`
+        actLabel
       ];
       if (state.thursdayModeUnlocked) {
         lines.push(`⏰ ${getThursdayClock(state)} · ${state.buenFindePoints}/${getRequiredFridayPoints(state)}`);
@@ -89,7 +93,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
       ? `CPS: ${formatNumber(effectiveCps)}`
       : `CPS: ${formatNumber(effectiveCps)} (×${formatMultiplier(multiplier)})`;
     const lines = [
-      `Café: ${coffee} · ${cpsLabel} · ❤️ Vida: ${hp} · Acto ${act}: ${actByNumber(act).name} (${progress}%)`
+      `Café: ${coffee} · ${cpsLabel} · ❤️ Vida: ${hp} · ${actLabel}`
     ];
     if (state.thursdayModeUnlocked) {
       lines.push(`⏰ Jueves ${getThursdayClock(state)} · Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)}`);

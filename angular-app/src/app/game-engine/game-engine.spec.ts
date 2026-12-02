@@ -1376,9 +1376,15 @@ describe('Progreso offline (design §9.2)', () => {
     expect(state.lastSeen).toBe(lastSeen + 2 * 3600 * 1000);
     expect(messages).toEqual([
       '💾 Volviste después de 2h 00m. Producción offline: +86400 café.',
-      'CPS offline: 12/s (base + bonus permanente; sin buffs temporales).',
-      'El reloj del Jueves quedó en pausa: no hay puntos de Finde offline.'
+      'CPS offline: 12/s (base + bonus permanente; sin buffs temporales).'
     ]);
+  });
+
+  it('agrega la línea del Jueves offline solo si está desbloqueado', () => {
+    const state = savedState();
+    state.thursdayModeUnlocked = true;
+    const messages = applyOfflineProgress(state, lastSeen + 2 * 3600 * 1000);
+    expect(messages.join('\n')).toContain('El reloj del Jueves quedó en pausa');
   });
 
   it('con 10 h aplica el tope de 8 h y lo indica en la primera línea', () => {
