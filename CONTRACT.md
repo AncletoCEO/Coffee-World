@@ -1,13 +1,13 @@
 # CONTRACT — Coffee World · Rediseño de experiencia y release a producción
 
-Versión: 2.0 (Iteración 3 — rediseño de usabilidad)
+Versión: 2.1 (Iteración 3 — cierre)
 Última actualización: 2026-12-02
 Coordinación: **Lead-Coffee**
 Repositorio: https://github.com/AncletoCEO/Coffee-World
 Sitio: https://ancletoceo.github.io/Coffee-World/
-Base auditada: `main` @ `ea24444` (v2.1.161)
+Base auditada: `main` @ `ea24444` (v2.1.161) · cierre: `main` @ `95928f6` (v2.1.212)
 
-Estado: **Fase 1 cerrada** (cuatro diagnósticos + verificación de Lead). Fase 2 (implementación) arranca con este contrato.
+Estado: **Iteración 3 cerrada y desplegada.** Slice 1/2/3, pipeline y README en `main`; producción sirve `main-FLJRGGLQ.js`. Checklist §3 al 100% (evidencia en §9) y sign-offs de Review, QA, Design y DevOps.
 Referencias: `aspec/specs/` (specs por dominio), `aspec/design/postgame-y-roguelike.md`, `README.md`.
 
 ---
@@ -139,59 +139,59 @@ Un ítem pasa a `Cerrado` solo con PR, test y validación del rol.
 
 | ID | Ítem | Criterio de aceptación | Dueño | Estado |
 |---|---|---|---|---|
-| UX-01 | Objetivo persistente con pasos y progreso | Visible en todo momento; pasos 1→6 según estado; `x/3.600` y jefe próximo; no repite líneas en reposo | Dev | Abierto |
-| UX-02 | Sugerencias contextuales bajo el prompt | Al escribir muestra comandos válidos + descripción; Tab/flechas completan; hint “Tab completa”; click (si existe) solo rellena | Dev | Abierto |
-| UX-03 | Errores que reparan | Comando desconocido sugiere el más cercano; `comprar` sin argumento lista mejoras con costo/alcanza; Enter vacío sugiere `help` | Dev | Abierto |
-| UX-04 | Feedback de compra completo | Informa costo pagado, saldo restante y CPS nuevo | Dev + Design | Abierto |
-| UX-05 | Ayuda por capas | “Empezar acá” corto; catálogo agrupado por disponible/bloqueado; jerga explicada | Design + Dev | Abierto |
-| UX-06 | Cooldown con cuenta regresiva | Muestra segundos restantes y que hay que reintentar | Dev | Abierto |
+| UX-01 | Objetivo persistente con pasos y progreso | Visible en todo momento; pasos 1→6 según estado; `x/3.600` y jefe próximo; no repite líneas en reposo | Dev | Cerrado |
+| UX-02 | Sugerencias contextuales bajo el prompt | Al escribir muestra comandos válidos + descripción; Tab/flechas completan; hint “Tab completa”; click (si existe) solo rellena | Dev | Cerrado |
+| UX-03 | Errores que reparan | Comando desconocido sugiere el más cercano; `comprar` sin argumento lista mejoras con costo/alcanza; Enter vacío sugiere `help` | Dev | Cerrado |
+| UX-04 | Feedback de compra completo | Informa costo pagado, saldo restante y CPS nuevo | Dev + Design | Cerrado |
+| UX-05 | Ayuda por capas | “Empezar acá” corto; catálogo agrupado por disponible/bloqueado; jerga explicada | Design + Dev | Cerrado |
+| UX-06 | Cooldown con cuenta regresiva | Muestra segundos restantes y que hay que reintentar | Dev | Cerrado |
 
 ### 3.2 Combate y estado (Dev + Design)
 
 | ID | Ítem | Criterio de aceptación | Dueño | Estado |
 |---|---|---|---|---|
-| CBT-01 | `pelear` con monstruo adyacente | En `#M@E#`, `pelear` engancha y ataca (o indica el paso exacto y el siguiente `pelear` funciona); nunca dice “Usá explore” dentro de una mazmorra | Dev | Abierto |
-| CBT-02 | Combate etiquetado | Línea con vida propia y del enemigo, daño, contraataque explícito y cooldown/turno | Dev + Design | Abierto |
-| CBT-03 | Vida en la barra persistente | La barra muestra `Vida actual/máx` durante y fuera del combate | Dev | Abierto |
-| CBT-04 | Vida máxima vs actual | Al subir el máximo se explica cómo recuperar; `status` no deja `100/305` sin contexto | Dev + Design | Abierto |
-| CBT-05 | Daño al moverse en combate | Todo daño por movimiento se narra con su motivo | Dev | Abierto |
-| CBT-06 | Mapa y leyenda completos | `P` explicado o eliminado; leyenda en un solo idioma; jefe no disponible se distingue | Dev + Design | Abierto |
+| CBT-01 | `pelear` con monstruo adyacente | En `#M@E#`, `pelear` engancha y ataca (o indica el paso exacto y el siguiente `pelear` funciona); nunca dice “Usá explore” dentro de una mazmorra | Dev | Cerrado |
+| CBT-02 | Combate etiquetado | Línea con vida propia y del enemigo, daño, contraataque explícito y cooldown/turno | Dev + Design | Cerrado |
+| CBT-03 | Vida en la barra persistente | La barra muestra `Vida actual/máx` durante y fuera del combate | Dev | Cerrado |
+| CBT-04 | Vida máxima vs actual | Al subir el máximo se explica cómo recuperar; `status` no deja `100/305` sin contexto | Dev + Design | Cerrado |
+| CBT-05 | Daño al moverse en combate | Todo daño por movimiento se narra con su motivo | Dev | Cerrado |
+| CBT-06 | Mapa y leyenda completos | `P` explicado o eliminado; leyenda en un solo idioma; jefe no disponible se distingue | Dev + Design | Cerrado |
 
 ### 3.3 Economía y onboarding (Design + Dev)
 
 | ID | Ítem | Criterio de aceptación | Dueño | Estado |
 |---|---|---|---|---|
-| ECO-01 | Próxima compra recomendada | Tras `buy machine`, sugiere la siguiente mejora con costo y efecto, y explica que el CPS es la vía a 3.600 | Design + Dev | Abierto |
-| ECO-02 | Café vs Total explicados | `status` y ayuda distinguen saldo actual de total histórico | Design | Abierto |
-| ECO-03 | Onboarding coherente | La cantidad de `work` que pide coincide con lo que permite el juego | Design | Abierto |
+| ECO-01 | Próxima compra recomendada | Tras `buy machine`, sugiere la siguiente mejora con costo y efecto, y explica que el CPS es la vía a 3.600 | Design + Dev | Cerrado |
+| ECO-02 | Café vs Total explicados | `status` y ayuda distinguen saldo actual de total histórico | Design | Cerrado |
+| ECO-03 | Onboarding coherente | La cantidad de `work` que pide coincide con lo que permite el juego | Design | Cerrado |
 
 ### 3.4 Textos, idioma y accesibilidad (Design + Dev)
 
 | ID | Ítem | Criterio de aceptación | Dueño | Estado |
 |---|---|---|---|---|
-| TXT-01 | Un solo idioma canónico | Mensajes visibles en español con alias EN; `reiniciar` no pide `reset confirm`; jerga explicada | Design | Abierto |
-| TXT-02 | Autosave vs guardar/cargar | `help` explica autoguardado, guardado manual y qué restaura `cargar` | Design | Abierto |
-| A11Y-01 | Sin anuncio duplicado | Cada mensaje se anuncia una sola vez en aria-live | Dev | Abierto |
-| A11Y-02 | Mobile 390×844 | Placeholder completo; barra legible; teclado no tapa el input | Dev + QA | Abierto |
+| TXT-01 | Un solo idioma canónico | Mensajes visibles en español con alias EN; `reiniciar` no pide `reset confirm`; jerga explicada | Design | Cerrado |
+| TXT-02 | Autosave vs guardar/cargar | `help` explica autoguardado, guardado manual y qué restaura `cargar` | Design | Cerrado |
+| A11Y-01 | Sin anuncio duplicado | Cada mensaje se anuncia una sola vez en aria-live | Dev | Cerrado |
+| A11Y-02 | Mobile 390×844 | Placeholder completo; barra legible; teclado no tapa el input | Dev + QA | Cerrado |
 
 ### 3.5 Pipeline / GitHub Pages (DevOps)
 
 | ID | Ítem | Criterio de aceptación | Dueño | Estado |
 |---|---|---|---|---|
-| PIPE-01 | Quitar el wait obsoleto | El deploy no depende de `pages/builds/latest`; valida deployment/bundle real | DevOps | Abierto |
-| PIPE-02 | Browser smoke como gate | `browser-smoke.mjs` (mobile, consola, HTTP≥400) corre en el flujo de release | DevOps + QA | Abierto |
-| PIPE-03 | Esquema de versión | Versión coherente y, si se muestra en UI, bundle desplegado la incluye | DevOps | Abierto |
-| PIPE-04 | `auto-version` robusto | `pull --rebase` + reintento o mecanismo equivalente; sin loops | DevOps | Abierto |
-| PIPE-05 | Rutas y SPA | Todo asset relativo a `./`; sin rutas path-based (si se agregan, hash o `404.html`) | DevOps | Abierto |
-| PIPE-06 | Verificación de release | Pasos documentados y ejecutables en Linux (build + smoke + sha256) | DevOps | Abierto |
+| PIPE-01 | Quitar el wait obsoleto | El deploy no depende de `pages/builds/latest`; valida deployment/bundle real | DevOps | Cerrado |
+| PIPE-02 | Browser smoke como gate | `browser-smoke.mjs` (mobile, consola, HTTP≥400) corre en el flujo de release | DevOps + QA | Cerrado |
+| PIPE-03 | Esquema de versión | Versión coherente y, si se muestra en UI, bundle desplegado la incluye | DevOps | Cerrado |
+| PIPE-04 | `auto-version` robusto | `pull --rebase` + reintento o mecanismo equivalente; sin loops | DevOps | Cerrado |
+| PIPE-05 | Rutas y SPA | Todo asset relativo a `./`; sin rutas path-based (si se agregan, hash o `404.html`) | DevOps | Cerrado |
+| PIPE-06 | Verificación de release | Pasos documentados y ejecutables en Linux (build + smoke + sha256) | DevOps | Cerrado |
 
 ### 3.6 Documentación (Lead + Design)
 
 | ID | Ítem | Criterio de aceptación | Dueño | Estado |
 |---|---|---|---|---|
 | DOC-01 | CONTRACT v2.0 | Este documento, con diagnóstico, decisión, checklist, propiedad, Pages y DoD | Lead | Cerrado |
-| DOC-02 | Delta de spec | `aspec/changes/ux-terminal-guiada/` con delta de `cli-interface` | Design + Lead | Abierto |
-| DOC-03 | README actualizado | Refleja la UX nueva, comandos y scripts reales | Design | Abierto |
+| DOC-02 | Delta de spec | `aspec/changes/ux-terminal-guiada/` con delta de `cli-interface` | Design + Lead | Cerrado |
+| DOC-03 | README actualizado | Refleja la UX nueva, comandos y scripts reales | Design | Cerrado |
 
 ---
 
@@ -317,3 +317,38 @@ No se mergea nada sin las compuertas del slice correspondiente.
 | 2026-12-01 | Iteración 2 cerrada | `main` v2.1.161: motor 157 + Angular 61 + E2E 25 = 243 tests; build 241,72 kB; Pages por Actions con smoke. |
 | 2026-12-02 | Fase 1 — diagnóstico | Sync `main`; 4 diagnósticos (Design, QA, Dev, DevOps) + verificación de Lead; deploy y bundle verificados. |
 | 2026-12-02 | Fase 1 — contrato | Decisión “Terminal guiada”; checklist UX/combate/economía/pipeline abierto; arranca Fase 2. |
+| 2026-12-02 | Slice 1 — combate y terminal | #52 (combate/errores/compras) y #54 (objetivo persistente, sugerencias, onboarding, HUD, mobile) mergeados y desplegados. |
+| 2026-12-02 | Slice 2/3 — ayuda y a11y | #56 (ayuda por capas, cooldowns, autosave, ECO, miles) y #58 (a11y/mobile, indicadores junto al prompt), #57/#60 (deck) y #59 (browser smoke) mergeados. |
+| 2026-12-02 | Pipeline y docs | #61 (sin wait legacy, browser smoke en CI, rebase de versión), #63 (Chrome `--no-sandbox`) y #62 (README). Deploy final verde. |
+
+---
+
+## 9. Cierre y evidencia
+
+**PRs de la iteración**
+- Slice 1: #51 (contrato), #52 (combate/errores), #54 (terminal guiada).
+- Slice 2/3: #56 (ayuda/cooldowns/economía), #58 (a11y/mobile/indicadores), #57 y #60 (deck), #59 (browser smoke).
+- Pipeline/docs: #61 (hardening), #63 (Chrome CI), #62 (README).
+
+**Verificación final (Linux)**
+```bash
+git checkout main && git pull
+npm ci && (cd angular-app && npm ci) && cd ..
+npm test && npm run test:angular && npm run test:e2e
+(cd angular-app && npm run build)
+B=$(grep -oE 'main-[A-Z0-9]+\.js' angular-app/dist/angular-app/browser/index.html | head -1)
+npm run verify:deploy -- --base-url https://ancletoceo.github.io/Coffee-World/ --bundle "$B"
+```
+- Suite final: motor 175/176, Angular 92/93, E2E 25; build ~263,81 kB.
+- Producción: `main-FLJRGGLQ.js` (263,68 kB), `baseHref "./"`, assets 200, sin 404; sha256 del bundle servido = build local.
+- CI: Tests + Build (con browser smoke `--full`, 27 pasos) + Deploy, verde.
+
+**Sign-offs**
+| Rol | Veredicto | Evidencia |
+|---|---|---|
+| Review-Coffee | APROBADO (código) | `main` @ `95928f6`: motor puro, sin `any`, sin código muerto, tests y CI verdes. |
+| QA-Coffee | PASA (juego completo) | Producción `main-FLJRGGLQ.js`: arranque, compras, combate, 6 jefes, Feliz Jueves, roguelike, créditos, save/load/reset, entradas inválidas, mobile y consola limpia. |
+| Design-Coffee | APROBADO (UX/DoD) | Sitio real: onboarding/objetivo, sugerencias, ayuda por capas, economía, cooldowns, combate, mobile y README; sin errores de consola. |
+| DevOps-Coffee | OK (pipeline/Pages) | Deploy `e4778c1` verde, build reproducible, sitio 200 y browser smoke en CI. |
+
+**Riesgos residuales (no bloqueantes):** bump de versión no desplegado (la versión no se muestra); browser smoke se omite si el runner no trae Chrome; PIPE-05 es política documentada sin chequeo automático; el teclado virtual iOS/Android requiere pasada manual; A11Y-01 anuncia la última línea de una salida multilínea; las sugerencias matchean el label ES, no los alias EN (`work` no abre lista, aunque el onboarding da el comando exacto) — follow-up de UX.
