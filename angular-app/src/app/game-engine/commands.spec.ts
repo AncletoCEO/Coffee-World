@@ -17,7 +17,7 @@ describe('CLI commands (Fase 5)', () => {
     const state = createInitialState();
     state.coffee = 42;
     const out = runCommand(state, 'status', ctx());
-    expect(out.messages.join(' ')).toContain('Café: 42');
+    expect(out.messages.join(' ')).toContain('Café disponible: 42');
     expect(out.messages.join(' ')).toContain('Acto 1');
   });
 
@@ -27,6 +27,9 @@ describe('CLI commands (Fase 5)', () => {
     state.totalCoffee = 100;
     const out = runCommand(state, 'buy machine', ctx());
     expect(out.messages.join(' ')).toContain('Compraste Máquina Verde');
+    expect(out.messages.join(' ')).toMatch(/por \d+ café/);
+    expect(out.messages.join(' ')).toMatch(/Te quedan \d+/);
+    expect(out.messages.join(' ')).toMatch(/CPS: \d+/);
     expect(state.upgrades.upgrade1.owned).toBe(1);
   });
 
@@ -35,7 +38,62 @@ describe('CLI commands (Fase 5)', () => {
     state.coffee = 1;
     const out = runCommand(state, 'buy machine', ctx());
     expect(out.messages.join(' ')).toContain('No te alcanza');
+    expect(out.messages.join(' ')).toContain('cuesta');
+    expect(out.messages.join(' ')).toContain('tenés');
     expect(out.messages.join(' ')).not.toContain('Compraste');
+  });
+
+  it('buy sin argumento lista mejoras con costo y alcanzabilidad', () => {
+    const state = createInitialState();
+    state.coffee = 50;
+    const out = runCommand(state, 'buy', ctx());
+    const text = out.messages.join('\n');
+    expect(text).toContain('Máquina Verde');
+    expect(text).toContain('10 café');
+    expect(text).toMatch(/✔ alcanza|✖ faltan/);
+    expect(text).toContain('comprar maquina');
+    expect(text).not.toContain('No existe ""');
+  });
+
+  it('comando desconocido sugiere el más cercano', () => {
+    const out = runCommand(createInitialState(), 'sttus', ctx());
+    const text = out.messages.join(' ');
+    expect(text).toContain('No conozco "sttus"');
+    expect(text).toContain('¿Quisiste decir "status"?');
+    expect(text).toContain('ayuda');
+  });
+
+  it('fight en mazmorra engancha adyacente y ataca', () => {
+    const state = createInitialState();
+    state.charisma = 100;
+    state.coffeeStrength = 100;
+    runCommand(state, 'explore sala de reuniones', ctx());
+    // player at (2,2), monster at (1,2) west - adjacent
+    const out = runCommand(state, 'fight', { ...ctx(), now: 100000 });
+    expect(out.messages.join('\n')).toContain('Enganchaste a Actitud Tóxica');
+    expect(out.messages.join('\n')).toMatch(/⚔️ Atacás a Actitud Tóxica: -\d+ HP\. Vos \d+\/\d+ · Actitud Tóxica/);
+  });
+
+  it('fight con jefe adyacente ataca una vez sin cooldown en el mismo turno', () => {
+    const state = createInitialState();
+    state.charisma = 10;
+    state.coffeeStrength = 10;
+    state.totalCoffee = state.bosses[0].spawnAt;
+    runCommand(state, 'explore sala de reuniones', ctx());
+    state.playerPos = { x: 2, y: 2 }; // adyacente al sur del jefe en (2,1)
+    state.currentBoss = null;
+    state.currentMonster = null;
+    const out = runCommand(state, 'fight', { ...ctx(), now: 100000 });
+    const text = out.messages.join('\n');
+    expect(text).toContain('Enganchaste a Damián Rebelde');
+    expect(text).toMatch(/⚔️ Atacás a Damián Rebelde: -\d+ HP\. Vos \d+\/\d+ · Damián Rebelde/);
+    expect(text).toContain('contraataca');
+    expect(text).not.toContain('⏳');
+
+    const statusText = runCommand(state, 'status', ctx()).messages.join('\n');
+    expect(statusText).toContain('⚔️ En combate: Damián Rebelde');
+    expect(statusText).not.toContain('te espera');
+    expect(statusText).toContain('Total juntado: 3.600');
   });
 
   it('list upgrades muestra costos', () => {
@@ -56,7 +114,7 @@ describe('CLI commands (Fase 5)', () => {
       expect(text).not.toContain(key);
     }
     expect(text).toContain('Sala de Reuniones');
-    expect(text).toContain('explore sala de reuniones');
+    expect(text).toContain('explorar sala de reuniones');
     expect(text).toContain('🔒 acto 2');
 
     state.defeatedBosses = ['Damián Rebelde'];
@@ -89,12 +147,12 @@ describe('CLI commands (Fase 5)', () => {
     state.totalCoffee = 3600;
     const entering = runCommand(state, 'explore sala de reuniones', ctx()).messages.join('\n');
     expect(entering).toContain('⚔️ Damián Rebelde te espera en Sala de Reuniones.');
-    expect(entering).toContain('Escribí: explore sala de reuniones');
+    expect(entering).toContain('Escribí: explorar sala de reuniones');
     expect(entering).not.toContain('salaReuniones');
 
     const pending = runCommand(state, 'boss', ctx()).messages.join('\n');
     expect(pending).toContain('Damián Rebelde te espera en Sala de Reuniones.');
-    expect(pending).toContain('Escribí: explore sala de reuniones');
+    expect(pending).toContain('Escribí: explorar sala de reuniones');
     expect(pending).not.toContain('salaReuniones');
   });
 
@@ -125,7 +183,7 @@ describe('CLI commands (Fase 5)', () => {
   it('explore bloqueado no entra', () => {
     const state = createInitialState();
     const out = runCommand(state, 'explore cafeteria oscura', ctx());
-    expect(out.messages.join(' ')).toContain('se abre en el acto 2');
+    expect(out.messages.join(' ')).toContain('se abre en el Acto 2');
     expect(state.inDungeon).toBe(false);
   });
 
@@ -140,9 +198,17 @@ describe('CLI commands (Fase 5)', () => {
     expect(state.playerPos.x).toBe(startX + 1);
   });
 
-  it('fight sin enemigos informa', () => {
+  it('fight sin enemigos informa y no dice "Usá explore" si estás en mazmorra', () => {
     const out = runCommand(createInitialState(), 'fight', ctx());
-    expect(out.messages.join(' ')).toContain('No hay enemigo');
+    expect(out.messages.join(' ')).toContain('No estás en una mazmorra');
+    expect(out.messages.join(' ')).toContain('explorar');
+
+    const dungeon = createInitialState();
+    dungeon.inDungeon = true;
+    dungeon.currentDungeonKey = 'salaReuniones';
+    const inside = runCommand(dungeon, 'fight', ctx());
+    expect(inside.messages.join(' ')).toContain('No tenés ningún enemigo al lado');
+    expect(inside.messages.join(' ')).not.toContain('Usá "explore"');
   });
 
   it('mail respeta cooldown', () => {
@@ -193,7 +259,7 @@ describe('CLI commands (Fase 5)', () => {
     expect(text).toContain('1. [Acto 1] El Inicio del Imperio Cafetero');
     expect(text).toContain('3. [Acto 1] Solicitud de Colaboración Financiera');
     expect(text).not.toContain('Respuesta Desafiante');
-    expect(text).toContain('story N');
+    expect(text).toContain('historia N');
   });
 
   it('story N imprime el mensaje completo', () => {
@@ -217,7 +283,7 @@ describe('CLI commands (Fase 5)', () => {
   it('load sin partida guardada no miente', () => {
     const out = runCommand(createInitialState(), 'load', ctx(false, () => false));
     expect(out.load).toBeUndefined();
-    expect(out.messages.join(' ')).toContain('No hay partida guardada');
+    expect(out.messages.join(' ')).toContain('Todavía no hay ningún guardado');
   });
 
   it('load con partida guardada carga de verdad', () => {
@@ -253,7 +319,7 @@ describe('CLI commands (Fase 5)', () => {
   it('map fuera de mazmorra da un mensaje real', () => {
     const out = runCommand(createInitialState(), 'map', ctx());
     expect(out.messages.join(' ')).toContain('No estás en una mazmorra');
-    expect(out.messages.join(' ')).toContain('dungeons');
+    expect(out.messages.join(' ')).toContain('mazmorras');
     expect(out.messages.every(line => line.trim().length > 0)).toBe(true);
   });
 
@@ -278,8 +344,11 @@ describe('CLI commands (Fase 5)', () => {
     runCommand(state, 'go west', ctx()); // pisa el monstruo
     expect(state.currentMonster).not.toBeNull();
     runCommand(state, 'go east', ctx()); // se aleja del tile
+    state.playerPos = { x: 3, y: 3 }; // lejos de M(1,2) y B(2,1)
+    state.currentMonster = null;
     const out = runCommand(state, 'fight', ctx());
-    expect(out.messages.join(' ')).toContain('No hay');
+    expect(out.messages.join(' ')).toContain('No tenés ningún enemigo al lado');
+    expect(out.messages.join(' ')).not.toContain('Usá "explore"');
     expect(state.currentMonster).toBeNull();
   });
 
@@ -475,7 +544,7 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
 
   it('reiniciar acepta confirmar y sin confirmación solo advierte', () => {
     const ask = runCommand(createInitialState(), 'reiniciar', fixed());
-    expect(ask.messages).toEqual(['⚠️ Esto borra toda la partida. Escribí "reset confirm".']);
+    expect(ask.messages).toEqual(['⚠️ Esto borra toda la partida y no se puede deshacer. Si estás seguro, escribí "reiniciar confirmar".']);
     expect(ask.reset).toBeUndefined();
 
     const es = runCommand(createInitialState(), 'reiniciar confirmar', fixed());
@@ -495,7 +564,7 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
       expect(esState.playerPos).toEqual(enState.playerPos);
     }
     const bad = runCommand(createInitialState(), 'ir arriba', fixed());
-    expect(bad.messages).toEqual(['🧭 Direcciones: north/norte, south/sur, east/este, west/oeste.']);
+    expect(bad.messages).toEqual(['🧭 Movete con "ir norte", "ir sur", "ir este" o "ir oeste".']);
   });
 
   it('limpiar pide clearLog e historial imprime los comandos numerados', () => {
@@ -545,7 +614,7 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
     expect(text('ayuda comprar')).toBe('Comprá una mejora: "comprar maquina". El costo sube 15% por unidad. "lista mejoras" muestra el catálogo.');
     expect(text('help comprar')).toBe(text('ayuda comprar'));
     expect(text('ayuda lista mejoras')).toBe('Listá efecto, cantidad, costo y café por punto de cada mejora.');
-    expect(text('ayuda reiniciar')).toBe('Borrá todo. Requiere "reiniciar confirmar".');
+    expect(text('ayuda reiniciar')).toBe('⚠️ Esto borra toda la partida y no se puede deshacer. Si estás seguro, escribí "reiniciar confirmar".');
     expect(text('ayuda mazmorras')).toBe('Listá mazmorras con estado y jefe.');
     expect(text('help donar')).toBe('Doná 100 café por +25% de CPS durante 90 s.');
     expect(text('help reparar')).toBe('Normalizá valores inválidos del estado.');
@@ -605,7 +674,7 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
     const text = runCommand(state, 'estado', fixed()).messages.join('\n');
     expect(text).toContain('Jefes derrotados: 0/3');
     expect(text).toContain('⚔️ Damián Rebelde te espera en Sala de Reuniones.');
-    expect(text).toContain('Escribí: explore sala de reuniones');
+    expect(text).toContain('Escribí: explorar sala de reuniones');
   });
 
   it('explore sin argumento lista todas las mazmorras con candado y acto', () => {
@@ -613,7 +682,7 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
     expect(explore).toEqual(runCommand(createInitialState(), 'mazmorras', fixed()).messages);
     const text = explore.join('\n');
     expect(text).toContain('🔒 acto 2');
-    expect(text).toContain('explore oficina central');
+    expect(text).toContain('explorar oficina central');
   });
 
   it('unlockall desbloquea acto, mazmorras y mejoras sin romper el save', () => {

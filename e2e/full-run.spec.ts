@@ -359,7 +359,7 @@ describe('Iteración 2 — combate, offline y alias ES', () => {
       expect(sim.state.coffee - coffeeBefore).toBe(20);
       sim.cmd('comprar maquina');
       expect(sim.state.upgrades['upgrade1'].owned).toBe(1);
-      expect(sim.cmd('estado').join('\n')).toContain('Café:');
+      expect(sim.cmd('estado').join('\n')).toContain('Café disponible:');
       expect(sim.cmd('mazmorras').length).toBeGreaterThan(0);
 
       sim.cmd('explorar sala de reuniones');

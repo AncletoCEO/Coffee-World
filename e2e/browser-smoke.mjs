@@ -351,8 +351,8 @@ try {
   // 2) estado (alias ES de status)
   await typeCommand(cdp, 'estado');
   logText = await readLog(cdp);
-  report.log.status = /Café: \d+/.test(logText) && /Vida: \d+\/\d+/.test(logText);
-  check('`estado` (status) responde con estadísticas y vida', report.log.status, (logText.match(/Café:[^\n]*/) ?? [''])[0]);
+  report.log.status = /Café(?: disponible)?: \d+/.test(logText) && /Vida: \d+\/\d+/.test(logText);
+  check('`estado` (status) responde con estadísticas y vida', report.log.status, (logText.match(/Café(?: disponible)?:[^\n]*/) ?? [''])[0]);
 
   // 3) trabajar (alias ES de work) y esperar al tick para ver el HUD
   await typeCommand(cdp, 'trabajar');
