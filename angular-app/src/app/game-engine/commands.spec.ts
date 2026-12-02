@@ -8,9 +8,10 @@ function ctx(devMode = false, hasSave?: () => boolean) {
 }
 
 describe('CLI commands (Fase 5)', () => {
-  it('help lista comandos', () => {
+  it('help lista el arranque y remite al catálogo', () => {
     const out = runCommand(createInitialState(), 'help', ctx());
-    expect(out.messages.join('\n')).toContain('DISPONIBLE AHORA');
+    expect(out.messages.join('\n')).toContain('EMPEZAR ACÁ');
+    expect(out.messages.join('\n')).toContain('ayuda todo');
   });
 
   it('status reporta estadísticas y acto', () => {
@@ -592,8 +593,6 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
     const text = messages.join('\n');
     expect(text).toContain('=== EMPEZAR ACÁ ===');
     expect(text).toContain('1. trabajar (work)');
-    expect(text).toContain('=== DISPONIBLE AHORA ===');
-    expect(text).toContain('trabajar (work) — Ganá café a mano (cada 5 s).');
     expect(text).toContain('Escribí "ayuda todo" para el catálogo completo.');
     expect(text).not.toContain('=== PRÓXIMAMENTE ===');
     expect(text).not.toContain('=== GLOSARIO ===');
@@ -715,12 +714,12 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     expect(emergencia).toContain('🔒 Bendición y emergencia');
   });
 
-  it('Disponible ahora usa descripciones cortas y ayuda guardar usa SAVE-04', () => {
-    const help = runCommand(createInitialState(), 'help', ctx()).messages.join('\n');
-    expect(help).toContain('guardar (save) — Guardá ahora. El juego también guarda solo.');
-    expect(help).toContain('cargar (load) — Recargá el último guardado.');
+  it('ayuda guardar usa SAVE-04 y ayuda todo lista las descripciones cortas', () => {
     const save = runCommand(createInitialState(), 'ayuda guardar', ctx()).messages.join('\n');
     expect(save).toContain('Autoguardado: el juego guarda solo cada 15 segundos');
+    const full = runCommand(createInitialState(), 'ayuda todo', ctx()).messages.join('\n');
+    expect(full).toContain('guardar (save) — Guardá ahora. El juego también guarda solo.');
+    expect(full).toContain('cargar (load) — Recargá el último guardado.');
   });
 
   it('ECO-01 sin mejoras alcanzables elige la más barata y no promete mejor relación', () => {

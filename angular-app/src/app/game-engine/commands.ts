@@ -354,10 +354,6 @@ function blockedCondition(group: HelpGroup): string {
   return '🔒 Créditos — al derrotar a los 6 jefes y llegar a 100.000 café.';
 }
 
-function isEntryAvailable(entry: HelpEntry, state: GameState): boolean {
-  return !entry.group || !groupBlocked(entry.group, state);
-}
-
 function blockedLines(state: GameState): string[] {
   const groups = new Set<HelpGroup>();
   for (const entry of HELP_ENTRIES) {
@@ -386,10 +382,7 @@ function help(state: GameState, target: string, devMode: boolean): CommandResult
     return { messages };
   }
 
-  const available = HELP_ENTRIES.filter(entry => isEntryAvailable(entry, state));
-  const lines: string[] = ['=== EMPEZAR ACÁ ===', ...HELP_START, '', '=== DISPONIBLE AHORA ==='];
-  for (const entry of available) lines.push(`${entry.usage} — ${entry.text}`);
-  lines.push('', 'Escribí "ayuda todo" para el catálogo completo.');
+  const lines: string[] = ['=== EMPEZAR ACÁ ===', ...HELP_START, '', 'Escribí "ayuda todo" para el catálogo completo.'];
   if (devMode) lines.push('=== DEV ===', 'devhelp - Comandos de desarrollo');
   return { messages: lines };
 }
