@@ -597,7 +597,7 @@ Escribí "help" (o "ayuda") cuando quieras el listado completo.
 **Objetivo (`narrateObjective`):**
 
 ```
-🥅 Primer objetivo: 2 × "work" → "buy machine" → 3.600 de café total para que aparezca Damián.
+🥅 Primer objetivo: "work" → "buy machine" → 2.400 de café total para que aparezca Damián.
 ```
 
 **Partida cargada (no repetir la bienvenida):**
@@ -652,16 +652,20 @@ umbral.
 
 | Boss | Acto | `spawnAt` nuevo | Umbral del diálogo "Boss del Acto N" | Fin de acto |
 |---|---|---|---|---|
-| Damián Rebelde | 1 | **3.600** | 3.600 | 4.000 |
+| Damián Rebelde | 1 | **2.400** | 2.400 | 4.000 |
 | Crisis de Arganaraz | 2 | **8.100** | 8.100 | 8.500 |
 | Minion de Lucía | 3 | **17.100** | 17.100 | 17.500 |
 | Sonrisa Inquebrantable | 4 | **27.100** | 27.100 | 27.500 |
 | Niebla Azul | 5 | **47.100** | 47.100 | 47.500 |
 | Lucía Final | 6 | **47.500** | 47.500 | 100.000 |
 
+> **Actualización (rediseño UX, 2026-12-02):** el gate del acto 1 bajó de 3.600 a **2.400** y se
+> agregaron hitos de CPS (+1 a 100, +1 a 400, +2 a 750, +2 a 1.000; **+6 CPS** en total),
+> derivados de `totalCoffee` y aplicados una sola vez. El resto de la tabla no cambia.
+
 Cambios de contenido asociados:
 
-- Mover el diálogo **"Boss del Acto 1: Damián Rebelde"** de 2.000 a **3.600**.
+- Mover el diálogo **"Boss del Acto 1: Damián Rebelde"** de 2.000 a **2.400**.
 - Agregar "Boss del Acto 2/3/4/5/6" en los umbrales de la tabla, con el formato:
   `"El jefe de este acto te espera: {displayName}. Escribí: explore {alias}"`.
 - Renombrar el diálogo de **8.500** de "Sonrisa Inquebrantable" a **"La Sonrisa se Instala"**
@@ -676,7 +680,7 @@ Cambios de contenido asociados:
   **"La Niebla Azul Volvió"** con el texto: "La niebla azul volvió a posarse sobre los posos.
   Esta vez no parece un jefe… parece una invitación." (puente al post-game).
 - Opcional P2: agregar un diálogo en 2.400 ("La Lista de la Vergüenza Crece") para que no
-  quede un hueco de 1.000 a 3.600.
+  quede un hueco de 1.000 a 2.400.
 
 ### 5.2 Claves internas vs. `displayName` y comando copiable (G-P1-1)
 
@@ -873,7 +877,7 @@ buena run, pero no los 5 aciertos seguidos.
       inalcanzable post-desbloqueo).
 - [ ] Run roguelike de 5 eventos, Reserva 80, derrota/victoria, recompensa solo al cerrar.
 - [ ] `roguelikeWins` (no `roguelikeRuns`) para el bonus; cap +40%.
-- [ ] Spawns nuevos de bosses (3.600 / 8.100 / 17.100 / 27.100 / 47.100 / 47.500).
+- [ ] Spawns nuevos de bosses (2.400 / 8.100 / 17.100 / 27.100 / 47.100 / 47.500).
 - [ ] Avisos de jefe con `displayName` + `explore {alias}`; `explore` acepta clave interna.
 - [ ] Textos de §4.1–4.4 (desbloqueo, intro, Finde, reset, créditos).
 
@@ -911,7 +915,7 @@ buena run, pero no los 5 aciertos seguidos.
 6. Roguelike: **5 eventos**, Reserva **80**, derrota si llega a 0, victoria al cerrar los 5;
    **+2%/+4%** CPS por victoria, cap **+40%**, solo `roguelikeWins` paga.
 7. Los jefes de los actos 1–5 aparecen **400 de café antes del fin del acto**
-   (3.600 / 8.100 / 17.100 / 27.100 / 47.100); el acto 6 abre con Lucía a 47.500.
+   (2.400 / 8.100 / 17.100 / 27.100 / 47.100); el acto 6 abre con Lucía a 47.500.
    Los avisos usan `displayName` + comando copiable.
 
 ---

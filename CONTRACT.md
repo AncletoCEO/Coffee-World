@@ -49,7 +49,7 @@ Nadie modificó código en esta fase.
 | UX-B1 | **`pelear` no engancha un monstruo adyacente** y el mensaje miente (“Usá explore” estando dentro). Solo se combate caminando **encima** del enemigo. | Mapa `#M@E#` + `pelear` → «No hay enemigo. Usá "explore"…»; solo `ir oeste` inicia combate. | Design + QA |
 | UX-B2 | **`comprar`/`buy` sin argumento rompe**: `❓ No existe "". Escribí "list upgrades".` | Comando `comprar` y `buy` sin argumento. | Design + QA |
 | UX-B3 | **No hay objetivo ni progreso persistente**: el objetivo se va con el scroll; “Acto 1 (0%)” no dice próximo umbral ni jefe. | Tras `buy machine`, el juego queda mudo. | Design + QA |
-| UX-B4 | **Onboarding económico roto**: con la primera máquina quedás en 1 CPS (~1 h hasta 3.600) y nada sugiere comprar más mejoras. | QA llegó a 3.648 en 128 s comprando mejoras; con 1 CPS tardaría ~60 min. | QA |
+| UX-B4 | **Onboarding económico roto**: con la primera máquina quedás en 1 CPS (~1 h hasta el primer jefe) y nada sugiere comprar más mejoras. | QA llegó a 3.648 en 128 s comprando mejoras; con 1 CPS tardaría ~60 min. | QA |
 
 ### 1.3 Altos (P1)
 
@@ -104,7 +104,7 @@ Rechazadas por ahora:
 ### 2.1 Reglas de UX (criterio de aceptación de Design)
 
 1. **Objetivo persistente**: sobre el prompt, siempre visible, con pasos concretos y progreso
-   numérico (ej. `1) trabajar [hecho] 2) comprar máquina [hecho] 3) juntar 3.600 (40/3.600) → Damián`).
+   numérico (ej. `1) trabajar [hecho] 2) comprar máquina [hecho] 3) juntar 2.400 (40/2.400) → Damián`).
    Se deriva del estado y se actualiza solo; nunca inunda el scrollback.
 2. **Sugerencias contextuales**: al escribir, lista de comandos válidos para el estado/acto con
    descripción de una línea; Tab/flechas completan; hint visible “Tab completa”. Si se puede clickear,
@@ -139,7 +139,7 @@ Un ítem pasa a `Cerrado` solo con PR, test y validación del rol.
 
 | ID | Ítem | Criterio de aceptación | Dueño | Estado |
 |---|---|---|---|---|
-| UX-01 | Objetivo persistente con pasos y progreso | Visible en todo momento; pasos 1→6 según estado; `x/3.600` y jefe próximo; no repite líneas en reposo | Dev | Cerrado |
+| UX-01 | Objetivo persistente con pasos y progreso | Visible en todo momento; pasos 1→6 según estado; `x/2.400` y jefe próximo; no repite líneas en reposo | Dev | Cerrado |
 | UX-02 | Sugerencias contextuales bajo el prompt | Al escribir muestra comandos válidos + descripción; Tab/flechas completan; hint “Tab completa”; click (si existe) solo rellena | Dev | Cerrado |
 | UX-03 | Errores que reparan | Comando desconocido sugiere el más cercano; `comprar` sin argumento lista mejoras con costo/alcanza; Enter vacío sugiere `help` | Dev | Cerrado |
 | UX-04 | Feedback de compra completo | Informa costo pagado, saldo restante y CPS nuevo | Dev + Design | Cerrado |
@@ -161,7 +161,7 @@ Un ítem pasa a `Cerrado` solo con PR, test y validación del rol.
 
 | ID | Ítem | Criterio de aceptación | Dueño | Estado |
 |---|---|---|---|---|
-| ECO-01 | Próxima compra recomendada | Tras `buy machine`, sugiere la siguiente mejora con costo y efecto, y explica que el CPS es la vía a 3.600 | Design + Dev | Cerrado |
+| ECO-01 | Próxima compra recomendada | Tras `buy machine`, sugiere la siguiente mejora con costo y efecto, y explica que el CPS es la vía al próximo umbral (`{nextGate}`) | Design + Dev | Cerrado |
 | ECO-02 | Café vs Total explicados | `status` y ayuda distinguen saldo actual de total histórico | Design | Cerrado |
 | ECO-03 | Onboarding coherente | La cantidad de `work` que pide coincide con lo que permite el juego | Design | Cerrado |
 
