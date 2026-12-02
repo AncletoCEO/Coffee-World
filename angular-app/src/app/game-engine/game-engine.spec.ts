@@ -2005,6 +2005,16 @@ describe('Iteración 2 Design: salir reinicia el combate', () => {
   });
 });
 
+describe('Balance: migración de boss spawnAt', () => {
+  it('un save viejo con spawnAt 3600 carga con el gate actualizado', () => {
+    const state = createInitialState();
+    const raw = JSON.parse(serializeState(state));
+    raw.bosses[0].spawnAt = 3600;
+    const restored = deserializeState(JSON.stringify(raw));
+    expect(restored.bosses[0].spawnAt).toBe(2400);
+  });
+});
+
 describe('Iteración 2 Review: load en mazmorra', () => {
   it('no cura al cargar en medio de un combate', () => {
     const state = createInitialState();
