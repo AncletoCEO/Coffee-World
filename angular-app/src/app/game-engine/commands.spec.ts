@@ -577,6 +577,16 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
     expect(history.messages).toEqual(['1  help', '2  estado']);
   });
 
+  it('ayuda todo imprime Próximamente, Glosario y catálogo', () => {
+    const text = runCommand(createInitialState(), 'ayuda todo', fixed()).messages.join('\n');
+    expect(text).toContain('=== PRÓXIMAMENTE ===');
+    expect(text).toContain('🔒 Feliz Jueves');
+    expect(text).toContain('🔒 Bendición y emergencia — dentro del Feliz Jueves.');
+    expect(text).toContain('=== GLOSARIO ===');
+    expect(text).toContain('=== CATÁLOGO ===');
+    expect(text).toContain('jueves (thursday)');
+  });
+
   it('help imprime la ayuda por capas del deck §8', () => {
     const messages = runCommand(createInitialState(), 'help', fixed()).messages;
     const text = messages.join('\n');
@@ -584,12 +594,9 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
     expect(text).toContain('1. trabajar (work)');
     expect(text).toContain('=== DISPONIBLE AHORA ===');
     expect(text).toContain('trabajar (work) — Ganá café a mano (cada 5 s).');
-    expect(text).toContain('=== PRÓXIMAMENTE ===');
-    expect(text).toContain('🔒 Feliz Jueves');
-    expect(text).toContain('🔒 Bendición y emergencia — dentro del Feliz Jueves.');
-    expect(text).toContain('=== GLOSARIO ===');
-    expect(text).toContain('CPS: café por segundo');
-    expect(text).not.toContain('jueves (thursday) — Activá');
+    expect(text).toContain('Escribí "ayuda todo" para el catálogo completo.');
+    expect(text).not.toContain('=== PRÓXIMAMENTE ===');
+    expect(text).not.toContain('=== GLOSARIO ===');
     expect(runCommand(createInitialState(), 'ayuda', fixed()).messages).toEqual(messages);
     expect(runCommand(createInitialState(), 'comandos', fixed()).messages).toEqual(messages);
   });

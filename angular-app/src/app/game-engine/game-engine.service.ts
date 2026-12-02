@@ -89,6 +89,8 @@ export class GameEngineService implements OnDestroy {
       history
     });
     this.applyResult(result);
+    // Reflejá el estado en las señales de inmediato (no esperar al tick de 1 s).
+    this.gameStateService.setState({ ...this.state });
     // `load` ya recargó el estado: el banner se arma acá para mostrar el save cargado.
     const messages = result.load ? [...result.messages, ...describeLoadedGame(this.state)] : result.messages;
     if (result.clearLog) {

@@ -319,7 +319,7 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['history'], label: 'historial', usage: 'historial (history)', text: 'Comandos usados, numerados.' },
   { keys: ['explore'], label: 'explorar', usage: 'explorar <mazmorra>', text: 'Entrá a una mazmorra. Ejemplo: "explorar sala de reuniones".' },
   { keys: ['go'], label: 'ir', usage: 'ir norte / sur / este / oeste', text: 'Movete dentro de la mazmorra. Moverte no te hace daño.' },
-  { keys: ['exit'], label: 'salir', usage: 'salir', text: 'Salí de la mazmorra.' },
+  { keys: ['exit'], label: 'salir', usage: 'salir', text: 'Salí de la mazmorra. Te curás al salir.' },
   { keys: ['map'], label: 'mapa', usage: 'mapa', text: 'Mirá el mapa de la mazmorra.' },
   { keys: ['dungeons'], label: 'mazmorras', usage: 'mazmorras (dungeons)', text: 'Mazmorras con estado y jefe.' },
   { keys: ['mail'], label: 'correo', usage: 'correo (mail)', text: 'Mandá un correo por café (cada 2 min).' },
@@ -358,7 +358,26 @@ function isEntryAvailable(entry: HelpEntry, state: GameState): boolean {
   return !entry.group || !groupBlocked(entry.group, state);
 }
 
+function blockedLines(state: GameState): string[] {
+  const groups = new Set<HelpGroup>();
+  for (const entry of HELP_ENTRIES) {
+    if (entry.group && groupBlocked(entry.group, state)) groups.add(entry.group);
+  }
+  const lines: string[] = [];
+  for (const group of ['thursday', 'roguelike', 'credits'] as const) {
+    if (!groups.has(group)) continue;
+    if (group === 'thursday') {
+      lines.push(blockedCondition('thursday'));
+      lines.push('🔒 Bendición y emergencia — dentro del Feliz Jueves.');
+    } else {
+      lines.push(blockedCondition(group));
+    }
+  }
+  return lines;
+}
+
 function help(state: GameState, target: string, devMode: boolean): CommandResult {
+  if (target === 'todo' || target === 'completo') return helpFull(state, devMode);
   if (target) {
     const entry = findHelpEntry(target);
     if (!entry) return { messages: [`❓ No conozco "${target}". Escribí "ayuda" para ver los comandos.`] };
@@ -368,26 +387,19 @@ function help(state: GameState, target: string, devMode: boolean): CommandResult
   }
 
   const available = HELP_ENTRIES.filter(entry => isEntryAvailable(entry, state));
-  const blockedGroups = new Set<HelpGroup>();
-  for (const entry of HELP_ENTRIES) {
-    if (entry.group && groupBlocked(entry.group, state)) blockedGroups.add(entry.group);
-  }
-
   const lines: string[] = ['=== EMPEZAR ACÁ ===', ...HELP_START, '', '=== DISPONIBLE AHORA ==='];
   for (const entry of available) lines.push(`${entry.usage} — ${entry.text}`);
-  if (blockedGroups.size) {
-    lines.push('', '=== PRÓXIMAMENTE ===');
-    for (const group of ['thursday', 'roguelike', 'credits'] as const) {
-      if (!blockedGroups.has(group)) continue;
-      if (group === 'thursday') {
-        lines.push(blockedCondition('thursday'));
-        lines.push('🔒 Bendición y emergencia — dentro del Feliz Jueves.');
-      } else {
-        lines.push(blockedCondition(group));
-      }
-    }
-  }
-  lines.push('', '=== GLOSARIO ===', ...HELP_GLOSSARY);
+  lines.push('', 'Escribí "ayuda todo" para el catálogo completo.');
+  if (devMode) lines.push('=== DEV ===', 'devhelp - Comandos de desarrollo');
+  return { messages: lines };
+}
+
+function helpFull(state: GameState, devMode: boolean): CommandResult {
+  const blocked = blockedLines(state);
+  const lines: string[] = [];
+  if (blocked.length) lines.push('=== PRÓXIMAMENTE ===', ...blocked, '');
+  lines.push('=== GLOSARIO ===', ...HELP_GLOSSARY, '', '=== CATÁLOGO ===');
+  for (const entry of HELP_ENTRIES) lines.push(`${entry.usage} — ${entry.text}`);
   if (devMode) lines.push('=== DEV ===', 'devhelp - Comandos de desarrollo');
   return { messages: lines };
 }

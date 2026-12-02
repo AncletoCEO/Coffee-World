@@ -489,7 +489,7 @@ export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
   }
   const combatUpgrade = Boolean(upgrade.coffeeStrengthIncrease || upgrade.charismaIncrease);
   const messages = [`🛒 Compraste ${upgrade.name} por ${Math.round(cost)} café. Te quedan ${Math.floor(state.coffee)}. CPS: ${state.cps}.`];
-  if (combatUpgrade) messages.push(`❤️ Vida máxima: ${getPlayerMaxHealth(state)}. Te curás al entrar a una mazmorra.`);
+  if (combatUpgrade) messages.push(`❤️ Vida máxima: ${getPlayerMaxHealth(state)}. Te curás al entrar o salir.`);
   return { ok: true, messages };
 }
 
@@ -739,7 +739,8 @@ export function exitDungeon(state: GameState): ActionResult {
   state.currentDungeonKey = null;
   state.currentMonster = null;
   state.currentBoss = null;
-  return { ok: true, messages: ['Saliendo de la mazmorra.'] };
+  state.playerHealth = getPlayerMaxHealth(state);
+  return { ok: true, messages: ['Saliendo de la mazmorra. Vida al máximo.'] };
 }
 
 export function renderMap(state: GameState): string {

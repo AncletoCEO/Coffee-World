@@ -1831,3 +1831,16 @@ describe('Iteración 1 addendum: salida lejos del spawn', () => {
     expect(state.inDungeon).toBe(false);
   });
 });
+
+describe('Iteración 1 Design: curar al salir', () => {
+  it('salir restaura la vida al máximo', () => {
+    const state = createInitialState();
+    state.totalCoffee = 3600;
+    enterDungeon(state, 'salaReuniones');
+    state.playerHealth = 10;
+    const out = exitDungeon(state);
+    expect(out.messages.join(' ')).toContain('Vida al máximo');
+    expect(state.inDungeon).toBe(false);
+    expect(state.playerHealth).toBe(getPlayerMaxHealth(state));
+  });
+});
