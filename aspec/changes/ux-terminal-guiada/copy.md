@@ -240,7 +240,7 @@ Notas:
 | FGT-07 | Cooldown de ataque | `⏳ El enemigo se recompone: faltan {seconds}s.` |
 | FGT-08 | `pelear` fuera de mazmorra | `⚔️ No estás en una mazmorra. Entrá con "explorar <mazmorra>".` |
 | FGT-09 | `pelear` dentro, sin enemigo al lado | `⚔️ No tenés ningún enemigo al lado. Caminá hacia un M o un B disponible y volvé a escribir "pelear".` |
-| FGT-10 | `pelear` dentro, enemigo adyacente (auto-enganche) | `⚔️ Encontraste a {monster} ({hp}/{max} HP). Escribí "pelear" para atacar.` |
+| FGT-10 | Primer `pelear` con enemigo adyacente (engancha y ataca en el mismo comando) | `⚔️ Enganchaste a {enemy} ({hp}/{max} HP).` |
 | FGT-11 | Derrota del jugador | `💀 Te quedaste sin fuerzas. {enemy} te saca de {dungeon}.` |
 | FGT-12 | Derrota del jugador, segunda línea | `No perdés café ni progreso. Vida al máximo; {enemy} conserva el daño que le hiciste.` |
 | FGT-13 | Daño al moverse en combate (si aplica) | `💥 {monster} te golpea al moverte: -{counter} HP. Vos {hp}/{max}.` |
@@ -252,6 +252,8 @@ Notas:
 | FGT-19 | Leyenda del mapa | `@ = Vos · M = Monstruo · B = Jefe · E = Salida · P = Entrada · # = Pared` |
 
 Notas:
+- `FGT-10` ya no pide un segundo `pelear`: es la primera línea del mismo output y el comando sigue con `FGT-01` (monstruo) o `FGT-04` (jefe). El `Enganchaste…` es breve y el ataque es inmediato.
+- `FGT-17` sigue siendo el caso de caminar sobre el tile del jefe: ahí sí hay que escribir `pelear` después. No confundir con `FGT-10`.
 - Toda línea de combate etiqueta **las dos vidas**. Nunca un `Vida: 90/100` sin decir de quién es (`FGT-01`).
 - El contraataque se narra siempre que el enemigo sobreviva (`FGT-02`, `FGT-05`, `FGT-13`).
 - `P` deja de ser un símbolo sin explicar: es la entrada de la mazmorra.
