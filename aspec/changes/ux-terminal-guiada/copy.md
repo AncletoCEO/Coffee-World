@@ -293,6 +293,34 @@ Notas:
 | AYU-02 | `=== DISPONIBLE AHORA ===` |
 | AYU-03 | `=== PRÓXIMAMENTE ===` |
 | AYU-04 | `=== GLOSARIO ===` |
+| AYU-05 | `=== CATÁLOGO ===` |
+
+### 8.1.1 Variantes de ayuda
+
+**`ayuda` (corta, por defecto):**
+
+```text
+=== EMPEZAR ACÁ ===
+<bloque 8.2>
+=== DISPONIBLE AHORA ===
+<entradas de 8.3 disponibles>
+Escribí "ayuda todo" para el catálogo completo.
+```
+
+**`ayuda todo` (o `ayuda completo`):**
+
+```text
+=== PRÓXIMAMENTE ===          (solo si hay grupos bloqueados)
+<bloque 8.4>
+=== GLOSARIO ===
+<bloque 8.5>
+=== CATÁLOGO ===              (todas las entradas, incluidas las bloqueadas)
+<entradas de 8.3, también las de “Cuando se desbloquean”>
+```
+
+- La corta no imprime `PRÓXIMAMENTE` ni `GLOSARIO`; el catálogo completo queda detrás de `ayuda todo`.
+- La completa no repite `EMPEZAR ACÁ` ni `DISPONIBLE AHORA`.
+- `ayuda <comando>` sigue siendo puntual (8.6).
 
 ### 8.2 Empezar acá (literal)
 
@@ -303,11 +331,12 @@ Notas:
 4. explorar sala de reuniones    — entrá a la primera mazmorra
 5. pelear                        — atacá al enemigo que tenés al lado
 6. ayuda <comando>               — explicación de un comando puntual
+   Tip: "correo" suma desde 50 café cada 2 min; es el mejor ingreso temprano.
 ```
 
 ### 8.3 Disponible ahora
 
-Se listan solo los comandos habilitados por el estado/acto. Descripciones literales:
+Se listan solo los comandos habilitados por el estado/acto. Son los que salen en `ayuda` corta; `ayuda todo` usa el catálogo completo, incluidas las entradas bloqueadas.
 
 | Comando visible | Descripción literal |
 |---|---|
@@ -344,7 +373,7 @@ Cuando se desbloquean, se mueven a “Disponible ahora”:
 | `cubrir (safe)` | `Resolvé el evento actual gastando Reserva.` |
 | `retirarse (endrun)` | `Abandoná la partida sin recompensa (cada 10 min).` |
 
-### 8.4 Próximamente (literal, con condiciones)
+### 8.4 Próximamente (solo en `ayuda todo`)
 
 ```text
 🔒 Feliz Jueves — al derrotar a los 6 jefes y juntar 100.000 café.
@@ -353,9 +382,9 @@ Cuando se desbloquean, se mueven a “Disponible ahora”:
 🔒 Créditos — al derrotar a los 6 jefes y llegar a 100.000 café.
 ```
 
-Se muestran solo las líneas cuyo contenido sigue bloqueado; al desbloquearse, desaparecen de esta sección.
+Se muestran solo las líneas cuyo contenido sigue bloqueado; al desbloquearse, desaparecen de esta sección. No se imprimen en `ayuda` corta.
 
-### 8.5 Glosario (literal)
+### 8.5 Glosario (solo en `ayuda todo`)
 
 ```text
 CPS: café por segundo que juntás automáticamente.
