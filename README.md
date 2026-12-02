@@ -57,12 +57,12 @@ La historia está bloqueada por jefes: el acto actual es **jefes derrotados + 1*
 |---|---|---|---|
 | 1 | 0 – 4.000 | Damián Rebelde | Sala de Reuniones |
 | 2 | 4.000 – 8.500 | Crisis de Arganaraz | Cafetería Oscura |
-| 3 | 8.500 – 17.500 | Minion de Lucía | Casa de Damián |
+| 3 | 8.500 – 17.500 | Esbirro de Lucía | Casa de Damián |
 | 4 | 17.500 – 27.500 | Sonrisa Inquebrantable | Bodega Secreta |
 | 5 | 27.500 – 47.500 | Niebla Azul | Posada de los Perros |
 | 6 | 47.500 – 100.000 | Lucía Final | Oficina Central |
 
-Los umbrales de aparición son **2.400 / 8.100 / 17.100 / 27.100 / 47.100 / 47.500**. Al superar el rango de café de un acto sin haber derrotado a su jefe, solo se pueden comprar mejoras de combate (carisma o fuerza) hasta cerrarlo.
+Los umbrales de aparición son **2.400 / 8.100 / 17.100 / 27.100 / 42.000 / 60.000**. Al superar el rango de café de un acto sin haber derrotado a su jefe, solo se pueden comprar mejoras de combate (carisma o fuerza) hasta cerrarlo.
 
 ### Combate
 

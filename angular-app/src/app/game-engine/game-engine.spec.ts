@@ -21,6 +21,7 @@ import {
   getCpsMultiplier,
   getCurrentAct,
   getLatestDialogueIndex,
+  getPendingBoss,
   getPlayerDamage,
   getPlayerMaxHealth,
   getRequiredFridayPoints,
@@ -28,12 +29,14 @@ import {
   getThursdayReport,
   getUpgradeCost,
   isBossAvailable,
+  isBossDefeated,
   isDungeonUnlocked,
   isThursdayActive,
   isUpgradeLockedByAct,
   movePlayer,
   processRoguelikeEvent,
   retireRoguelikeRun,
+  renderMap,
   sendMail,
   serializeState,
   applyOfflineProgress,
@@ -54,6 +57,7 @@ import {
   BOSS_DAMAGE_FACTOR,
   BOSS_DAMAGE_MIN,
   DIALOGUES,
+  bossDisplayName,
   DONATE_DURATION_MS,
   EMERGENCY_COOLDOWN_MS,
   EMERGENCY_COST_FO,
@@ -98,9 +102,9 @@ describe('Progresión (Fase 1)', () => {
     expect(getCurrentAct(state)).toBe(6);
   });
 
-  it('el progreso del acto se calcula sobre el rango del acto actual', () => {
+  it('el progreso del acto se calcula sobre el spawnAt del jefe', () => {
     const state = createInitialState();
-    state.totalCoffee = 2000;
+    state.totalCoffee = 1200;
     expect(getActProgress(state)).toBeCloseTo(0.5, 5);
   });
 
@@ -161,17 +165,17 @@ describe('Progresión (Fase 1)', () => {
 
 describe('Spawns y guion (design §5.1)', () => {
   it('los jefes aparecen en los umbrales esperados', () => {
-    expect(INITIAL_BOSSES.map(boss => boss.spawnAt)).toEqual([2400, 8100, 17100, 27100, 47100, 47500]);
+    expect(INITIAL_BOSSES.map(boss => boss.spawnAt)).toEqual([2400, 8100, 17100, 27100, 42000, 60000]);
   });
 
   it('cada acto anuncia a su jefe en el umbral de spawn con displayName y alias', () => {
     const expected = [
       { title: 'Boss del Acto 1: Damián Rebelde', threshold: 2400, place: 'Sala de Reuniones', alias: 'sala de reuniones' },
       { title: 'Boss del Acto 2: Crisis de Arganaraz', threshold: 8100, place: 'Cafetería Oscura', alias: 'cafetería oscura' },
-      { title: 'Boss del Acto 3: Minion de Lucía', threshold: 17100, place: 'Casa de Damián', alias: 'casa de damián' },
+      { title: 'Boss del Acto 3: Esbirro de Lucía', threshold: 17100, place: 'Casa de Damián', alias: 'casa de damián' },
       { title: 'Boss del Acto 4: Sonrisa Inquebrantable', threshold: 27100, place: 'Bodega Secreta', alias: 'bodega secreta' },
-      { title: 'Boss del Acto 5: Niebla Azul', threshold: 47100, place: 'Posada de los Perros', alias: 'posada de los perros' },
-      { title: 'Boss del Acto 6: Lucía Final', threshold: 47500, place: 'Oficina Central', alias: 'oficina central' }
+      { title: 'Boss del Acto 5: Niebla Azul', threshold: 42000, place: 'Posada de los Perros', alias: 'posada de los perros' },
+      { title: 'Boss del Acto 6: Lucía Final', threshold: 60000, place: 'Oficina Central', alias: 'oficina central' }
     ];
     for (const item of expected) {
       const dialogue = DIALOGUES.find(entry => entry.title === item.title);
@@ -197,7 +201,7 @@ describe('Spawns y guion (design §5.1)', () => {
   });
 
   it('el epílogo del acto 6 espera a los 6 jefes y el anuncio de Lucía no se gatea', () => {
-    const epilogue = DIALOGUES.filter(entry => entry.threshold >= 55000);
+    const epilogue = DIALOGUES.filter(entry => entry.threshold >= 55000 && entry.narrator !== 'Sistema');
     expect(epilogue.length).toBeGreaterThan(0);
     expect(epilogue.every(entry => entry.requiresBosses === 6)).toBe(true);
 
@@ -1154,7 +1158,7 @@ describe('Slice 1: combate adyacente y legible', () => {
     movePlayer(state, -1, 0);
     fightMonster(state, 100000);
     const cd = fightMonster(state, 100500);
-    expect(cd.messages[0]).toMatch(/⏳ El enemigo se recompone: faltan \d+s\./);
+    expect(cd.messages[0]).toMatch(/⏳ Podés atacar en \d+s\./);
   });
 
   it('compra exitosa informa costo, saldo y CPS', () => {
@@ -1217,7 +1221,7 @@ describe('Combate con riesgo (design §9.1)', () => {
     }
   });
 
-  it('Damián con 0 estadísticas: 15 golpes en 2 intentos, jefe en 32 HP y café intacto', () => {
+  it('la derrota resetea el combate de la mazmorra y no toca café', () => {
     const state = createInitialState();
     state.totalCoffee = INITIAL_BOSSES[0].spawnAt;
     enterDungeon(state, 'salaReuniones');
@@ -1233,9 +1237,9 @@ describe('Combate con riesgo (design §9.1)', () => {
       now += 2000;
     }
 
-    // El 12.º golpe deja al jefe en 32 HP y su contrataque derrota al jugador.
+    // El 12.º golpe derrota al jugador y la mazmorra vuelve a vida máxima.
     expect(hits).toBe(12);
-    expect(state.bosses[0].health).toBe(32);
+    expect(state.bosses[0].health).toBe(INITIAL_BOSSES[0].maxHealth);
     expect(state.currentBoss).toBeNull();
     expect(state.inDungeon).toBe(false);
     expect(state.currentDungeonKey).toBeNull();
@@ -1244,18 +1248,9 @@ describe('Combate con riesgo (design §9.1)', () => {
     expect(state.totalCoffee).toBe(totalBefore);
     expect(state.defeatedBosses).toHaveLength(0);
 
-    // Segundo intento: 3 golpes y victoria; el daño del jefe se conservó.
+    // Re-entrar: el jefe vuelve a estar a vida máxima.
     enterDungeon(state, 'salaReuniones');
-    state.currentBoss = { ...state.bosses[0] };
-    hits = 0;
-    while (state.currentBoss && hits < 200) {
-      fightBoss(state, now);
-      hits += 1;
-      now += 2000;
-    }
-    expect(hits).toBe(3);
-    expect(state.defeatedBosses).toContain('Damián Rebelde');
-    expect(state.playerHealth).toBeGreaterThan(0);
+    expect(state.bosses[0].health).toBe(INITIAL_BOSSES[0].maxHealth);
   });
 
   it('con 10/20 de estadísticas Damián cae en 12 golpes con vida de sobra', () => {
@@ -1318,7 +1313,7 @@ describe('Combate con riesgo (design §9.1)', () => {
     expect(monsterState.playerHealth).toBe(monsterMaxHealth);
   });
 
-  it('la derrota por monstruo expulsa, restaura la vida y conserva su HP', () => {
+  it('la derrota por monstruo expulsa, restaura la vida y reinicia su HP', () => {
     const state = createInitialState();
     state.defeatedBosses = INITIAL_BOSSES.slice(0, 4).map(boss => boss.name); // acto 5
     state.totalCoffee = 50000;
@@ -1342,13 +1337,13 @@ describe('Combate con riesgo (design §9.1)', () => {
 
     const damage = Math.max(MONSTER_DAMAGE_MIN, Math.floor(0 * MONSTER_DAMAGE_FACTOR));
     expect(hits).toBe(9);
-    expect(state.dungeonMonsterHealth[healthKey]).toBe(500 - hits * damage);
+    expect(state.dungeonMonsterHealth[healthKey]).toBeUndefined();
     expect(state.inDungeon).toBe(false);
     expect(state.currentMonster).toBeNull();
     expect(state.playerHealth).toBe(100);
     expect(state.coffee).toBe(0);
     expect(messages.join('\n')).toContain('💀 Te quedaste sin fuerzas. Niebla Tóxica te saca de Posada de los Perros.');
-    expect(messages.join('\n')).toContain('No perdés café ni progreso. Vida al máximo; Niebla Tóxica conserva el daño que le hiciste.');
+    expect(messages.join('\n')).toContain('la mazmorra reinicia su combate');
   });
 });
 
@@ -1376,9 +1371,15 @@ describe('Progreso offline (design §9.2)', () => {
     expect(state.lastSeen).toBe(lastSeen + 2 * 3600 * 1000);
     expect(messages).toEqual([
       '💾 Volviste después de 2h 00m. Producción offline: +86400 café.',
-      'CPS offline: 12/s (base + bonus permanente; sin buffs temporales).',
-      'El reloj del Jueves quedó en pausa: no hay puntos de Finde offline.'
+      'CPS offline: 12/s (base + bonus permanente; sin buffs temporales).'
     ]);
+  });
+
+  it('agrega la línea del Jueves offline solo si está desbloqueado', () => {
+    const state = savedState();
+    state.thursdayModeUnlocked = true;
+    const messages = applyOfflineProgress(state, lastSeen + 2 * 3600 * 1000);
+    expect(messages.join('\n')).toContain('El reloj del Jueves quedó en pausa');
   });
 
   it('con 10 h aplica el tope de 8 h y lo indica en la primera línea', () => {
@@ -1451,12 +1452,12 @@ describe('Pulido P2 (design §9.4)', () => {
     enterDungeon(state, 'salaReuniones');
     movePlayer(state, -1, 0);
     expect(fightMonster(state, 100000).ok).toBe(true);
-    expect(fightMonster(state, 100500).messages).toEqual(['⏳ El enemigo se recompone: faltan 1s.']);
+    expect(fightMonster(state, 100500).messages).toEqual(['⏳ Podés atacar en 1s.']);
 
     state.currentMonster = null;
     state.currentBoss = { ...state.bosses[0] };
     expect(fightBoss(state, 200000).ok).toBe(true);
-    expect(fightBoss(state, 200500).messages).toEqual(['⏳ El enemigo se recompone: faltan 2s.']);
+    expect(fightBoss(state, 200500).messages).toEqual(['⏳ Podés atacar en 2s.']);
   });
 
   it('deserializeState restaura la vida del jugador al máximo (§9.1)', () => {
@@ -1473,7 +1474,7 @@ describe('Cierre de la historia (design §4.3 y §5.1)', () => {
     const state = createInitialState();
     state.charisma = 60;
     state.coffeeStrength = 60; // daño de jefe 72
-    state.totalCoffee = 47500;
+    state.totalCoffee = 60000;
     state.defeatedBosses = INITIAL_BOSSES.slice(0, 5).map(boss => boss.name);
     enterDungeon(state, 'oficinaCentral');
     state.currentBoss = { ...state.bosses[5], health: 14 }; // muere de un golpe
@@ -1488,12 +1489,12 @@ describe('Cierre de la historia (design §4.3 y §5.1)', () => {
 
   it('"Lucía Ha Sido Neutralizada" no queda tapada por el anuncio del Acto 6', () => {
     const pending = createInitialState();
-    pending.totalCoffee = 47500;
+    pending.totalCoffee = 60000;
     pending.defeatedBosses = INITIAL_BOSSES.slice(0, 5).map(boss => boss.name);
     expect(DIALOGUES[getLatestDialogueIndex(pending)].title).toBe('Boss del Acto 6: Lucía Final');
 
     const complete = createInitialState();
-    complete.totalCoffee = 49500; // 47.500 + la recompensa de Lucía
+    complete.totalCoffee = 62000; // 60.000 + la recompensa de Lucía
     complete.defeatedBosses = INITIAL_BOSSES.map(boss => boss.name);
     const epilogue = DIALOGUES[getLatestDialogueIndex(complete)];
     expect(epilogue.title).toBe('Lucía Ha Sido Neutralizada');
@@ -1547,7 +1548,8 @@ describe('Persistencia (Fase 4)', () => {
 
     const restored = deserializeState(serializeState(state));
     expect(restored.bosses[0].health).toBe(damaged);
-    expect(restored.currentBoss).toBeNull();
+    expect(restored.currentBoss?.name).toBe(state.bosses[0].name);
+    expect(restored.inDungeon).toBe(true);
   });
 
   it('un save v2 viejo carga sin explotar y sin perder progreso', () => {
@@ -1816,10 +1818,11 @@ describe('Iteración 1: post-jefe, jefe bloqueado y acto', () => {
     expect(state.dungeonMaps['salaReuniones'][1][2]).toBe('B');
   });
 
-  it('el progreso del acto no llega a 100% antes del jefe', () => {
+  it('en Acto 2 el progreso usa el spawnAt del jefe (8.100)', () => {
     const state = createInitialState();
-    state.totalCoffee = 4000;
-    expect(getActProgress(state)).toBeLessThan(1);
+    state.defeatedBosses.push('Damián Rebelde');
+    state.totalCoffee = 4050;
+    expect(getActProgress(state)).toBeCloseTo(0.5, 5);
   });
 });
 
@@ -1831,6 +1834,8 @@ describe('Iteración 1 addendum: salida lejos del spawn', () => {
     movePlayer(state, 1, 0);
     expect(state.inDungeon).toBe(true);
     movePlayer(state, 1, 0);
+    expect(state.inDungeon).toBe(true);
+    expect(exitDungeon(state).ok).toBe(true);
     expect(state.inDungeon).toBe(false);
   });
 });
@@ -1841,6 +1846,8 @@ describe('Iteración 1 Design: curar al salir', () => {
     state.totalCoffee = 3600;
     enterDungeon(state, 'salaReuniones');
     state.playerHealth = 10;
+    movePlayer(state, 1, 0);
+    movePlayer(state, 1, 0);
     const out = exitDungeon(state);
     expect(out.messages.join(' ')).toContain('Vida al máximo');
     expect(state.inDungeon).toBe(false);
@@ -1918,5 +1925,162 @@ describe('Iteración 2: hitos de CPS', () => {
     state.totalCoffee = 1000;
     checkCpsMilestones(state);
     expect(calculateEffectiveCPS(state)).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('Iteración 2 QA: save dentro de una mazmorra', () => {
+  it('restaura inDungeon, posición y monstruo al cargar', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    enterDungeon(state, 'salaReuniones');
+    movePlayer(state, -1, 0);
+    expect(state.currentMonster).not.toBeNull();
+
+    const restored = deserializeState(serializeState(state));
+    expect(restored.inDungeon).toBe(true);
+    expect(restored.currentDungeonKey).toBe('salaReuniones');
+    expect(restored.playerPos).toEqual(state.playerPos);
+    expect(restored.currentMonster?.name).toBe(state.currentMonster?.name);
+  });
+});
+
+describe('Iteración 2 Playtest: mapa con jefe bloqueado', () => {
+  it('el mapa avisa que el jefe aún no aparece', () => {
+    const state = createInitialState();
+    state.totalCoffee = 0;
+    enterDungeon(state, 'salaReuniones');
+    expect(renderMap(state)).toContain('🔒 Damián Rebelde aparece a los 2.400');
+  });
+});
+
+describe('Iteración 2 Playtest: save con ID viejo de Minion', () => {
+  it('un save con "Minion de Lucía" sigue funcionando', () => {
+    const state = createInitialState();
+    state.defeatedBosses = ['Damián Rebelde', 'Crisis de Arganaraz', 'Minion de Lucía'];
+    const restored = deserializeState(serializeState(state));
+    expect(restored.defeatedBosses).toContain('Minion de Lucía');
+    expect(isBossDefeated(restored, 'Minion de Lucía')).toBe(true);
+  });
+});
+
+describe('Iteración 2 Design: salir solo en la E', () => {
+  it('pisar la E no sale y lo indica', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    enterDungeon(state, 'salaReuniones');
+    movePlayer(state, 1, 0);
+    const out = movePlayer(state, 1, 0);
+    expect(state.inDungeon).toBe(true);
+    expect(out.messages.join(' ')).toContain('Estás en la salida');
+  });
+
+  it('salir fuera de la E explica dónde está', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    enterDungeon(state, 'salaReuniones');
+    const out = exitDungeon(state);
+    expect(out.ok).toBe(false);
+    expect(out.messages.join(' ')).toContain('No estás en la salida');
+  });
+});
+
+describe('Iteración 2 Design: salir reinicia el combate', () => {
+  it('resetea boss y monstruos al salir', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    state.charisma = 10;
+    state.coffeeStrength = 10;
+    enterDungeon(state, 'salaReuniones');
+    movePlayer(state, -1, 0);
+    state.currentMonster!.health = 10;
+    state.dungeonMonsterHealth['salaReuniones:1:2'] = 10;
+    state.bosses[0].health = 50;
+    state.currentMonster = null;
+
+    movePlayer(state, 1, 0);
+    movePlayer(state, 1, 0);
+    movePlayer(state, 1, 0);
+    exitDungeon(state);
+
+    expect(state.bosses[0].health).toBe(200);
+    expect(state.dungeonMonsterHealth).toEqual({});
+  });
+});
+
+describe('Balance: migración de boss spawnAt', () => {
+  it('un save viejo con spawnAt 3600 carga con el gate actualizado', () => {
+    const state = createInitialState();
+    const raw = JSON.parse(serializeState(state));
+    raw.bosses[0].spawnAt = 3600;
+    const restored = deserializeState(JSON.stringify(raw));
+    expect(restored.bosses[0].spawnAt).toBe(2400);
+  });
+});
+
+describe('Iteración 2 Review: load en mazmorra', () => {
+  it('no cura al cargar en medio de un combate', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    state.charisma = 10;
+    state.coffeeStrength = 10;
+    enterDungeon(state, 'salaReuniones');
+    state.playerHealth = 30;
+    state.currentBoss = { ...state.bosses[0], health: 120 };
+    state.bosses[0].health = 120;
+
+    const restored = deserializeState(serializeState(state));
+    expect(restored.inDungeon).toBe(true);
+    expect(restored.playerHealth).toBe(30);
+    expect(restored.bosses[0].health).toBe(120);
+  });
+
+  it('si la key de mazmorra no existe, sale y no rompe', () => {
+    const state = createInitialState();
+    state.inDungeon = true;
+    state.currentDungeonKey = 'noExiste';
+    const restored = deserializeState(serializeState(state));
+    expect(restored.inDungeon).toBe(false);
+    expect(restored.currentDungeonKey).toBeNull();
+  });
+
+  it('si el monstruo no está sobre una M, se limpia', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    enterDungeon(state, 'salaReuniones');
+    state.currentMonster = { name: 'X', health: 10, maxHealth: 10, reward: 0, x: 3, y: 3 };
+    const restored = deserializeState(serializeState(state));
+    expect(restored.currentMonster).toBeNull();
+  });
+});
+
+describe('Balance: migración de spawnAt en saves viejos', () => {
+  it('re-deriva spawnAt/maxHealth desde INITIAL_BOSSES y conserva la vida', () => {
+    const legacy = createInitialState();
+    legacy.bosses[0].spawnAt = 3600;
+    legacy.bosses[4].spawnAt = 47100;
+    legacy.bosses[5].spawnAt = 47500;
+    legacy.bosses[0].health = 50;
+    legacy.totalCoffee = 2400;
+
+    const restored = deserializeState(serializeState(legacy));
+    expect(restored.bosses[0].spawnAt).toBe(2400);
+    expect(restored.bosses[4].spawnAt).toBe(42000);
+    expect(restored.bosses[5].spawnAt).toBe(60000);
+    expect(restored.bosses[0].health).toBe(50);
+    expect(isBossAvailable(restored, restored.bosses[0])).toBe(true);
+  });
+});
+
+describe('Iteración 2 Review: save sin displayName', () => {
+  it('muestra Esbirro aunque el boss guardado no tenga displayName', () => {
+    const legacy = createInitialState();
+    legacy.bosses = legacy.bosses.map(boss => {
+      const { displayName, ...rest } = boss;
+      return rest as typeof boss;
+    });
+    const restored = deserializeState(serializeState(legacy));
+    const minion = restored.bosses.find(boss => boss.name === 'Minion de Lucía');
+    expect(minion?.displayName).toBe('Esbirro de Lucía');
+    expect(bossDisplayName(minion!)).toBe('Esbirro de Lucía');
   });
 });

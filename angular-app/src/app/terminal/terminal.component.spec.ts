@@ -322,6 +322,25 @@ describe('TerminalComponent', () => {
   });
 
   describe('a11y y mobile', () => {
+    it('el HUD muestra la donación activa', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({ ...engine.state, cps: 20, donateEndTime: Date.now() + 60000 });
+      fixture.detectChanges();
+
+      const text = (fixture.nativeElement as HTMLElement).querySelector('.status-bar')?.textContent ?? '';
+      expect(text).toContain('Donación activa: +25% CPS');
+    });
+
+    it('el HUD muestra Campaña completa al derrotar a los 6 jefes', () => {
+      const stateService = TestBed.inject(GameStateService);
+      const state = engine.state;
+      stateService.setState({ ...state, defeatedBosses: state.bosses.map(boss => boss.name) });
+      fixture.detectChanges();
+
+      const text = (fixture.nativeElement as HTMLElement).querySelector('.status-bar')?.textContent ?? '';
+      expect(text).toContain('Campaña completa (100%)');
+    });
+
     it('el HUD mobile muestra "❤️ Vida: x/y"', () => {
       const component = fixture.componentInstance as unknown as {
         isCompact: { set(value: boolean): void };
@@ -353,7 +372,7 @@ describe('TerminalComponent', () => {
     it('tras trabajar el indicador pasa a ⏳ de inmediato', async () => {
       await submitCommand('work');
       const hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
-      expect(hint.textContent).toContain('⏳ Trabajo en');
+      expect(hint.textContent).toContain('⏳ Podés trabajar en');
     });
 
     it('Tab no atrapa el foco cuando no hay sugerencias', async () => {
@@ -462,7 +481,7 @@ describe('TerminalComponent', () => {
       stateService.setState({ ...engine.state, lastWorkTime: Date.now() - 1000 });
       fixture.detectChanges();
       hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
-      expect(hint.textContent).toContain('⏳ Trabajo en');
+      expect(hint.textContent).toContain('⏳ Podés trabajar en');
     });
 
     it('solo muestra el indicador de pelea si hay enemigo activo', () => {

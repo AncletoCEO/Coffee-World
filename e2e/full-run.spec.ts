@@ -400,7 +400,7 @@ describe('Iteración 2 — combate, offline y alias ES', () => {
     }
   });
 
-  it('combate: la derrota expulsa, restaura la vida y conserva el daño del jefe', () => {
+  it('combate: la derrota expulsa, restaura la vida y reinicia el daño del jefe', () => {
     const sim = new CoffeeWorldSim(53);
     try {
       const boss = INITIAL_BOSSES[0];
@@ -408,7 +408,6 @@ describe('Iteración 2 — combate, offline y alias ES', () => {
       sim.cmd('explorar sala de reuniones');
       sim.cmd('ir norte');
       expect(sim.state.currentBoss?.name).toBe(boss.name);
-      const bossHealthBefore = sim.state.currentBoss?.health ?? -1;
 
       sim.state.playerHealth = 1;
       sim.cmd('pelear');
@@ -416,7 +415,7 @@ describe('Iteración 2 — combate, offline y alias ES', () => {
       expect(sim.state.currentBoss).toBeNull();
       expect(sim.state.playerHealth).toBe(getPlayerMaxHealth(sim.state));
       const bossAfter = sim.state.bosses.find((b) => b.name === boss.name)?.health ?? -1;
-      expect(bossAfter).toBeLessThan(bossHealthBefore);
+      expect(bossAfter).toBe(boss.maxHealth);
       expect(sim.state.defeatedBosses).not.toContain(boss.name);
     } finally {
       sim.dispose();

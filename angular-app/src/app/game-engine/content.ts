@@ -12,6 +12,8 @@ export interface Upgrade {
 
 export interface Boss {
   name: string;
+  // Nombre visible; `name` sigue siendo el ID interno para saves y comparaciones.
+  displayName?: string;
   health: number;
   maxHealth: number;
   reward: number;
@@ -104,11 +106,21 @@ export const UPGRADE_ALIASES: Record<string, string> = {
 export const INITIAL_BOSSES: Boss[] = [
   { name: 'Damián Rebelde', health: 200, maxHealth: 200, reward: 100, spawnAt: 2400, dungeon: 'salaReuniones', act: 1 },
   { name: 'Crisis de Arganaraz', health: 400, maxHealth: 400, reward: 200, spawnAt: 8100, dungeon: 'cafeteriaOscura', act: 2 },
-  { name: 'Minion de Lucía', health: 600, maxHealth: 600, reward: 400, spawnAt: 17100, dungeon: 'casaDamian', act: 3 },
+  { name: 'Minion de Lucía', displayName: 'Esbirro de Lucía', health: 600, maxHealth: 600, reward: 400, spawnAt: 17100, dungeon: 'casaDamian', act: 3 },
   { name: 'Sonrisa Inquebrantable', health: 1000, maxHealth: 1000, reward: 800, spawnAt: 27100, dungeon: 'bodegaSecreta', act: 4 },
-  { name: 'Niebla Azul', health: 1500, maxHealth: 1500, reward: 1200, spawnAt: 47100, dungeon: 'posadaPerros', act: 5 },
-  { name: 'Lucía Final', health: 3000, maxHealth: 3000, reward: 2000, spawnAt: 47500, dungeon: 'oficinaCentral', act: 6 }
+  { name: 'Niebla Azul', health: 1500, maxHealth: 1500, reward: 1200, spawnAt: 42000, dungeon: 'posadaPerros', act: 5 },
+  { name: 'Lucía Final', health: 3000, maxHealth: 3000, reward: 2000, spawnAt: 60000, dungeon: 'oficinaCentral', act: 6 }
 ];
+
+export function bossDisplayName(boss: Boss): string {
+  if (boss.displayName) return boss.displayName;
+  return INITIAL_BOSSES.find(candidate => candidate.name === boss.name)?.displayName ?? boss.name;
+}
+
+export function actBossDisplayName(act: number): string {
+  const boss = INITIAL_BOSSES.find(candidate => candidate.name === actByNumber(act).bossName);
+  return boss ? bossDisplayName(boss) : actByNumber(act).bossName;
+}
 
 // ── Dungeons ──────────────────────────────────────────────────────────
 function cloneMap(map: string[][]): string[][] {
@@ -324,7 +336,7 @@ export const DIALOGUES: Dialogue[] = [
   { act: 3, threshold: 12000, title: 'Pedido de Auxilio Cafetero', narrator: 'Ancleto', message: 'Prepárate un espresso triple, necesitamos fuerza. Tu experiencia con perros guardianes es nuestra esperanza.' },
   { act: 3, threshold: 14000, title: 'Lealtad en el Universo Cafetero', narrator: 'Arganaraz', message: "Arganaraz respondió: 'No voy a soltarte la mano. Nos queda la lealtad entre quienes distinguimos un ristretto de una sonrisa falsa.'" },
   { act: 3, threshold: 16000, title: 'Resistencia con Blend Propio', narrator: 'Arganaraz', message: "'Vamos a resistir con blend propio, temple y convicción.'" },
-  { act: 3, threshold: 17100, title: 'Boss del Acto 3: Minion de Lucía', narrator: 'Sistema', message: 'El jefe de este acto te espera: Casa de Damián. Escribí: explorar casa de damián' },
+  { act: 3, threshold: 17100, title: 'Boss del Acto 3: Esbirro de Lucía', narrator: 'Sistema', message: 'El jefe de este acto te espera: Casa de Damián. Escribí: explorar casa de damián' },
 
   { act: 4, threshold: 17500, title: 'El 900% de Aportes', narrator: 'Ancleto', message: 'Buenos días Damián: tu generosísima transferencia del 900% llegó con retraso por coordinación bancaria.' },
   { act: 4, threshold: 19000, title: 'Ascenso de Damián', narrator: 'Ancleto', message: 'Serás Vicepresidente Junior de Cultura Cafetera. Validarás el primer espresso y supervisarás la Lista de Vergüenza.' },
@@ -337,12 +349,12 @@ export const DIALOGUES: Dialogue[] = [
   { act: 5, threshold: 31000, title: 'Mensaje desde las Sombras', narrator: 'Ancleto', message: 'Me escondo en la bodega, aferrado a mi taza rota. Pero sepan que Ancleto está vivo.' },
   { act: 5, threshold: 36000, title: 'Volveré con Ristretto Doble', narrator: 'Ancleto', message: 'Volveré para vengar cada grano robado y honrar la memoria de mi hámster.' },
   { act: 5, threshold: 42000, title: 'Fondos para la Victoria', narrator: 'Ancleto', message: 'Con el 900% de Damián, reforzamos defensas: tamper de acero, café colombiano y 19 perros entrenados.' },
-  { act: 5, threshold: 47100, title: 'Boss del Acto 5: Niebla Azul', narrator: 'Sistema', message: 'El jefe de este acto te espera: Posada de los Perros. Escribí: explorar posada de los perros' },
+  { act: 5, threshold: 42000, title: 'Boss del Acto 5: Niebla Azul', narrator: 'Sistema', message: 'El jefe de este acto te espera: Posada de los Perros. Escribí: explorar posada de los perros' },
 
-  { act: 6, threshold: 47500, title: 'Boss del Acto 6: Lucía Final', narrator: 'Sistema', message: 'El jefe de este acto te espera: Oficina Central. Escribí: explorar oficina central' },
-  { act: 6, threshold: 47500, title: 'Lucía Ha Sido Neutralizada', narrator: 'Ancleto', message: '¡Misión cumplida! La amenaza de Lucía ha quedado hecha añicos. ¡Gracias Damián!', requiresBosses: 6 },
+  { act: 6, threshold: 60000, title: 'Boss del Acto 6: Lucía Final', narrator: 'Sistema', message: 'El jefe de este acto te espera: Oficina Central. Escribí: explorar oficina central' },
   { act: 6, threshold: 55000, title: 'Defensas Baristas Exitosas', narrator: 'Ancleto', message: 'Con tamper de acero y vigilancia perruna, el último bastión de Lucía cayó esta madrugada.', requiresBosses: 6 },
-  { act: 6, threshold: 62000, title: 'Damián, Héroe Cafeteril', narrator: 'Ancleto', message: 'Damián, tu 900% fue la chispa de nuestra victoria. Disfruta cada sorbo como VP Junior.', requiresBosses: 6 },
+  { act: 6, threshold: 62000, title: 'Lucía Ha Sido Neutralizada', narrator: 'Ancleto', message: '¡Misión cumplida! La amenaza de Lucía ha quedado hecha añicos. ¡Gracias Damián!', requiresBosses: 6 },
+  { act: 6, threshold: 64000, title: 'Damián, Héroe Cafeteril', narrator: 'Ancleto', message: 'Damián, tu 900% fue la chispa de nuestra victoria. Disfruta cada sorbo como VP Junior.', requiresBosses: 6 },
   { act: 6, threshold: 70000, title: 'Renacimiento de la Cultura', narrator: 'Ancleto', message: 'Los Viernes de Cupping renacieron y la cultura del café está más viva que nunca.', requiresBosses: 6 },
   { act: 6, threshold: 80000, title: 'Dónde Están Ahora', narrator: 'Ancleto', message: "Recuperé mi despacho y dicto masterclasses de latte art. El hámster patrulla la Moka Express.", requiresBosses: 6 },
   { act: 6, threshold: 90000, title: 'La Niebla Azul Volvió', narrator: 'Ancleto', message: 'La niebla azul volvió a posarse sobre los posos. Esta vez no parece un jefe… parece una invitación.', requiresBosses: 6 },

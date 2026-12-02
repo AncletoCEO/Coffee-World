@@ -44,14 +44,15 @@ describe('CLI commands (Fase 5)', () => {
     expect(out.messages.join(' ')).not.toContain('Compraste');
   });
 
-  it('buy sin argumento lista mejoras con costo y alcanzabilidad', () => {
+  it('buy sin argumento usa el catálogo agrupado', () => {
     const state = createInitialState();
     state.coffee = 50;
     const out = runCommand(state, 'buy', ctx());
     const text = out.messages.join('\n');
     expect(text).toContain('Máquina Verde');
     expect(text).toContain('10 café');
-    expect(text).toMatch(/✔ alcanza|✖ faltan/);
+    expect(text).toContain('Alcanza ahora:');
+    expect(text).toContain('Próxima:');
     expect(text).toContain('comprar maquina');
     expect(text).not.toContain('No existe ""');
   });
@@ -100,7 +101,7 @@ describe('CLI commands (Fase 5)', () => {
   it('list upgrades muestra costos', () => {
     const out = runCommand(createInitialState(), 'list upgrades', ctx());
     expect(out.messages.length).toBeGreaterThan(1);
-    expect(out.messages[1]).toContain('Máquina Verde');
+    expect(out.messages.join('\n')).toContain('Máquina Verde');
   });
 
   it('dungeons lista la primera mazmorra del acto 1', () => {
@@ -836,5 +837,145 @@ describe('Iteración 1 QA: post-jefe sin saltar al próximo', () => {
     const boss = runCommand(state, 'jefe', ctx()).messages.join('\n');
     expect(boss).toContain('Jefe derrotado');
     expect(boss).not.toContain('Crisis');
+  });
+});
+
+describe('Iteración 2 quick wins', () => {
+  it('status muestra Campaña completa al derrotar a los 6 jefes', () => {
+    const state = createInitialState();
+    state.defeatedBosses = state.bosses.map(boss => boss.name);
+    state.totalCoffee = 100000;
+    const text = runCommand(state, 'status', ctx()).messages.join('\n');
+    expect(text).toContain('Campaña completa (100%)');
+  });
+
+  it('jefe sin jefe activo muestra el próximo jefe y cuánto falta', () => {
+    const text = runCommand(createInitialState(), 'jefe', ctx()).messages.join('\n');
+    expect(text).toContain('Próximo jefe: Damián Rebelde');
+    expect(text).toContain('2.400');
+    expect(text).toContain('te faltan');
+    expect(text).not.toContain('No hay jefe activo');
+  });
+
+  it('jefe pendiente muestra un riesgo estimado', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    const text = runCommand(state, 'jefe', ctx()).messages.join('\n');
+    expect(text).toContain('Riesgo');
+  });
+
+  it('mazmorras marca el jefe y cuánto falta', () => {
+    const text = runCommand(createInitialState(), 'dungeons', ctx()).messages.join('\n');
+    expect(text).toContain('jefe a 2.400');
+  });
+
+  it('lista mejoras agrupa y marca combate', () => {
+    const initial = runCommand(createInitialState(), 'lista mejoras', ctx()).messages.join('\n');
+    expect(initial).toContain('Próxima:');
+    expect(initial).toContain('[combate]');
+
+    const withCoffee = createInitialState();
+    withCoffee.coffee = 10;
+    expect(runCommand(withCoffee, 'lista mejoras', ctx()).messages.join('\n')).toContain('Alcanza ahora:');
+
+    const closed = createInitialState();
+    closed.totalCoffee = 4000;
+    expect(runCommand(closed, 'lista mejoras', ctx()).messages.join('\n')).toContain('Bloqueada por acto:');
+  });
+
+  it('la recomendación suma la mejor mejora de combate, no la máquina', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    state.coffee = 2000;
+    const text = runCommand(state, 'buy machine', ctx()).messages.join('\n');
+    expect(text).toContain('⚔️ Para Damián Rebelde: Perros Guardianes');
+    expect(text).not.toContain('⚔️ Para Damián Rebelde: Máquina Verde');
+  });
+});
+
+describe('Iteración 2 QA: nombres completos de mejoras', () => {
+  it('compra con tildes/ü normalizadas', () => {
+    const state = createInitialState();
+    state.coffee = 1e9;
+
+    runCommand(state, 'comprar lista de verguenza', ctx());
+    expect(state.upgrades.upgrade6.owned).toBe(1);
+
+    runCommand(state, 'comprar sifon japones', ctx());
+    expect(state.upgrades.upgrade8.owned).toBe(1);
+
+    runCommand(state, 'comprar cafe colombiano', ctx());
+    expect(state.upgrades.upgrade4.owned).toBe(1);
+  });
+
+  it('la sugerencia devuelve un comando que compra', () => {
+    const state = createInitialState();
+    state.coffee = 1e9;
+    const typo = runCommand(state, 'comprar sifon japone', ctx()).messages.join(' ');
+    expect(typo).toContain('sifon japones');
+    runCommand(state, 'comprar sifon japones', ctx());
+    expect(state.upgrades.upgrade8.owned).toBe(1);
+  });
+});
+
+describe('Iteración 2 Playtest: HUD, historia y pelear', () => {
+  it('status usa el progreso hacia el spawnAt', () => {
+    const state = createInitialState();
+    state.totalCoffee = 1200;
+    const text = runCommand(state, 'status', ctx()).messages.join('\n');
+    expect(text).toContain('Jefe 50%');
+  });
+
+  it('status muestra CPS efectivo y la donación activa', () => {
+    const state = createInitialState();
+    state.cps = 20;
+    state.donateEndTime = 60000;
+    const text = runCommand(state, 'status', { ...ctx(), now: 30000 }).messages.join('\n');
+    expect(text).toContain('CPS efectivo: 25 (base 20, Donación ×1,25)');
+    expect(text).toContain('☕ Donación activa: +25% CPS (30s restantes)');
+  });
+
+  it('historia no mezcla los avisos de sistema del jefe', () => {
+    const state = createInitialState();
+    state.currentDialogueIndex = DIALOGUES.length - 1;
+    const list = runCommand(state, 'historia', ctx()).messages.join('\n');
+    expect(list).not.toContain('Boss del Acto');
+    const one = runCommand(state, 'historia 1', ctx()).messages.join('\n');
+    expect(one).toContain('Narrador:');
+    expect(one).not.toContain('Narrador: Sistema');
+  });
+
+  it('pelear tras la victoria pide salir', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    state.defeatedBosses.push('Damián Rebelde');
+    state.inDungeon = true;
+    state.currentDungeonKey = 'salaReuniones';
+    const out = runCommand(state, 'pelear', ctx());
+    expect(out.messages.join(' ')).toContain('El jefe ya cayó');
+  });
+});
+
+describe('Iteración 2 Playtest: display-only de Esbirro', () => {
+  it('la UI muestra Esbirro de Lucía sin cambiar el ID interno', () => {
+    const state = createInitialState();
+    state.totalCoffee = 17100;
+    state.defeatedBosses = ['Damián Rebelde', 'Crisis de Arganaraz'];
+    const text = runCommand(state, 'jefe', ctx()).messages.join('\n');
+    expect(text).toContain('Esbirro de Lucía');
+    expect(text).not.toContain('Minion de Lucía');
+    expect(state.bosses.some(boss => boss.name === 'Minion de Lucía')).toBe(true);
+  });
+});
+
+describe('Iteración 2 Design: riesgo real del jefe', () => {
+  it('muestra riesgo con vida del jefe y contraataque', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    state.currentBoss = { ...state.bosses[0], health: 50 };
+    const text = runCommand(state, 'boss', ctx()).messages.join('\n');
+    expect(text).toContain('Riesgo');
+    expect(text).toContain('te mata en ~');
+    expect(text).toContain('necesitás ~');
   });
 });

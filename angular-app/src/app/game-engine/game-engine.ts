@@ -58,7 +58,9 @@ import {
   THURSDAY_UPGRADE_POINTS,
   THURSDAY_UPGRADE_POINTS_CAP,
   WORK_COOLDOWN_MS,
+  actBossDisplayName,
   actByNumber,
+  bossDisplayName,
   cloneDungeonMap,
   createDungeons,
   getDungeonAlias,
@@ -431,12 +433,10 @@ export function getActRange(act: number): { start: number; end: number } {
 
 export function getActProgress(state: GameState): number {
   const act = getCurrentAct(state);
-  const { start, end } = getActRange(act);
-  const range = end - start;
-  if (range <= 0) return 1;
-  const raw = Math.min(Math.max((state.totalCoffee - start) / range, 0), 1);
-  // No mostrar 100% antes de derrotar al jefe del acto.
-  return isBossDefeated(state, actByNumber(act).bossName) ? raw : Math.min(raw, 0.99);
+  const boss = state.bosses.find(candidate => candidate.act === act);
+  const target = boss?.spawnAt ?? getActRange(act).end;
+  if (target <= 0) return 1;
+  return Math.min(Math.max(state.totalCoffee / target, 0), 1);
 }
 
 export function isBossDefeated(state: GameState, name: string): boolean {
@@ -484,7 +484,7 @@ export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
 
   if (isUpgradeLockedByAct(state, upgrade)) {
     const act = getCurrentAct(state);
-    return { ok: false, messages: [`🔒 El Acto ${act} está cerrado: derrotá a ${actByNumber(act).bossName} para desbloquear esta mejora.`] };
+    return { ok: false, messages: [`🔒 El Acto ${act} está cerrado: derrotá a ${actBossDisplayName(act)} para desbloquear esta mejora.`] };
   }
 
   state.coffee -= cost;
@@ -572,24 +572,29 @@ export function applyOfflineProgress(state: GameState, now: number): string[] {
   const coffeeGained = Math.floor(offlineCps * offlineSeconds);
   state.coffee += coffeeGained;
   state.totalCoffee += coffeeGained;
-  return [
+  const messages = [
     `💾 Volviste después de ${formatGameDuration(offlineSeconds)}. Producción offline: +${coffeeGained} café.` +
       (capped ? ' (tope 8 h)' : ''),
-    `CPS offline: ${offlineCps}/s (base + bonus permanente; sin buffs temporales).`,
-    'El reloj del Jueves quedó en pausa: no hay puntos de Finde offline.'
+    `CPS offline: ${offlineCps}/s (base + bonus permanente; sin buffs temporales).`
   ];
+  if (state.thursdayModeUnlocked) {
+    messages.push('El reloj del Jueves quedó en pausa: no hay puntos de Finde offline.');
+  }
+  return messages;
 }
 
 // ── Narrativa / logros ────────────────────────────────────────────────
 export function getLatestDialogueIndex(state: GameState): number {
   const act = getCurrentAct(state);
   let index = 0;
+  let bestThreshold = -1;
   for (let i = 0; i < DIALOGUES.length; i++) {
     const dialogue = DIALOGUES[i];
     // Design §5.1: el epílogo del acto 6 espera a los 6 jefes derrotados.
     if (dialogue.requiresBosses !== undefined && state.defeatedBosses.length < dialogue.requiresBosses) continue;
-    if (dialogue.act <= act && state.totalCoffee >= dialogue.threshold) {
+    if (dialogue.act <= act && state.totalCoffee >= dialogue.threshold && dialogue.threshold >= bestThreshold) {
       index = i;
+      bestThreshold = dialogue.threshold;
     }
   }
   return index;
@@ -721,8 +726,12 @@ function getBossCounterDamage(boss: Boss): number {
   return BOSS_COUNTER_BASE + BOSS_COUNTER_PER_ACT * boss.act;
 }
 
-// §9.1: la derrota expulsa de la mazmorra, restaura la vida y no toca café, progreso ni
-// logros. El daño de jefe y monstruos queda guardado (G-P1-7 / G-P1-8).
+function resetDungeonHealth(state: GameState): void {
+  for (const boss of state.bosses) boss.health = boss.maxHealth;
+  state.dungeonMonsterHealth = {};
+}
+
+// §9.1: la derrota expulsa de la mazmorra, restaura la vida y el combate.
 function resolvePlayerDefeat(state: GameState, enemyName: string): string[] {
   const dungeon = state.currentDungeonKey ? createDungeons()[state.currentDungeonKey] : undefined;
   const displayName = dungeon ? dungeon.displayName : '';
@@ -730,10 +739,11 @@ function resolvePlayerDefeat(state: GameState, enemyName: string): string[] {
   state.currentDungeonKey = null;
   state.currentMonster = null;
   state.currentBoss = null;
+  resetDungeonHealth(state);
   state.playerHealth = getPlayerMaxHealth(state);
   return [
     `💀 Te quedaste sin fuerzas. ${enemyName} te saca de ${displayName}.`,
-    `No perdés café ni progreso. Vida al máximo; ${enemyName} conserva el daño que le hiciste.`
+    'No perdés café ni progreso. Vida al máximo; la mazmorra reinicia su combate.'
   ];
 }
 
@@ -758,7 +768,7 @@ export function enterDungeon(state: GameState, key: string): ActionResult {
   const boss = state.bosses.find(b => b.dungeon === key);
   if (boss && isBossAvailable(state, boss)) {
     // §5.2: aviso con `displayName` y comando copiable, nunca la clave interna.
-    messages.push(`⚔️ ${boss.name} te espera en ${dungeon.displayName}.`);
+    messages.push(`⚔️ ${bossDisplayName(boss)} te espera en ${dungeon.displayName}.`);
     messages.push(`   Escribí: explorar ${getDungeonAlias(dungeon)}`);
   }
   messages.push(renderMap(state));
@@ -769,12 +779,17 @@ export function exitDungeon(state: GameState): ActionResult {
   if (!state.inDungeon) {
     return { ok: false, messages: ['🗺️ No estás en una mazmorra. Escribí "mazmorras" para ver las disponibles.'] };
   }
+  const exit = dungeonsExit(state);
+  if (state.playerPos.x !== exit.x || state.playerPos.y !== exit.y) {
+    return { ok: false, messages: ['No estás en la salida. La E está en el mapa; usá "mapa" para ubicarla.'] };
+  }
   state.inDungeon = false;
   state.currentDungeonKey = null;
   state.currentMonster = null;
   state.currentBoss = null;
+  resetDungeonHealth(state);
   state.playerHealth = getPlayerMaxHealth(state);
-  return { ok: true, messages: ['Saliendo de la mazmorra. Vida al máximo.'] };
+  return { ok: true, messages: ['Saliste de la mazmorra. Vida al máximo; los enemigos vuelven a su vida máxima.'] };
 }
 
 export function renderMap(state: GameState): string {
@@ -793,7 +808,14 @@ export function renderMap(state: GameState): string {
     lines.push(`⚔️ En combate: ${state.currentMonster.name} · ${Math.max(0, state.currentMonster.health)}/${state.currentMonster.maxHealth} HP`);
   }
   if (state.currentBoss) {
-    lines.push(`👑 Jefe: ${state.currentBoss.name} · ${Math.max(0, state.currentBoss.health)}/${state.currentBoss.maxHealth} HP`);
+    lines.push(`👑 Jefe: ${bossDisplayName(state.currentBoss)} · ${Math.max(0, state.currentBoss.health)}/${state.currentBoss.maxHealth} HP`);
+  }
+  const dungeonBoss = state.currentDungeonKey
+    ? state.bosses.find(candidate => candidate.dungeon === state.currentDungeonKey)
+    : undefined;
+  if (dungeonBoss && !isBossDefeated(state, dungeonBoss.name) && !isBossAvailable(state, dungeonBoss)) {
+    const missing = Math.max(0, dungeonBoss.spawnAt - state.totalCoffee);
+    lines.push(`🔒 ${bossDisplayName(dungeonBoss)} aparece a los ${formatExact(dungeonBoss.spawnAt)} de café total (faltan ${formatExact(missing)}).`);
   }
   lines.push(`❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`);
   return lines.join('\n');
@@ -809,7 +831,7 @@ function formatExact(value: number): string {
 
 function bossUnavailableMessage(boss: Boss, state: GameState): string {
   const missing = Math.max(0, boss.spawnAt - state.totalCoffee);
-  return `👑 ${boss.name} todavía no está disponible. Aparece a los ${formatExact(boss.spawnAt)} de café total; te faltan ${formatExact(missing)}.`;
+  return `👑 ${bossDisplayName(boss)} todavía no está disponible. Aparece a los ${formatExact(boss.spawnAt)} de café total; te faltan ${formatExact(missing)}.`;
 }
 
 type EncounterMode = 'engage' | 'encounter';
@@ -837,10 +859,10 @@ function engageEnemyAt(state: GameState, x: number, y: number, mode: EncounterMo
     state.currentBoss = { ...boss };
     const health = Math.max(0, boss.health);
     const message = mode === 'engage'
-      ? `⚔️ Enganchaste a ${boss.name} (${health}/${boss.maxHealth} HP).`
-      : `⚔️ Encontraste a ${boss.name}. Escribí "pelear" para atacar.`;
+      ? `⚔️ Enganchaste a ${bossDisplayName(boss)} (${health}/${boss.maxHealth} HP).`
+      : `⚔️ Encontraste a ${bossDisplayName(boss)}. Escribí "pelear" para atacar.`;
     const messages = [message];
-    if (health < boss.maxHealth) messages.push(`⚠️ ${boss.name} conserva ${health}/${boss.maxHealth} HP.`);
+    if (health < boss.maxHealth) messages.push(`⚠️ ${bossDisplayName(boss)} conserva ${health}/${boss.maxHealth} HP.`);
     return { ok: true, messages };
   }
   return null;
@@ -878,13 +900,12 @@ export function movePlayer(state: GameState, dx: number, dy: number): ActionResu
   } else if (tile === 'B') {
     const boss = state.bosses.find(b => b.dungeon === state.currentDungeonKey);
     if (boss && isBossDefeated(state, boss.name)) {
-      messages.push(`El lugar donde derrotaste a ${boss.name}. Solo quedan recuerdos.`);
+      messages.push(`El lugar donde derrotaste a ${bossDisplayName(boss)}. Solo quedan recuerdos.`);
     }
   }
 
   if (tile === 'E' && !encounter) {
-    messages.push(...exitDungeon(state).messages);
-    return { ok: true, messages };
+    messages.push('Estás en la salida. Escribí "salir" para irte.');
   }
 
   messages.push(renderMap(state));
@@ -941,7 +962,7 @@ export function fightMonster(state: GameState, now = Date.now()): ActionResult {
   }
   if (now - state.lastFightTime < FIGHT_COOLDOWN_MONSTER_MS) {
     const seconds = Math.ceil((FIGHT_COOLDOWN_MONSTER_MS - (now - state.lastFightTime)) / 1000);
-    return { ok: false, messages: [...messages, `⏳ El enemigo se recompone: faltan ${seconds}s.`] };
+    return { ok: false, messages: [...messages, `⏳ Podés atacar en ${seconds}s.`] };
   }
   const monster = state.currentMonster;
   const damage = getPlayerDamage(state, false);
@@ -989,7 +1010,7 @@ export function fightBoss(state: GameState, now = Date.now()): ActionResult {
   }
   if (now - state.lastFightTime < FIGHT_COOLDOWN_BOSS_MS) {
     const seconds = Math.ceil((FIGHT_COOLDOWN_BOSS_MS - (now - state.lastFightTime)) / 1000);
-    return { ok: false, messages: [...messages, `⏳ El enemigo se recompone: faltan ${seconds}s.`] };
+    return { ok: false, messages: [...messages, `⏳ Podés atacar en ${seconds}s.`] };
   }
   const boss = state.currentBoss;
   const damage = getPlayerDamage(state, true);
@@ -997,14 +1018,14 @@ export function fightBoss(state: GameState, now = Date.now()): ActionResult {
   state.lastFightTime = now;
   syncBossHealth(state, boss);
   const playerMax = getPlayerMaxHealth(state);
-  messages.push(`⚔️ Atacás a ${boss.name}: -${damage} HP. Vos ${state.playerHealth}/${playerMax} · ${boss.name} ${boss.health}/${boss.maxHealth}.`);
+  messages.push(`⚔️ Atacás a ${bossDisplayName(boss)}: -${damage} HP. Vos ${state.playerHealth}/${playerMax} · ${bossDisplayName(boss)} ${boss.health}/${boss.maxHealth}.`);
 
   if (boss.health <= 0) {
     state.coffee += boss.reward;
     state.totalCoffee += boss.reward;
     if (!state.defeatedBosses.includes(boss.name)) state.defeatedBosses.push(boss.name);
     state.currentBoss = null;
-    messages.push(`🏆 ¡Victoria! Derrotaste a ${boss.name}. +${boss.reward} café.`);
+    messages.push(`🏆 ¡Victoria! Derrotaste a ${bossDisplayName(boss)}. +${boss.reward} café.`);
     messages.push('Salí con "salir" para curarte.');
     if (state.playerHealth / getPlayerMaxHealth(state) < 0.3) messages.push('⚠️ Vida baja: salí/curate.');
     messages.push(...checkAchievements(state));
@@ -1013,9 +1034,9 @@ export function fightBoss(state: GameState, now = Date.now()): ActionResult {
 
   const counter = getBossCounterDamage(boss);
   state.playerHealth = Math.max(0, state.playerHealth - counter);
-  messages.push(`💥 ${boss.name} contraataca: -${counter} HP. Vos ${state.playerHealth}/${playerMax} · ${boss.name} ${boss.health}/${boss.maxHealth}.`);
+  messages.push(`💥 ${bossDisplayName(boss)} contraataca: -${counter} HP. Vos ${state.playerHealth}/${playerMax} · ${bossDisplayName(boss)} ${boss.health}/${boss.maxHealth}.`);
   if (state.playerHealth <= 0) {
-    messages.push(...resolvePlayerDefeat(state, boss.name));
+    messages.push(...resolvePlayerDefeat(state, bossDisplayName(boss)));
   } else if (state.playerHealth / playerMax < 0.3) {
     messages.push('⚠️ Vida baja: salí/curate.');
   }
@@ -1519,24 +1540,67 @@ export function deserializeState(jsonString: string): GameState {
     upgrades: parsed.upgrades ? { ...defaults.upgrades, ...parsed.upgrades } : { ...defaults.upgrades },
     achievements: Array.isArray(parsed.achievements) ? parsed.achievements : [],
     defeatedBosses: Array.isArray(parsed.defeatedBosses) ? parsed.defeatedBosses : [],
-    bosses: Array.isArray(parsed.bosses) && parsed.bosses.length ? parsed.bosses : defaults.bosses,
+    bosses: (Array.isArray(parsed.bosses) && parsed.bosses.length ? parsed.bosses : defaults.bosses).map((saved: Boss) => {
+      const base = INITIAL_BOSSES.find(candidate => candidate.name === saved.name);
+      return base ? { ...base, health: saved.health } : saved;
+    }),
     activeThursdayEvents: Array.isArray(parsed.activeThursdayEvents) ? parsed.activeThursdayEvents : [],
     thursdayStats: parsed.thursdayStats ?? defaults.thursdayStats,
     dungeonMaps: parsed.dungeonMaps ?? defaults.dungeonMaps,
     dungeonMonsterHealth: parsed.dungeonMonsterHealth ?? defaults.dungeonMonsterHealth,
     persistentBonuses: parsed.persistentBonuses ?? defaults.persistentBonuses
   };
-  state.inDungeon = false;
-  state.currentDungeonKey = null;
-  state.currentMonster = null;
-  state.currentBoss = null;
+  if (state.currentBoss) {
+    const base = INITIAL_BOSSES.find(candidate => candidate.name === state.currentBoss!.name);
+    if (base) state.currentBoss = { ...base, health: state.currentBoss.health };
+  }
+  // Balance: re-derivá los campos estáticos de cada boss desde INITIAL_BOSSES
+  // (spawnAt/maxHealth/dungeon/act/displayName), conservando la vida del save.
+  state.bosses = state.bosses.map(saved => {
+    const base = INITIAL_BOSSES.find(candidate => candidate.name === saved.name);
+    if (!base) return saved;
+    return {
+      ...base,
+      health: Math.min(Math.max(normalizeInteger(saved.health, base.maxHealth), 0), base.maxHealth)
+    };
+  });
+  if (state.currentBoss) {
+    const base = INITIAL_BOSSES.find(candidate => candidate.name === state.currentBoss!.name);
+    if (base) {
+      state.currentBoss = {
+        ...base,
+        health: Math.min(
+          Math.max(normalizeInteger(state.currentBoss.health, base.maxHealth), 0),
+          base.maxHealth
+        )
+      };
+    }
+  }
+  // MID-4: un save dentro de una mazmorra se restaura (inDungeon/posición/monstruo/jefe).
+  if (state.inDungeon) {
+    const map = state.currentDungeonKey ? state.dungeonMaps[state.currentDungeonKey] : undefined;
+    const x = state.playerPos?.x ?? -1;
+    const y = state.playerPos?.y ?? -1;
+    if (!map || map[y]?.[x] === undefined) {
+      state.inDungeon = false;
+      state.currentDungeonKey = null;
+      state.currentMonster = null;
+      state.currentBoss = null;
+    } else if (state.currentMonster) {
+      const monster = state.currentMonster;
+      if (map[monster.y]?.[monster.x] !== 'M') state.currentMonster = null;
+    }
+  }
   // Migración v6 → v7: un save sin `worked` lo deriva de café/máquina.
   if (typeof parsed.worked !== 'boolean') {
     state.worked = state.totalCoffee > 0 || (state.upgrades?.upgrade1?.owned ?? 0) > 0;
   }
   validateGameValues(state);
-  // §9.1: la vida arranca al máximo al cargar una partida.
-  state.playerHealth = getPlayerMaxHealth(state);
+  // §9.1/MID-1: al cargar no se cura en medio de una mazmorra (evita heal-cheese);
+  // fuera de mazmorra, la vida arranca al máximo.
+  if (!state.inDungeon) {
+    state.playerHealth = getPlayerMaxHealth(state);
+  }
   // Migración: recalcular índice de diálogo desde el progreso real.
   state.currentDialogueIndex = getLatestDialogueIndex(state);
   return state;
