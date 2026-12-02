@@ -1,23 +1,26 @@
 <section class="terminal" aria-label="Terminal de Coffee World">
-  <div class="status-bar" role="status" aria-live="off">
+  <div class="status-bar" role="status" aria-live="off" [class.low-health]="lowHealth()">
     @for (line of hudLines(); track $index) {
       <div class="hud-line">{{ line }}</div>
     }
   </div>
   <div class="objective" aria-live="off">{{ objectiveLabel() }}</div>
+  <p class="visually-hidden" aria-live="polite" aria-atomic="true">{{ liveMessage() }}</p>
   <div #scrollback class="scrollback" role="log" aria-live="off" (scroll)="onScroll()">
     @for (line of visibleLines(); track $index) {
       <pre [class]="'line line-' + classifyLine(line)">{{ line }}</pre>
     }
   </div>
-  <p class="visually-hidden" aria-live="polite">{{ lastLine() }}</p>
   @if (suggestions().length) {
-    <div class="suggestions" aria-label="Sugerencias de comandos">
+    <div id="command-suggestions" class="suggestions" role="listbox" aria-label="Sugerencias de comandos">
       @for (suggestion of suggestions(); track suggestion.value; let index = $index) {
         <button
           type="button"
+          role="option"
+          [id]="suggestionId(index)"
           class="suggestion"
           [class.active]="index === activeSuggestionIndex()"
+          [attr.aria-selected]="index === activeSuggestionIndex()"
           (click)="chooseSuggestion(suggestion)">
           <span class="suggestion-item">{{ suggestion.label }} — {{ suggestion.description }}</span>
         </button>
@@ -39,6 +42,12 @@
       class="prompt-input"
       type="text"
       name="command"
+      role="combobox"
+      aria-autocomplete="list"
+      [attr.aria-controls]="suggestions().length ? 'command-suggestions' : null"
+      aria-label="Comando de terminal"
+      [attr.aria-expanded]="suggestions().length > 0"
+      [attr.aria-activedescendant]="activeSuggestionId()"
       [ngModel]="command()"
       (ngModelChange)="onCommandChange($event)"
       autocomplete="off"
@@ -46,6 +55,6 @@
       (keydown)="onKeydown($event)"
       (focus)="onFocus()"
       [placeholder]="placeholder()">
-    <button class="prompt-send" type="submit">↵</button>
+    <button class="prompt-send" type="submit" aria-label="Enviar comando">↵</button>
   </form>
 </section>

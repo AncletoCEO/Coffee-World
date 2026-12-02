@@ -166,11 +166,55 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.suggestionNavigation()?.index ?? 0
   );
 
+  protected suggestionId(index: number): string {
+    return `command-suggestion-${index}`;
+  }
+
+  protected readonly activeSuggestionId = computed(() => {
+    const items = this.suggestions();
+    if (!items.length) return null;
+    const index = this.activeSuggestionIndex();
+    return index >= 0 && index < items.length ? this.suggestionId(index) : null;
+  });
+
+  protected readonly suggestionAnnouncement = computed(() => {
+    const count = this.suggestions().length;
+    return count ? `${count} sugerencias` : '';
+  });
+
+  // A11Y: una sola región polite; solo cambios significativos (paso/acto/vida baja).
+  protected readonly liveMessage = signal('');
+  private statusTimer: ReturnType<typeof setInterval> | null = null;
+  private lastStatusKey = '';
+
+  private stableObjective(): string {
+    return this.objectiveLabel().replace(/\s*\([\d.,]+\/[\d.,]+\)/g, '');
+  }
+
+  private statusKey(): string {
+    return `${this.stableObjective()}|${this.lowHealth() ? 'low' : 'ok'}`;
+  }
+
+  private refreshStatusAnnouncement(): void {
+    const key = this.statusKey();
+    if (key === this.lastStatusKey) return;
+    this.lastStatusKey = key;
+    const low = this.lowHealth() ? ' · ⚠️ Vida baja: salí/curate' : '';
+    this.liveMessage.set(`${this.stableObjective()}${low}`);
+  }
+
+  protected readonly lowHealth = computed(() => {
+    const state = this.engine.state;
+    const max = getPlayerMaxHealth(state);
+    return max > 0 && state.playerHealth / max < 0.3;
+  });
+
   @ViewChild('scrollback') private scrollback?: ElementRef<HTMLElement>;
   @ViewChild('cliInput') private cliInput?: ElementRef<HTMLInputElement>;
 
   private readonly clockTick = signal(0);
   private clockTimer: ReturnType<typeof setInterval> | null = null;
+  private lastLogLength = 0;
   private readonly history: string[] = [];
   private historyIndex = -1;
   private draft = '';
@@ -180,9 +224,22 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   constructor() {
     this.compactMedia?.addEventListener('change', this.onCompactChange);
     this.touchMedia?.addEventListener('change', this.onTouchChange);
+    this.lastLogLength = this.engine.log().length;
     effect(() => {
-      this.engine.log();
+      const lines = this.engine.log();
+      if (lines.length !== this.lastLogLength) {
+        const grew = lines.length > this.lastLogLength;
+        this.lastLogLength = lines.length;
+        if (grew) {
+          const line = this.lastLine();
+          if (line) this.liveMessage.set(line);
+        }
+      }
       if (this.isPinned) this.scrollToBottom();
+    });
+    effect(() => {
+      const announcement = this.suggestionAnnouncement();
+      if (announcement) this.liveMessage.set(announcement);
     });
   }
 
@@ -190,6 +247,8 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.engine.start();
     // UX-06: los indicadores ⏳/✅ se refrescan varias veces por segundo, no al tick de 1 s.
     this.clockTimer = setInterval(() => this.clockTick.update(value => value + 1), 250);
+    this.refreshStatusAnnouncement();
+    this.statusTimer = setInterval(() => this.refreshStatusAnnouncement(), 1500);
     this.scrollToBottom();
   }
 
@@ -197,6 +256,10 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     if (this.clockTimer !== null) {
       clearInterval(this.clockTimer);
       this.clockTimer = null;
+    }
+    if (this.statusTimer !== null) {
+      clearInterval(this.statusTimer);
+      this.statusTimer = null;
     }
     this.compactMedia?.removeEventListener('change', this.onCompactChange);
     this.touchMedia?.removeEventListener('change', this.onTouchChange);
@@ -235,6 +298,8 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
         return;
       }
       case 'Tab':
+        // No atrapar Tab sin sugerencias: permite Shift+Tab y salir del input.
+        if (event.shiftKey || (!this.suggestions().length && !this.completionCycle)) return;
         event.preventDefault();
         this.applyCompletion();
         return;

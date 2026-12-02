@@ -113,8 +113,7 @@ describe('TerminalComponent', () => {
     it('muestra el objetivo inicial del copy deck fuera del scrollback', () => {
       const objective = (fixture.nativeElement as HTMLElement).querySelector('.objective') as HTMLElement;
 
-      expect(objective.textContent).toContain('1) Trabajar (0/1)');
-      expect(objective.textContent).toContain('3) Juntar 3.600 de café total');
+      expect(objective.textContent).toContain('1/5 Trabajar (0/1)');
       expect(engine.log().some(line => line.includes('🥅'))).toBe(false);
     });
 
@@ -129,13 +128,14 @@ describe('TerminalComponent', () => {
           ...state.upgrades,
           upgrade1: { ...state.upgrades['upgrade1'], owned: 1 }
         },
+        lastWorkTime: 1,
         totalCoffee: 40
       });
       fixture.detectChanges();
 
       const element = fixture.nativeElement as HTMLElement;
       const objective = element.querySelector('.objective') as HTMLElement;
-      expect(objective.textContent).toContain('1) Trabajar ✔');
+      expect(objective.textContent).toContain('3/5 Juntar 3.600 de café total');
       expect(objective.textContent).toContain('(40/3.600)');
       expect(engine.log().length).toBe(before);
       expect(objective.getAttribute('aria-live')).toBe('off');
@@ -153,12 +153,13 @@ describe('TerminalComponent', () => {
           upgrade1: { ...state.upgrades['upgrade1'], owned: 1 }
         },
         totalCoffee: 3600,
+        lastWorkTime: 1,
         inDungeon: true
       });
       fixture.detectChanges();
 
       const objective = (fixture.nativeElement as HTMLElement).querySelector('.objective') as HTMLElement;
-      expect(objective.textContent).toContain('5) Derrotar a Damián');
+      expect(objective.textContent).toContain('5/5 Derrotar a Damián');
       expect(objective.textContent).not.toContain('4) Explorar la Sala de Reuniones →');
     });
   });
@@ -352,6 +353,66 @@ describe('TerminalComponent', () => {
       await submitCommand('work');
       const hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
       expect(hint.textContent).toContain('⏳ Trabajo en');
+    });
+
+    it('Tab no atrapa el foco cuando no hay sugerencias', async () => {
+      type('zzz');
+      const event = await press('Tab');
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it('Shift+Tab no se previene', async () => {
+      type('c');
+      fixture.detectChanges();
+      const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true, bubbles: true });
+      input.dispatchEvent(event);
+      fixture.detectChanges();
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it('expone semántica de combobox y nombres accesibles', () => {
+      expect(input.getAttribute('role')).toBe('combobox');
+      expect(input.getAttribute('aria-autocomplete')).toBe('list');
+      expect(input.getAttribute('aria-controls')).toBeNull();
+      expect(input.getAttribute('aria-label')).toBe('Comando de terminal');
+      expect((form.querySelector('button[type=submit]') as HTMLButtonElement).getAttribute('aria-label')).toBe('Enviar comando');
+
+      type('c');
+      fixture.detectChanges();
+      expect(input.getAttribute('aria-expanded')).toBe('true');
+      expect(input.getAttribute('aria-activedescendant')).toBe('command-suggestion-0');
+      const listbox = (fixture.nativeElement as HTMLElement).querySelector('#command-suggestions');
+      expect(listbox?.getAttribute('role')).toBe('listbox');
+      const option = listbox?.querySelector('[role="option"]') as HTMLElement | null;
+      expect(option?.id).toBe('command-suggestion-0');
+      expect(option?.getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('sigue anunciando después de limpiar el scrollback', async () => {
+      await submitCommand('clear');
+      await submitCommand('status');
+      const live = (fixture.nativeElement as HTMLElement).querySelector('.visually-hidden[aria-live="polite"]') as HTMLElement;
+      expect(live.textContent ?? '').not.toBe('');
+      expect(live.textContent?.startsWith('>')).toBe(false);
+    });
+
+    it('anuncia la cantidad de sugerencias en una región polite', () => {
+      type('c');
+      fixture.detectChanges();
+      const texts = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll('.visually-hidden[aria-live="polite"]')
+      ).map(element => element.textContent ?? '');
+      expect(texts.some(text => text.includes('sugerencias'))).toBe(true);
+    });
+
+    it('anuncia el objetivo y la vida baja, no el café/CPS volátil', () => {
+      const element = fixture.nativeElement as HTMLElement;
+      const texts = Array.from(element.querySelectorAll('.visually-hidden[aria-live="polite"]'))
+        .map(node => node.textContent ?? '');
+      expect(texts.some(text => text.includes('🥅'))).toBe(true);
+      expect(texts.some(text => text.includes('Café:'))).toBe(false);
+      expect(element.querySelector('.status-bar')?.getAttribute('aria-live')).toBe('off');
+      expect(element.querySelector('.objective')?.getAttribute('aria-live')).toBe('off');
     });
 
     it('muestra el indicador de pelea solo con enemigo activo (CD-07/08)', () => {

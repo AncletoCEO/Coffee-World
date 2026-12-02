@@ -2,6 +2,7 @@
 // reglas del motor ni escribe en el scrollback.
 import {
   getCurrentAct,
+  getPlayerMaxHealth,
   getUpgradeCost,
   type GameState
 } from '../game-engine/game-engine';
@@ -25,16 +26,27 @@ export interface ObjectiveView {
 export function buildObjective(state: GameState): ObjectiveView {
   const act = getCurrentAct(state);
   const total = formatGoal(state.totalCoffee);
-
-  if (state.defeatedBosses.length >= state.bosses.length) {
-    const complete = `🏆 Campaña completa · Acto ${act}: ${actByNumber(act).name} (100%)`;
-    return { desktop: complete, mobile: complete, label: complete };
-  }
-
   const machine = state.upgrades['upgrade1'];
   const machineOwned = (machine?.owned ?? 0) > 0;
+  // `worked` persistido (PR B); fallback para builds previos: lastWorkTime.
+  const worked = (state as GameState & { worked?: boolean }).worked ?? state.lastWorkTime > 0;
+
+  // Post-jefe: si el jefe de esta mazmorra ya cayó, lo prioritario es curarse.
+  const dungeonBoss = state.currentDungeonKey
+    ? state.bosses.find(boss => boss.dungeon === state.currentDungeonKey)
+    : undefined;
+  if (state.inDungeon && dungeonBoss && state.defeatedBosses.includes(dungeonBoss.name)) {
+    if (state.playerHealth < getPlayerMaxHealth(state)) {
+      return objective('🏆 Jefe derrotado · Salí con "salir" para curarte');
+    }
+    return objective('🏆 Jefe derrotado · Salí para continuar');
+  }
+
+  if (state.defeatedBosses.length >= state.bosses.length) {
+    return objective(`🏆 Campaña completa · Acto ${act}: ${actByNumber(act).name} (100%)`);
+  }
+
   const machineName = machine?.name ?? 'Máquina Verde';
-  const machineCost = machine ? Math.round(getUpgradeCost(machine)) : 10;
 
   if (act === 1) {
     const boss = bossForAct(state, 1);
@@ -43,38 +55,19 @@ export function buildObjective(state: GameState): ObjectiveView {
     const alias = dungeon ? getDungeonAlias(dungeon) : 'sala de reuniones';
     const bossShort = boss?.name.split(' ')[0] ?? 'Damián';
 
-    if (state.totalCoffee === 0) {
-      return objective(
-        `🥅 Objetivo: 1) Trabajar (0/1) · 2) Comprar la ${machineName} (${formatGoal(machineCost)} café) · 3) Juntar 3.600 de café total → ${bossShort}`,
-        `🥅 1/5 Trabajar (0/1) → "work"`
-      );
+    if (!worked) {
+      return objective('🥅 1/5 Trabajar (0/1) → "work"');
     }
-
     if (!machineOwned) {
-      return objective(
-        `🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la ${machineName} (${formatGoal(machineCost)} café) · 3) Juntar 3.600 de café total → ${bossShort}`,
-        `🥅 2/5 Comprar la ${machineName} → "buy machine"`
-      );
+      return objective(`🥅 2/5 Comprar la ${machineName} → "buy machine"`);
     }
-
     if (state.totalCoffee < 3600) {
-      return objective(
-        `🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la ${machineName} ✔ · 3) Juntar 3.600 de café total (${total}/3.600) → ${bossShort}`,
-        `🥅 3/5 Juntar 3.600 de café total (${total}/3.600)`
-      );
+      return objective(`🥅 3/5 Juntar 3.600 de café total (${total}/3.600)`);
     }
-
     if (state.inDungeon) {
-      return objective(
-        `🥅 Objetivo: 4) Explorar la ${dungeonName} ✔ · 5) Derrotar a ${bossShort} → "pelear"`,
-        `🥅 5/5 Derrotar a ${bossShort} → "pelear"`
-      );
+      return objective(`🥅 5/5 Derrotar a ${bossShort} → "pelear"`);
     }
-
-    return objective(
-      `🥅 Objetivo: 3) Juntar 3.600 de café total ✔ · 4) Explorar la ${dungeonName} → "explorar ${alias}"`,
-      `🥅 4/5 Explorar la ${dungeonName} → "explorar ${alias}"`
-    );
+    return objective(`🥅 4/5 Explorar la ${dungeonName} → "explorar ${alias}"`);
   }
 
   const boss = bossForAct(state, act);
@@ -85,26 +78,22 @@ export function buildObjective(state: GameState): ObjectiveView {
   const target = formatGoal(boss?.spawnAt ?? 0);
 
   if (state.totalCoffee < (boss?.spawnAt ?? 0)) {
-    return objective(
+    return objectiveSplit(
       `🥅 Acto ${act}: juntar ${target} de café (${total}/${target}) → ${bossName} en ${dungeonName}`,
       `🥅 Acto ${act}: juntar ${target} café (${total}/${target})`
     );
   }
-
-  if (state.inDungeon && state.currentDungeonKey === boss?.dungeon) {
-    return objective(
-      `🥅 Acto ${act}: derrotar a ${bossName} → "pelear"`,
-      `🥅 Acto ${act}: derrotar a ${bossName} → "pelear"`
-    );
+  if (state.inDungeon) {
+    return objective(`🥅 Acto ${act}: derrotar a ${bossName} → "pelear"`);
   }
-
-  return objective(
-    `🥅 Acto ${act}: explorar ${dungeonName} → "explorar ${alias}"`,
-    `🥅 Acto ${act}: explorar ${dungeonName} → "explorar ${alias}"`
-  );
+  return objective(`🥅 Acto ${act}: explorar ${dungeonName} → "explorar ${alias}"`);
 }
 
-function objective(desktop: string, mobile: string): ObjectiveView {
+function objective(text: string): ObjectiveView {
+  return { desktop: text, mobile: text, label: text };
+}
+
+function objectiveSplit(desktop: string, mobile: string): ObjectiveView {
   return { desktop, mobile, label: desktop };
 }
 

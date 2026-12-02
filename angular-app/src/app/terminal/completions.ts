@@ -111,20 +111,33 @@ function collectSuggestions(currentInput: string, state: GameState): Suggestion[
 }
 
 function commandSuggestions(token: string, state: GameState): Suggestion[] {
-  const canonicals = new Set<string>();
+  const matches = new Map<string, string | undefined>();
   for (const entry of COMMAND_ENTRIES) {
-    if (entry.visible.startsWith(token)) canonicals.add(entry.canonical);
+    if (entry.visible.startsWith(token)) matches.set(entry.canonical, undefined);
   }
-  // Un comando escrito completo en inglés también sugiere su etiqueta visible.
-  const exact = resolveCanonical(token);
-  if (ENTRY_BY_CANONICAL.has(exact)) canonicals.add(exact);
+  // También matchea alias/canónicos (ES/EN) y muestra el label ES.
+  for (const name of COMMANDS_COMPLETIONS) {
+    if (!name.startsWith(token)) continue;
+    const canonical = resolveCanonical(name);
+    const entry = ENTRY_BY_CANONICAL.get(canonical);
+    if (!entry || matches.has(canonical)) continue;
+    matches.set(canonical, name === entry.visible ? undefined : name);
+  }
 
-  return [...canonicals]
-    .map(canonical => ENTRY_BY_CANONICAL.get(canonical))
-    .filter((entry): entry is CommandEntry => Boolean(entry))
-    .filter(entry => entry.available(state))
-    .sort((left, right) => left.visible.localeCompare(right.visible, 'es'))
-    .map(toSuggestion);
+  const entries: Array<{ entry: CommandEntry; alias?: string }> = [];
+  for (const [canonical, alias] of matches) {
+    const entry = ENTRY_BY_CANONICAL.get(canonical);
+    if (entry) entries.push({ entry, alias });
+  }
+
+  return entries
+    .filter(({ entry }) => entry.available(state))
+    .sort((left, right) => left.entry.visible.localeCompare(right.entry.visible, 'es'))
+    .map(({ entry, alias }) => ({
+      value: entry.visible,
+      label: alias ? `${alias} → ${entry.visible}` : entry.visible,
+      description: entry.description
+    }));
 }
 
 function argumentSuggestions(command: string, prefix: string, state: GameState): Suggestion[] {
