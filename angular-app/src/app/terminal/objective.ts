@@ -2,6 +2,7 @@
 // reglas del motor ni escribe en el scrollback.
 import {
   getCurrentAct,
+  getPlayerMaxHealth,
   getUpgradeCost,
   type GameState
 } from '../game-engine/game-engine';
@@ -34,7 +35,8 @@ export function buildObjective(state: GameState): ObjectiveView {
   const dungeonBoss = state.currentDungeonKey
     ? state.bosses.find(boss => boss.dungeon === state.currentDungeonKey)
     : undefined;
-  if (state.inDungeon && dungeonBoss && state.defeatedBosses.includes(dungeonBoss.name)) {
+  if (state.inDungeon && dungeonBoss && state.defeatedBosses.includes(dungeonBoss.name)
+    && state.playerHealth < getPlayerMaxHealth(state)) {
     return objective('🏆 Jefe derrotado · Salí con "salir" para curarte');
   }
 

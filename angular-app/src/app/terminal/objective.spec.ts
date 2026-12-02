@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createInitialState, type GameState } from '../game-engine/game-engine';
+import { createInitialState, getPlayerMaxHealth, type GameState } from '../game-engine/game-engine';
 import { buildObjective, formatGoal } from './objective';
 
 function initialState(): GameState {
@@ -129,6 +129,7 @@ describe('post-jefe en la mazmorra del jefe derrotado', () => {
     state.totalCoffee = 8200;
     state.inDungeon = true;
     state.currentDungeonKey = 'salaReuniones';
+    state.playerHealth = 50;
 
     const view = buildObjective(state);
 
@@ -152,6 +153,7 @@ describe('post-jefe', () => {
     state.inDungeon = true;
     state.currentDungeonKey = 'salaReuniones';
     state.defeatedBosses.push('Damián Rebelde');
+    state.playerHealth = 50;
 
     const view = buildObjective(state);
 
@@ -173,5 +175,19 @@ describe('Iteración 1 addendum: paso Trabajar y unificación', () => {
     state.totalCoffee = 40;
     const view = buildObjective(state);
     expect(view.desktop).toBe(view.mobile);
+  });
+});
+
+describe('Iteración 1 Design: post-jefe solo con vida baja', () => {
+  it('reentrar una mazmorra limpia con vida llena no pide curarse', () => {
+    const state = withMachine(initialState());
+    state.totalCoffee = 8200;
+    state.inDungeon = true;
+    state.currentDungeonKey = 'salaReuniones';
+    state.defeatedBosses.push('Damián Rebelde');
+    state.playerHealth = getPlayerMaxHealth(state);
+
+    const view = buildObjective(state);
+    expect(view.label).not.toContain('Salí para curarte');
   });
 });
