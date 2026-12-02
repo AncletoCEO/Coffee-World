@@ -8,6 +8,7 @@ import {
 } from '../game-engine/game-engine';
 import {
   actByNumber,
+  bossDisplayName,
   getDungeonAlias,
   getDungeonByKey,
   type Boss
@@ -76,7 +77,7 @@ export function buildObjective(state: GameState): ObjectiveView {
   const dungeon = boss ? getDungeonByKey(boss.dungeon) : undefined;
   const dungeonName = dungeon?.displayName ?? `Acto ${act}`;
   const alias = dungeon ? getDungeonAlias(dungeon) : dungeonName.toLowerCase();
-  const bossName = boss?.name ?? actByNumber(act).bossName;
+  const bossName = boss ? bossDisplayName(boss) : actByNumber(act).bossName;
   const target = formatGoal(boss?.spawnAt ?? 0);
 
   if (state.totalCoffee < (boss?.spawnAt ?? 0)) {

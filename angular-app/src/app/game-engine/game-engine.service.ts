@@ -15,7 +15,7 @@ import {
   tickThursday,
   endFriday
 } from './game-engine';
-import { actByNumber, DIALOGUES, getDungeonAlias, getDungeonByKey } from './content';
+import { actByNumber, bossDisplayName, DIALOGUES, getDungeonAlias, getDungeonByKey } from './content';
 import { runCommand, CommandResult, describeLoadedGame } from './commands';
 import { GameStateService } from '../game-state.service';
 import { SaveLoadService } from '../save-load.service';
@@ -144,7 +144,7 @@ export class GameEngineService implements OnDestroy {
     if (pendingBoss && pendingBoss.name !== this.lastBossName) {
       // §5.2: aviso con `displayName` y comando copiable, nunca la clave interna.
       const dungeon = getDungeonByKey(pendingBoss.dungeon);
-      messages.push(`⚔️ ${pendingBoss.name} te espera en ${dungeon ? dungeon.displayName : 'su mazmorra'}.`);
+      messages.push(`⚔️ ${bossDisplayName(pendingBoss)} te espera en ${dungeon ? dungeon.displayName : 'su mazmorra'}.`);
       if (dungeon) messages.push(`   Escribí: explorar ${getDungeonAlias(dungeon)}`);
       messages.push('   Tip: subí Carisma/Fuerza para pelear (suben tu daño y vida).');
       this.lastBossName = pendingBoss.name;

@@ -28,6 +28,7 @@ import {
   getThursdayReport,
   getUpgradeCost,
   isBossAvailable,
+  isBossDefeated,
   isDungeonUnlocked,
   isThursdayActive,
   isUpgradeLockedByAct,
@@ -169,7 +170,7 @@ describe('Spawns y guion (design §5.1)', () => {
     const expected = [
       { title: 'Boss del Acto 1: Damián Rebelde', threshold: 2400, place: 'Sala de Reuniones', alias: 'sala de reuniones' },
       { title: 'Boss del Acto 2: Crisis de Arganaraz', threshold: 8100, place: 'Cafetería Oscura', alias: 'cafetería oscura' },
-      { title: 'Boss del Acto 3: Minion de Lucía', threshold: 17100, place: 'Casa de Damián', alias: 'casa de damián' },
+      { title: 'Boss del Acto 3: Esbirro de Lucía', threshold: 17100, place: 'Casa de Damián', alias: 'casa de damián' },
       { title: 'Boss del Acto 4: Sonrisa Inquebrantable', threshold: 27100, place: 'Bodega Secreta', alias: 'bodega secreta' },
       { title: 'Boss del Acto 5: Niebla Azul', threshold: 47100, place: 'Posada de los Perros', alias: 'posada de los perros' },
       { title: 'Boss del Acto 6: Lucía Final', threshold: 47500, place: 'Oficina Central', alias: 'oficina central' }
@@ -1952,5 +1953,15 @@ describe('Iteración 2 Playtest: mapa con jefe bloqueado', () => {
     state.totalCoffee = 0;
     enterDungeon(state, 'salaReuniones');
     expect(renderMap(state)).toContain('🔒 Damián Rebelde aparece a los 2.400');
+  });
+});
+
+describe('Iteración 2 Playtest: save con ID viejo de Minion', () => {
+  it('un save con "Minion de Lucía" sigue funcionando', () => {
+    const state = createInitialState();
+    state.defeatedBosses = ['Damián Rebelde', 'Crisis de Arganaraz', 'Minion de Lucía'];
+    const restored = deserializeState(serializeState(state));
+    expect(restored.defeatedBosses).toContain('Minion de Lucía');
+    expect(isBossDefeated(restored, 'Minion de Lucía')).toBe(true);
   });
 });

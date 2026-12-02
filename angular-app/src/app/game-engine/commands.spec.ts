@@ -953,3 +953,15 @@ describe('Iteración 2 Playtest: HUD, historia y pelear', () => {
     expect(out.messages.join(' ')).toContain('El jefe ya cayó');
   });
 });
+
+describe('Iteración 2 Playtest: display-only de Esbirro', () => {
+  it('la UI muestra Esbirro de Lucía sin cambiar el ID interno', () => {
+    const state = createInitialState();
+    state.totalCoffee = 17100;
+    state.defeatedBosses = ['Damián Rebelde', 'Crisis de Arganaraz'];
+    const text = runCommand(state, 'jefe', ctx()).messages.join('\n');
+    expect(text).toContain('Esbirro de Lucía');
+    expect(text).not.toContain('Minion de Lucía');
+    expect(state.bosses.some(boss => boss.name === 'Minion de Lucía')).toBe(true);
+  });
+});

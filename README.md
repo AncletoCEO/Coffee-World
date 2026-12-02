@@ -57,7 +57,7 @@ La historia está bloqueada por jefes: el acto actual es **jefes derrotados + 1*
 |---|---|---|---|
 | 1 | 0 – 4.000 | Damián Rebelde | Sala de Reuniones |
 | 2 | 4.000 – 8.500 | Crisis de Arganaraz | Cafetería Oscura |
-| 3 | 8.500 – 17.500 | Minion de Lucía | Casa de Damián |
+| 3 | 8.500 – 17.500 | Esbirro de Lucía | Casa de Damián |
 | 4 | 17.500 – 27.500 | Sonrisa Inquebrantable | Bodega Secreta |
 | 5 | 27.500 – 47.500 | Niebla Azul | Posada de los Perros |
 | 6 | 47.500 – 100.000 | Lucía Final | Oficina Central |

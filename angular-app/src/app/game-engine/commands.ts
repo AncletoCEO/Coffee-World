@@ -6,6 +6,7 @@ import {
   UPGRADE_ALIASES,
   DEV_SECRET,
   actByNumber,
+  bossDisplayName,
   findDungeonKey,
   getDungeonAlias,
   getDungeonByKey,
@@ -438,7 +439,7 @@ function status(state: GameState, now = Date.now()): CommandResult {
     `Logros: ${state.achievements.length}`
   ];
   if (state.currentBoss) {
-    lines.push(`⚔️ En combate: ${state.currentBoss.name} · ${Math.max(0, state.currentBoss.health)}/${state.currentBoss.maxHealth} HP.`);
+    lines.push(`⚔️ En combate: ${bossDisplayName(state.currentBoss)} · ${Math.max(0, state.currentBoss.health)}/${state.currentBoss.maxHealth} HP.`);
   } else if (state.currentMonster) {
     lines.push(`⚔️ En combate: ${state.currentMonster.name} · ${Math.max(0, state.currentMonster.health)}/${state.currentMonster.maxHealth} HP.`);
   } else if (dungeonBossDefeated(state)) {
@@ -467,15 +468,15 @@ function describePendingBoss(state: GameState): string[] {
   const pending = getPendingBoss(state);
   if (!pending) return [];
   const dungeon = getDungeonByKey(pending.dungeon);
-  if (!dungeon) return [`⚔️ ${pending.name} te espera en su mazmorra.`];
+  if (!dungeon) return [`⚔️ ${bossDisplayName(pending)} te espera en su mazmorra.`];
   if (state.inDungeon && state.currentDungeonKey === pending.dungeon) {
     return [
-      `⚔️ ${pending.name} te espera en ${dungeon.displayName}.`,
+      `⚔️ ${bossDisplayName(pending)} te espera en ${dungeon.displayName}.`,
       '   Estás dentro: usá "pelear" o acercate al jefe.'
     ];
   }
   return [
-    `⚔️ ${pending.name} te espera en ${dungeon.displayName}.`,
+    `⚔️ ${bossDisplayName(pending)} te espera en ${dungeon.displayName}.`,
     `   Escribí: explorar ${getDungeonAlias(dungeon)}`
   ];
 }
@@ -561,7 +562,7 @@ function recommendCombatForBoss(state: GameState): string | undefined {
   const effects: string[] = [];
   if (pick.upgrade.charismaIncrease) effects.push(`+${pick.upgrade.charismaIncrease} Carisma`);
   if (pick.upgrade.coffeeStrengthIncrease) effects.push(`+${pick.upgrade.coffeeStrengthIncrease} Fuerza`);
-  return `⚔️ Para ${boss.name}: ${pick.upgrade.name} (${effects.join(' ')}).`;
+  return `⚔️ Para ${bossDisplayName(boss)}: ${pick.upgrade.name} (${effects.join(' ')}).`;
 }
 
 function list(state: GameState, target: string): CommandResult {
@@ -686,7 +687,7 @@ function boss(state: GameState): CommandResult {
     const hits = Math.ceil(state.currentBoss.maxHealth / damage);
     return {
       messages: [
-        `Jefe: ${state.currentBoss.name} | Vida: ${state.currentBoss.health}/${state.currentBoss.maxHealth} | Daño: ${damage}`,
+        `Jefe: ${bossDisplayName(state.currentBoss)} | Vida: ${state.currentBoss.health}/${state.currentBoss.maxHealth} | Daño: ${damage}`,
         health,
         `   Riesgo estimado: ~${hits} golpes para vencerlo.`
       ]
@@ -709,7 +710,7 @@ function boss(state: GameState): CommandResult {
     const missing = Math.max(0, next.spawnAt - state.totalCoffee);
     const dungeon = getDungeonByKey(next.dungeon);
     const hits = Math.ceil(next.maxHealth / Math.max(1, getPlayerDamage(state, true)));
-    const lines = [`👑 Próximo jefe: ${next.name} — aparece a los ${formatExact(next.spawnAt)} de café total; te faltan ${formatExact(missing)}.`];
+    const lines = [`👑 Próximo jefe: ${bossDisplayName(next)} — aparece a los ${formatExact(next.spawnAt)} de café total; te faltan ${formatExact(missing)}.`];
     if (dungeon) lines.push(`   Irá en ${dungeon.displayName}: "explorar ${getDungeonAlias(dungeon)}".`);
     lines.push(`   Riesgo estimado: ~${hits} golpes para vencerlo.`);
     return { messages: lines };
@@ -891,7 +892,7 @@ function runDevCommand(state: GameState, action: string, target: string, ctx: Co
       state.inDungeon = true;
       state.currentDungeonKey = boss.dungeon;
       const dungeon = getDungeonByKey(boss.dungeon);
-      return { messages: [`🔧 ${boss.name} spawneado en ${dungeon ? dungeon.displayName : boss.dungeon}.`], save: true };
+      return { messages: [`🔧 ${bossDisplayName(boss)} spawneado en ${dungeon ? dungeon.displayName : boss.dungeon}.`], save: true };
     }
     case 'defeatboss': {
       const boss = state.bosses.find(b => normalizeText(b.name).includes(target));
@@ -901,7 +902,7 @@ function runDevCommand(state: GameState, action: string, target: string, ctx: Co
         state.coffee += boss.reward;
         state.totalCoffee += boss.reward;
       }
-      return { messages: [`🔧 ${boss.name} derrotado.`], save: true };
+      return { messages: [`🔧 ${bossDisplayName(boss)} derrotado.`], save: true };
     }
     case 'resetbosses':
       state.defeatedBosses = [];

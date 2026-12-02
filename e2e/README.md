@@ -89,7 +89,7 @@ al fin del acto hasta derrotar al jefe.
 |---|---|---|---|---|
 | 1 | Damián Rebelde (200 HP) | 2.400 | `explorar sala de reuniones` | `ir norte` |
 | 2 | Crisis de Arganaraz (400 HP) | 8.100 | `explorar cafeteria oscura` | `ir norte` · `ir este` · `ir norte` · `ir este` |
-| 3 | Minion de Lucía (600 HP) | 17.100 | `explorar casa damian` | `ir norte` · `ir este` · `ir este` · `ir este` |
+| 3 | Esbirro de Lucía (600 HP) | 17.100 | `explorar casa damian` | `ir norte` · `ir este` · `ir este` · `ir este` |
 | 4 | Sonrisa Inquebrantable (1.000 HP) | 27.100 | `explorar bodega secreta` | `ir norte` · `ir este` · `ir este` · `ir este` |
 | 5 | Niebla Azul (1.500 HP) | 47.100 | `explorar posada perros` | `ir norte` · `ir este` |
 | 6 | Lucía Final (3.000 HP) | 47.500 | `explorar oficina central` | `ir norte` · `ir norte` · `ir este` |
