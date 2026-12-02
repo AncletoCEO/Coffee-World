@@ -1548,13 +1548,30 @@ export function deserializeState(jsonString: string): GameState {
     persistentBonuses: parsed.persistentBonuses ?? defaults.persistentBonuses
   };
   // MID-4: un save dentro de una mazmorra se restaura (inDungeon/posición/monstruo/jefe).
+  if (state.inDungeon) {
+    const map = state.currentDungeonKey ? state.dungeonMaps[state.currentDungeonKey] : undefined;
+    const x = state.playerPos?.x ?? -1;
+    const y = state.playerPos?.y ?? -1;
+    if (!map || map[y]?.[x] === undefined) {
+      state.inDungeon = false;
+      state.currentDungeonKey = null;
+      state.currentMonster = null;
+      state.currentBoss = null;
+    } else if (state.currentMonster) {
+      const monster = state.currentMonster;
+      if (map[monster.y]?.[monster.x] !== 'M') state.currentMonster = null;
+    }
+  }
   // Migración v6 → v7: un save sin `worked` lo deriva de café/máquina.
   if (typeof parsed.worked !== 'boolean') {
     state.worked = state.totalCoffee > 0 || (state.upgrades?.upgrade1?.owned ?? 0) > 0;
   }
   validateGameValues(state);
-  // §9.1: la vida arranca al máximo al cargar una partida.
-  state.playerHealth = getPlayerMaxHealth(state);
+  // §9.1/MID-1: al cargar no se cura en medio de una mazmorra (evita heal-cheese);
+  // fuera de mazmorra, la vida arranca al máximo.
+  if (!state.inDungeon) {
+    state.playerHealth = getPlayerMaxHealth(state);
+  }
   // Migración: recalcular índice de diálogo desde el progreso real.
   state.currentDialogueIndex = getLatestDialogueIndex(state);
   return state;

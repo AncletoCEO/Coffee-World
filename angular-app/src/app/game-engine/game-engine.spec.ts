@@ -2004,3 +2004,39 @@ describe('Iteración 2 Design: salir reinicia el combate', () => {
     expect(state.dungeonMonsterHealth).toEqual({});
   });
 });
+
+describe('Iteración 2 Review: load en mazmorra', () => {
+  it('no cura al cargar en medio de un combate', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    state.charisma = 10;
+    state.coffeeStrength = 10;
+    enterDungeon(state, 'salaReuniones');
+    state.playerHealth = 30;
+    state.currentBoss = { ...state.bosses[0], health: 120 };
+    state.bosses[0].health = 120;
+
+    const restored = deserializeState(serializeState(state));
+    expect(restored.inDungeon).toBe(true);
+    expect(restored.playerHealth).toBe(30);
+    expect(restored.bosses[0].health).toBe(120);
+  });
+
+  it('si la key de mazmorra no existe, sale y no rompe', () => {
+    const state = createInitialState();
+    state.inDungeon = true;
+    state.currentDungeonKey = 'noExiste';
+    const restored = deserializeState(serializeState(state));
+    expect(restored.inDungeon).toBe(false);
+    expect(restored.currentDungeonKey).toBeNull();
+  });
+
+  it('si el monstruo no está sobre una M, se limpia', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    enterDungeon(state, 'salaReuniones');
+    state.currentMonster = { name: 'X', health: 10, maxHealth: 10, reward: 0, x: 3, y: 3 };
+    const restored = deserializeState(serializeState(state));
+    expect(restored.currentMonster).toBeNull();
+  });
+});
