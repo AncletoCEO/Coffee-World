@@ -724,8 +724,12 @@ function getBossCounterDamage(boss: Boss): number {
   return BOSS_COUNTER_BASE + BOSS_COUNTER_PER_ACT * boss.act;
 }
 
-// §9.1: la derrota expulsa de la mazmorra, restaura la vida y no toca café, progreso ni
-// logros. El daño de jefe y monstruos queda guardado (G-P1-7 / G-P1-8).
+function resetDungeonHealth(state: GameState): void {
+  for (const boss of state.bosses) boss.health = boss.maxHealth;
+  state.dungeonMonsterHealth = {};
+}
+
+// §9.1: la derrota expulsa de la mazmorra, restaura la vida y el combate.
 function resolvePlayerDefeat(state: GameState, enemyName: string): string[] {
   const dungeon = state.currentDungeonKey ? createDungeons()[state.currentDungeonKey] : undefined;
   const displayName = dungeon ? dungeon.displayName : '';
@@ -733,10 +737,11 @@ function resolvePlayerDefeat(state: GameState, enemyName: string): string[] {
   state.currentDungeonKey = null;
   state.currentMonster = null;
   state.currentBoss = null;
+  resetDungeonHealth(state);
   state.playerHealth = getPlayerMaxHealth(state);
   return [
     `💀 Te quedaste sin fuerzas. ${enemyName} te saca de ${displayName}.`,
-    `No perdés café ni progreso. Vida al máximo; ${enemyName} conserva el daño que le hiciste.`
+    'No perdés café ni progreso. Vida al máximo; la mazmorra reinicia su combate.'
   ];
 }
 
@@ -772,12 +777,17 @@ export function exitDungeon(state: GameState): ActionResult {
   if (!state.inDungeon) {
     return { ok: false, messages: ['🗺️ No estás en una mazmorra. Escribí "mazmorras" para ver las disponibles.'] };
   }
+  const exit = dungeonsExit(state);
+  if (state.playerPos.x !== exit.x || state.playerPos.y !== exit.y) {
+    return { ok: false, messages: ['No estás en la salida. La E está en el mapa; usá "mapa" para ubicarla.'] };
+  }
   state.inDungeon = false;
   state.currentDungeonKey = null;
   state.currentMonster = null;
   state.currentBoss = null;
+  resetDungeonHealth(state);
   state.playerHealth = getPlayerMaxHealth(state);
-  return { ok: true, messages: ['Saliendo de la mazmorra. Vida al máximo.'] };
+  return { ok: true, messages: ['Saliste de la mazmorra. Vida al máximo; los enemigos vuelven a su vida máxima.'] };
 }
 
 export function renderMap(state: GameState): string {
@@ -893,8 +903,7 @@ export function movePlayer(state: GameState, dx: number, dy: number): ActionResu
   }
 
   if (tile === 'E' && !encounter) {
-    messages.push(...exitDungeon(state).messages);
-    return { ok: true, messages };
+    messages.push('Estás en la salida. Escribí "salir" para irte.');
   }
 
   messages.push(renderMap(state));

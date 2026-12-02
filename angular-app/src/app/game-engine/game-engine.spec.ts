@@ -1219,7 +1219,7 @@ describe('Combate con riesgo (design §9.1)', () => {
     }
   });
 
-  it('Damián con 0 estadísticas: 15 golpes en 2 intentos, jefe en 32 HP y café intacto', () => {
+  it('la derrota resetea el combate de la mazmorra y no toca café', () => {
     const state = createInitialState();
     state.totalCoffee = INITIAL_BOSSES[0].spawnAt;
     enterDungeon(state, 'salaReuniones');
@@ -1235,9 +1235,9 @@ describe('Combate con riesgo (design §9.1)', () => {
       now += 2000;
     }
 
-    // El 12.º golpe deja al jefe en 32 HP y su contrataque derrota al jugador.
+    // El 12.º golpe derrota al jugador y la mazmorra vuelve a vida máxima.
     expect(hits).toBe(12);
-    expect(state.bosses[0].health).toBe(32);
+    expect(state.bosses[0].health).toBe(INITIAL_BOSSES[0].maxHealth);
     expect(state.currentBoss).toBeNull();
     expect(state.inDungeon).toBe(false);
     expect(state.currentDungeonKey).toBeNull();
@@ -1246,18 +1246,9 @@ describe('Combate con riesgo (design §9.1)', () => {
     expect(state.totalCoffee).toBe(totalBefore);
     expect(state.defeatedBosses).toHaveLength(0);
 
-    // Segundo intento: 3 golpes y victoria; el daño del jefe se conservó.
+    // Re-entrar: el jefe vuelve a estar a vida máxima.
     enterDungeon(state, 'salaReuniones');
-    state.currentBoss = { ...state.bosses[0] };
-    hits = 0;
-    while (state.currentBoss && hits < 200) {
-      fightBoss(state, now);
-      hits += 1;
-      now += 2000;
-    }
-    expect(hits).toBe(3);
-    expect(state.defeatedBosses).toContain('Damián Rebelde');
-    expect(state.playerHealth).toBeGreaterThan(0);
+    expect(state.bosses[0].health).toBe(INITIAL_BOSSES[0].maxHealth);
   });
 
   it('con 10/20 de estadísticas Damián cae en 12 golpes con vida de sobra', () => {
@@ -1320,7 +1311,7 @@ describe('Combate con riesgo (design §9.1)', () => {
     expect(monsterState.playerHealth).toBe(monsterMaxHealth);
   });
 
-  it('la derrota por monstruo expulsa, restaura la vida y conserva su HP', () => {
+  it('la derrota por monstruo expulsa, restaura la vida y reinicia su HP', () => {
     const state = createInitialState();
     state.defeatedBosses = INITIAL_BOSSES.slice(0, 4).map(boss => boss.name); // acto 5
     state.totalCoffee = 50000;
@@ -1344,13 +1335,13 @@ describe('Combate con riesgo (design §9.1)', () => {
 
     const damage = Math.max(MONSTER_DAMAGE_MIN, Math.floor(0 * MONSTER_DAMAGE_FACTOR));
     expect(hits).toBe(9);
-    expect(state.dungeonMonsterHealth[healthKey]).toBe(500 - hits * damage);
+    expect(state.dungeonMonsterHealth[healthKey]).toBeUndefined();
     expect(state.inDungeon).toBe(false);
     expect(state.currentMonster).toBeNull();
     expect(state.playerHealth).toBe(100);
     expect(state.coffee).toBe(0);
     expect(messages.join('\n')).toContain('💀 Te quedaste sin fuerzas. Niebla Tóxica te saca de Posada de los Perros.');
-    expect(messages.join('\n')).toContain('No perdés café ni progreso. Vida al máximo; Niebla Tóxica conserva el daño que le hiciste.');
+    expect(messages.join('\n')).toContain('la mazmorra reinicia su combate');
   });
 });
 
@@ -1841,6 +1832,8 @@ describe('Iteración 1 addendum: salida lejos del spawn', () => {
     movePlayer(state, 1, 0);
     expect(state.inDungeon).toBe(true);
     movePlayer(state, 1, 0);
+    expect(state.inDungeon).toBe(true);
+    expect(exitDungeon(state).ok).toBe(true);
     expect(state.inDungeon).toBe(false);
   });
 });
@@ -1851,6 +1844,8 @@ describe('Iteración 1 Design: curar al salir', () => {
     state.totalCoffee = 3600;
     enterDungeon(state, 'salaReuniones');
     state.playerHealth = 10;
+    movePlayer(state, 1, 0);
+    movePlayer(state, 1, 0);
     const out = exitDungeon(state);
     expect(out.messages.join(' ')).toContain('Vida al máximo');
     expect(state.inDungeon).toBe(false);
@@ -1963,5 +1958,49 @@ describe('Iteración 2 Playtest: save con ID viejo de Minion', () => {
     const restored = deserializeState(serializeState(state));
     expect(restored.defeatedBosses).toContain('Minion de Lucía');
     expect(isBossDefeated(restored, 'Minion de Lucía')).toBe(true);
+  });
+});
+
+describe('Iteración 2 Design: salir solo en la E', () => {
+  it('pisar la E no sale y lo indica', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    enterDungeon(state, 'salaReuniones');
+    movePlayer(state, 1, 0);
+    const out = movePlayer(state, 1, 0);
+    expect(state.inDungeon).toBe(true);
+    expect(out.messages.join(' ')).toContain('Estás en la salida');
+  });
+
+  it('salir fuera de la E explica dónde está', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    enterDungeon(state, 'salaReuniones');
+    const out = exitDungeon(state);
+    expect(out.ok).toBe(false);
+    expect(out.messages.join(' ')).toContain('No estás en la salida');
+  });
+});
+
+describe('Iteración 2 Design: salir reinicia el combate', () => {
+  it('resetea boss y monstruos al salir', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    state.charisma = 10;
+    state.coffeeStrength = 10;
+    enterDungeon(state, 'salaReuniones');
+    movePlayer(state, -1, 0);
+    state.currentMonster!.health = 10;
+    state.dungeonMonsterHealth['salaReuniones:1:2'] = 10;
+    state.bosses[0].health = 50;
+    state.currentMonster = null;
+
+    movePlayer(state, 1, 0);
+    movePlayer(state, 1, 0);
+    movePlayer(state, 1, 0);
+    exitDungeon(state);
+
+    expect(state.bosses[0].health).toBe(200);
+    expect(state.dungeonMonsterHealth).toEqual({});
   });
 });
