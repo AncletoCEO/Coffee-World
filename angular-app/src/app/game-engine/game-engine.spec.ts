@@ -1810,7 +1810,7 @@ describe('Iteración 1: post-jefe, jefe bloqueado y acto', () => {
     enterDungeon(state, 'salaReuniones');
     const out = movePlayer(state, 0, -1);
     expect(out.messages.join('\n')).toContain('te faltan');
-    expect(out.messages.join('\n')).toContain('La B queda en el mapa');
+    expect(out.messages.join('\n')).toContain('La B sigue en el mapa');
   });
 
   it('el progreso del acto no llega a 100% antes del jefe', () => {

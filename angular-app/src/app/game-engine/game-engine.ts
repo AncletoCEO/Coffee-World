@@ -775,7 +775,7 @@ function formatExact(value: number): string {
 
 function bossUnavailableMessage(boss: Boss, state: GameState): string {
   const missing = Math.max(0, boss.spawnAt - state.totalCoffee);
-  return `👑 ${boss.name} todavía no está disponible. Aparece a los ${formatExact(boss.spawnAt)} de café total; te faltan ${formatExact(missing)}. La B queda en el mapa.`;
+  return `👑 ${boss.name} todavía no está disponible. Aparece a los ${formatExact(boss.spawnAt)} de café total; te faltan ${formatExact(missing)}. La B sigue en el mapa; movete para verla.`;
 }
 
 type EncounterMode = 'engage' | 'encounter';

@@ -797,15 +797,34 @@ describe('Iteración 1 addendum: onboarding y mazmorra', () => {
   });
 });
 
-describe('Iteración 1 Review: jefe pendiente en otra mazmorra', () => {
-  it('no dice "Estás dentro" si el jefe pendiente está en otra mazmorra', () => {
+describe('Iteración 1 Review/QA: post-jefe en la mazmorra actual', () => {
+  it('no muestra el próximo jefe mientras estás en la mazmorra que ya limpiaste', () => {
     const state = createInitialState();
     state.totalCoffee = 8100;
     state.defeatedBosses.push('Damián Rebelde');
     state.inDungeon = true;
     state.currentDungeonKey = 'salaReuniones';
     const out = runCommand(state, 'jefe', ctx()).messages.join('\n');
+    expect(out).toContain('Jefe derrotado');
     expect(out).not.toContain('Estás dentro');
-    expect(out).toContain('explorar cafetería oscura');
+    expect(out).not.toContain('Crisis');
+  });
+});
+
+describe('Iteración 1 QA: post-jefe sin saltar al próximo', () => {
+  it('status y jefe no muestran el próximo jefe estando dentro de la mazmorra', () => {
+    const state = createInitialState();
+    state.totalCoffee = 8200;
+    state.defeatedBosses.push('Damián Rebelde');
+    state.inDungeon = true;
+    state.currentDungeonKey = 'salaReuniones';
+
+    const status = runCommand(state, 'status', ctx()).messages.join('\n');
+    expect(status).toContain('Jefe derrotado');
+    expect(status).not.toContain('Crisis de Arganaraz te espera');
+
+    const boss = runCommand(state, 'jefe', ctx()).messages.join('\n');
+    expect(boss).toContain('Jefe derrotado');
+    expect(boss).not.toContain('Crisis');
   });
 });

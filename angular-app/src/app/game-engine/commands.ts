@@ -443,6 +443,8 @@ function status(state: GameState): CommandResult {
     lines.push(`⚔️ En combate: ${state.currentBoss.name} · ${Math.max(0, state.currentBoss.health)}/${state.currentBoss.maxHealth} HP.`);
   } else if (state.currentMonster) {
     lines.push(`⚔️ En combate: ${state.currentMonster.name} · ${Math.max(0, state.currentMonster.health)}/${state.currentMonster.maxHealth} HP.`);
+  } else if (dungeonBossDefeated(state)) {
+    lines.push('🏆 Jefe derrotado. Salí para continuar.');
   } else {
     lines.push(...describePendingBoss(state));
   }
@@ -450,6 +452,12 @@ function status(state: GameState): CommandResult {
     lines.push(`⏰ Jueves ${getThursdayClock(state)} | Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} | Finde nivel ${state.fridayLevel}`);
   }
   return { messages: lines };
+}
+
+function dungeonBossDefeated(state: GameState): boolean {
+  if (!state.inDungeon || !state.currentDungeonKey) return false;
+  const boss = state.bosses.find(candidate => candidate.dungeon === state.currentDungeonKey);
+  return Boolean(boss && state.defeatedBosses.includes(boss.name));
 }
 
 // §5.2: aviso de jefe pendiente con `displayName` y comando copiable.
@@ -607,6 +615,7 @@ function boss(state: GameState): CommandResult {
       ]
     };
   }
+  if (dungeonBossDefeated(state)) return { messages: ['🏆 Jefe derrotado. Salí para continuar.'] };
   const pending = getPendingBoss(state);
   if (pending) return { messages: describePendingBoss(state) };
   return { messages: ['No hay jefe activo.'] };
