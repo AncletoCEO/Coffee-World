@@ -1,5 +1,6 @@
 import { COMMANDS_COMPLETIONS, CompletionState, complete, suggestCommands } from './completions';
 import { createInitialState } from '../game-engine/game-engine';
+import { runCommand } from '../game-engine/commands';
 
 const state: CompletionState = { upgrades: { upgrade1: {}, upgrade2: {} } };
 
@@ -91,5 +92,29 @@ describe('suggestCommands', () => {
   it('respeta el límite de sugerencias', () => {
     expect(suggestCommands('', createInitialState(), 3)).toHaveLength(0);
     expect(suggestCommands('s', createInitialState(), 3)).toHaveLength(3);
+  });
+
+  it('las sugerencias de comprar generan comandos que buy acepta', () => {
+    const state = createInitialState();
+    state.coffee = 1e9;
+    const values = suggestCommands('comprar ', state, 100)
+      .map(item => item.value)
+      .filter(value => value.startsWith('comprar '));
+
+    expect(values.length).toBeGreaterThan(5);
+    for (const value of values) {
+      const out = runCommand(state, value, { devMode: false, now: 0, random: () => 0.5 });
+      expect(out.messages.join(' '), value).not.toContain('No existe');
+    }
+  });
+
+  it('la alcanzabilidad usa el costo real, no el redondeado', () => {
+    const state = createInitialState();
+    state.upgrades.upgrade1.owned = 2; // costo real 13,225
+    state.coffee = 13.1;
+    const item = suggestCommands('comprar maquina', state)
+      .find(suggestion => suggestion.value === 'comprar maquina verde');
+
+    expect(item?.description).toContain('✖ faltan 1');
   });
 });

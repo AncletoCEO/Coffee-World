@@ -91,7 +91,7 @@ export function buildObjective(state: GameState): ObjectiveView {
     );
   }
 
-  if (state.inDungeon) {
+  if (state.inDungeon && state.currentDungeonKey === boss?.dungeon) {
     return objective(
       `🥅 Acto ${act}: derrotar a ${bossName} → "pelear"`,
       `🥅 Acto ${act}: derrotar a ${bossName} → "pelear"`

@@ -109,6 +109,7 @@ describe('buildObjective', () => {
     const state = withMachine(initialState());
     state.totalCoffee = 8100;
     state.inDungeon = true;
+    state.currentDungeonKey = 'cafeteriaOscura';
     defeat(state, 'Damián Rebelde');
 
     const view = buildObjective(state);
@@ -128,6 +129,21 @@ describe('buildObjective', () => {
     expect(view.desktop).toContain('Acto 6');
     expect(view.desktop).toContain('(100%)');
     expect(view.mobile).toBe(view.desktop);
+  });
+});
+
+describe('acto ≥2 en otra mazmorra', () => {
+  it('no dice derrotar si estás en una mazmorra distinta a la del jefe', () => {
+    const state = initialState();
+    defeat(state, 'Damián Rebelde');
+    state.totalCoffee = 8200;
+    state.inDungeon = true;
+    state.currentDungeonKey = 'salaReuniones';
+
+    const view = buildObjective(state);
+
+    expect(view.label).toContain('explorar');
+    expect(view.label).not.toContain('derrotar a Crisis');
   });
 });
 

@@ -175,16 +175,28 @@ function upgradeSuggestions(prefix: string, state: GameState): Suggestion[] {
   return Object.entries(state.upgrades)
     .filter(([, upgrade]) => normalizeText(upgrade.name).startsWith(prefix))
     .sort(([, left], [, right]) => getUpgradeCost(left) - getUpgradeCost(right))
-    .map(([, upgrade]) => {
-      const cost = Math.round(getUpgradeCost(upgrade));
-      const missing = Math.max(0, Math.ceil(cost - state.coffee));
+    .map(([key, upgrade]) => {
+      const realCost = getUpgradeCost(upgrade);
+      const shownCost = Math.round(realCost);
+      const missing = Math.max(0, Math.ceil(realCost - state.coffee));
       const status = missing === 0 ? '✔ alcanza' : `✖ faltan ${formatExact(missing)}`;
       return {
-        value: `comprar ${normalizeText(upgrade.name)}`,
+        value: `comprar ${upgradeCommand(key, upgrade.name)}`,
         label: upgrade.name,
-        description: `${formatExact(cost)} café · ${status}`
+        description: `${formatExact(shownCost)} café · ${status}`
       };
     });
+}
+
+// Devuelve un alias que `buy` acepta de verdad (algunos nombres llevan ü/tildes
+// y no son claves de `UPGRADE_ALIASES`).
+function upgradeCommand(key: string, name: string): string {
+  const normalizedName = normalizeText(name);
+  if (UPGRADE_ALIASES[normalizedName] === key) return normalizedName;
+  const alias = Object.keys(UPGRADE_ALIASES)
+    .filter(aliasKey => UPGRADE_ALIASES[aliasKey] === key && aliasKey === normalizeText(aliasKey))
+    .sort((left, right) => left.length - right.length)[0];
+  return alias ?? key;
 }
 
 function dungeonSuggestions(prefix: string, state: GameState): Suggestion[] {
