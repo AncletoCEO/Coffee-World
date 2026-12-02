@@ -37,13 +37,6 @@ const EMPTY_INPUT_HINT = '✍️ No escribiste nada. Para empezar, escribí "wor
 const DESKTOP_PLACEHOLDER = 'escribí un comando (help)';
 const MOBILE_PLACEHOLDER = 'escribí un comando';
 
-interface CompletionCycle {
-  readonly base: string;
-  readonly candidates: readonly string[];
-  readonly index: number;
-  readonly current: string;
-}
-
 interface SuggestionNavigation {
   readonly base: string;
   readonly candidates: readonly Suggestion[];
@@ -179,7 +172,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
 
   protected readonly suggestionAnnouncement = computed(() => {
     const count = this.suggestions().length;
-    return count ? `${count} sugerencias` : '';
+    return count === 0 ? '' : count === 1 ? '1 sugerencia' : `${count} sugerencias`;
   });
 
   // A11Y: una sola región polite; solo cambios significativos (paso/acto/vida baja).
@@ -218,7 +211,6 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   private readonly history: string[] = [];
   private historyIndex = -1;
   private draft = '';
-  private completionCycle: CompletionCycle | null = null;
   private isPinned = true;
 
   constructor() {
@@ -285,7 +277,6 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.command.set(value);
     this.suggestionNavigation.set(null);
     this.showSuggestions.set(true);
-    this.completionCycle = null;
   }
 
   protected onKeydown(event: KeyboardEvent): void {
@@ -298,10 +289,14 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
         return;
       }
       case 'Tab':
-        // No atrapar Tab sin sugerencias: permite Shift+Tab y salir del input.
-        if (event.shiftKey || (!this.suggestions().length && !this.completionCycle)) return;
+        // Solo se completa con la lista abierta; sin ella, Tab sale del input.
+        if (event.shiftKey || !(this.showSuggestions() && this.suggestions().length)) return;
         event.preventDefault();
         this.applyCompletion();
+        return;
+      case 'Escape':
+        this.showSuggestions.set(false);
+        this.suggestionNavigation.set(null);
         return;
       default:
         return;
@@ -313,8 +308,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     if (!value) {
       this.engine.pushLog([EMPTY_INPUT_HINT]);
       this.command.set('');
-      this.completionCycle = null;
-      this.suggestionNavigation.set(null);
+        this.suggestionNavigation.set(null);
       this.showSuggestions.set(false);
       this.isPinned = true;
       this.focusInput();
@@ -328,7 +322,6 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.command.set('');
     this.historyIndex = -1;
     this.draft = '';
-    this.completionCycle = null;
     this.suggestionNavigation.set(null);
     this.showSuggestions.set(false);
     this.isPinned = true;
@@ -337,7 +330,6 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
 
   protected chooseSuggestion(suggestion: Suggestion): void {
     this.command.set(suggestion.value);
-    this.completionCycle = null;
     this.suggestionNavigation.set(null);
     this.showSuggestions.set(false);
     this.isPinned = true;
@@ -360,7 +352,6 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     const index = direction === -1 ? candidates.length - 1 : 0;
     this.suggestionNavigation.set({ base: this.command(), candidates, index });
     this.command.set(candidates[index].value);
-    this.completionCycle = null;
     return true;
   }
 
@@ -393,30 +384,12 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
 
   private applyCompletion(): void {
     this.suggestionNavigation.set(null);
+    // Cerrar la lista: el próximo Tab sale del input (no atrapa el foco).
     this.showSuggestions.set(false);
-    const previous = this.completionCycle;
-
-    // Tab repetido sobre el mismo resultado: cicla la lista original.
-    if (previous && previous.current === this.command()) {
-      const index = (previous.index + 1) % previous.candidates.length;
-      this.completionCycle = {
-        base: previous.base,
-        candidates: previous.candidates,
-        index,
-        current: previous.candidates[index]
-      };
-      this.command.set(previous.candidates[index]);
-      return;
-    }
-
     const candidates = suggestCommands(this.command(), this.engine.state)
       .filter(suggestion => !suggestion.description.includes('🔒'))
       .map(suggestion => suggestion.value);
-    if (!candidates.length) {
-      this.completionCycle = null;
-      return;
-    }
-    this.completionCycle = { base: this.command(), candidates, index: 0, current: candidates[0] };
+    if (!candidates.length) return;
     this.command.set(candidates[0]);
   }
 
