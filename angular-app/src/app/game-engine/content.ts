@@ -376,7 +376,7 @@ export const THURSDAY_EVENTS: ThursdayEventDef[] = [
 ];
 
 // ── Constantes de juego ───────────────────────────────────────────────
-export const SAVE_VERSION = 6;   // v6: vida del jugador (§9.1) y lastSeen offline (§9.2)
+export const SAVE_VERSION = 7;   // v7: flag `worked` del objetivo (v6: vida y lastSeen)
 export const MAIL_COOLDOWN_MS = 120000;
 export const WORK_COOLDOWN_MS = 5000;
 export const DONATE_COOLDOWN_MS = 300000;

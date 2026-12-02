@@ -1846,3 +1846,23 @@ describe('Iteración 1 Design: curar al salir', () => {
     expect(state.playerHealth).toBe(getPlayerMaxHealth(state));
   });
 });
+
+describe('Iteración 1 Review: flag worked', () => {
+  it('work marca worked', () => {
+    const state = createInitialState();
+    work(state, 100000);
+    expect(state.worked).toBe(true);
+  });
+
+  it('migra saves sin worked desde totalCoffee o máquina', () => {
+    const legacy = { ...createInitialState(), totalCoffee: 500 } as Record<string, unknown>;
+    delete legacy['worked'];
+    const restored = deserializeState(JSON.stringify(legacy));
+    expect(restored.worked).toBe(true);
+  });
+
+  it('un estado nuevo sin café no cuenta Trabajar', () => {
+    const fresh = deserializeState(JSON.stringify(createInitialState()));
+    expect(fresh.worked).toBe(false);
+  });
+});

@@ -108,6 +108,7 @@ export interface GameState {
   currentDialogueIndex: number;
   lastMailTime: number;
   lastWorkTime: number;
+  worked: boolean;
   lastFightTime: number;
   donateEndTime: number;
   lastDonateTime: number;
@@ -191,6 +192,7 @@ export function createInitialState(): GameState {
     currentDialogueIndex: 0,
     lastMailTime: 0,
     lastWorkTime: 0,
+    worked: false,
     lastFightTime: 0,
     donateEndTime: 0,
     lastDonateTime: 0,
@@ -290,6 +292,12 @@ export function validateGameValues(state: GameState): number {
   }
 
   let fixes = 0;
+  // Migración v6 → v7: flag `worked` para el paso Trabajar (correo no lo completa).
+  if (typeof state.worked !== 'boolean') {
+    state.worked = state.totalCoffee > 0 || (state.upgrades?.upgrade1?.owned ?? 0) > 0;
+    fixes += 1;
+  }
+
   for (let i = 0; i < scalarKeys.length; i++) {
     if (state[scalarKeys[i]] !== previousScalars[i]) fixes += 1;
   }
@@ -630,6 +638,7 @@ export function work(state: GameState, now = Date.now()): ActionResult {
   state.coffee += earned;
   state.totalCoffee += earned;
   state.lastWorkTime = now;
+  state.worked = true;
   return { ok: true, messages: [`Trabajaste duro. Ganaste ${earned} café.`] };
 }
 
@@ -1496,6 +1505,10 @@ export function deserializeState(jsonString: string): GameState {
   state.currentDungeonKey = null;
   state.currentMonster = null;
   state.currentBoss = null;
+  // Migración v6 → v7: un save sin `worked` lo deriva de café/máquina.
+  if (typeof parsed.worked !== 'boolean') {
+    state.worked = state.totalCoffee > 0 || (state.upgrades?.upgrade1?.owned ?? 0) > 0;
+  }
   validateGameValues(state);
   // §9.1: la vida arranca al máximo al cargar una partida.
   state.playerHealth = getPlayerMaxHealth(state);
