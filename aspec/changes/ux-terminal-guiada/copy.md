@@ -8,7 +8,7 @@ Fuente de verdad de los textos visibles. Ningún texto de este deck se cambia si
 
 - **Voseo rioplatense, consistente:** `vos`, `tenés`, `podés`, `sabés`; imperativos `escribí`, `probá`, `comprá`, `elegí`, `mirá`, `caminá`, `volvé`, `apretá`, `tocá`. Nunca `tú`, `puedes`, `escribe`, `prueba`.
 - **Un solo idioma visible: español.** Los alias en inglés siguen funcionando, pero las instrucciones y los nombres visibles van en español. El inglés aparece solo entre paréntesis en la ayuda (`trabajar (work)`).
-- **Números:** los umbrales y el progreso usan el entero exacto con punto de miles (`3.600`, `8.100`, `(40/3.600)`). No usar la abreviatura `k`/`M` de `formatNumber` para umbrales ni progreso: `3,6 k` no sirve como objetivo. El HUD puede abreviar el café acumulado.
+- **Números:** los umbrales y el progreso usan el entero exacto con punto de miles (`2.400`, `8.100`, `(40/2.400)`). No usar la abreviatura `k`/`M` de `formatNumber` para umbrales ni progreso: `3,6 k` no sirve como objetivo. El HUD puede abreviar el café acumulado.
 - **Placeholders:** `{...}` los interpola Dev. No dejar llaves visibles.
 - **Puntuación:** las oraciones terminan en punto; el objetivo, el HUD y las filas de tabla no llevan punto final.
 - **Emoji:** se mantiene el set actual (`🥅 🛒 ⚔️ ❤️ 💾 🗺️ 🧭 🧱 🔒 ❓ ✍️ ⏳ ✅ ✔ ✖ ★ 🎬 🏆 💀 💥 📧 ☕ 👑`). No agregar emoji nuevos sin actualizar este deck.
@@ -86,13 +86,13 @@ Se muestra **un** objetivo, siempre sobre el prompt, fuera del scrollback. Prece
 
 | ID | Condición | Texto literal |
 |---|---|---|
-| O1-F | `totalCoffee === 0`, desktop | `🥅 Objetivo: 1) Trabajar (0/1) · 2) Comprar la Máquina Verde (10 café) · 3) Juntar 3.600 de café total → Damián` |
+| O1-F | `totalCoffee === 0`, desktop | `🥅 Objetivo: 1) Trabajar (0/1) · 2) Comprar la Máquina Verde (10 café) · 3) Juntar 2.400 de café total → Damián` |
 | O1-C | `totalCoffee === 0`, mobile | `🥅 1/5 Trabajar (0/1) → "work"` |
-| O2-F | falta la máquina, desktop | `🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la Máquina Verde (10 café) · 3) Juntar 3.600 de café total → Damián` |
+| O2-F | falta la máquina, desktop | `🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la Máquina Verde (10 café) · 3) Juntar 2.400 de café total → Damián` |
 | O2-C | falta la máquina, mobile | `🥅 2/5 Comprar la Máquina Verde → "buy machine"` |
-| O3-F | máquina comprada, desktop | `🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la Máquina Verde ✔ · 3) Juntar 3.600 de café total ({total}/3.600) → Damián` |
-| O3-C | máquina comprada, mobile | `🥅 3/5 Juntar 3.600 de café total ({total}/3.600)` |
-| O4-F | jefe disponible, fuera de la mazmorra, desktop | `🥅 Objetivo: 3) Juntar 3.600 de café total ✔ · 4) Explorar la Sala de Reuniones → "explorar sala de reuniones"` |
+| O3-F | máquina comprada, desktop | `🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la Máquina Verde ✔ · 3) Juntar 2.400 de café total ({total}/2.400) → Damián` |
+| O3-C | máquina comprada, mobile | `🥅 3/5 Juntar 2.400 de café total ({total}/2.400)` |
+| O4-F | jefe disponible, fuera de la mazmorra, desktop | `🥅 Objetivo: 3) Juntar 2.400 de café total ✔ · 4) Explorar la Sala de Reuniones → "explorar sala de reuniones"` |
 | O4-C | jefe disponible, fuera de la mazmorra, mobile | `🥅 4/5 Explorar la Sala de Reuniones → "explorar sala de reuniones"` |
 | O5-F | dentro de la Sala de Reuniones, desktop | `🥅 Objetivo: 4) Explorar la Sala de Reuniones ✔ · 5) Derrotar a Damián → "pelear"` |
 | O5-C | dentro de la Sala de Reuniones, mobile | `🥅 5/5 Derrotar a Damián → "pelear"` |
@@ -121,6 +121,21 @@ Notas:
 - No se imprime en el scrollback ni se repite cada tick (`UX-01`).
 - Al cargar una partida, se calcula desde el primer render (`CONTRACT` §1.1).
 - `O9` reemplaza el `🎬 Acto N` actual. `O10`/`O11` reemplazan `describePendingBoss()` y el aviso de `enterDungeon()`, con `explorar` en español.
+
+---
+
+## 3.3 Hitos de CPS
+
+Se acreditan una sola vez por partida al cruzar el total acumulado; un save cargado por encima de un umbral los recibe al entrar.
+
+| ID | Café total | Texto literal |
+|---|---|---|
+| HIT-01 | 100 | `🎁 Hito: +1 CPS.` |
+| HIT-02 | 400 | `🎁 Hito: +1 CPS.` |
+| HIT-03 | 750 | `🎁 Hito: +2 CPS.` |
+| HIT-04 | 1.000 | `🎁 Hito: +2 CPS.` |
+
+Total: **+6 CPS** al llegar a 1.000. No se repiten al volver a chequear ni al recargar.
 
 ---
 
@@ -441,6 +456,17 @@ Notas:
 - `{effects}` usa `+{n} CPS`, `+{n} Carisma`, `+{n} Fuerza`, separados por ` `, en ese orden.
 - `{ratio}` con coma decimal (`5,0`), como hoy.
 
+### 10.1 Recomendación de próxima compra (ECO-01)
+
+| ID | Texto literal |
+|---|---|
+| REC-01 | `💡 Próxima compra: {name} — {cost} café ({effects}). {missing} CPS: {cps} → {cpsNext}. {tail}` |
+
+- `{name}` usa `otra {mejora}` si es la misma que se acaba de comprar.
+- `{missing}` es `Ya te alcanza.` o `Te faltan {n}.`
+- `{tail}`: `Sigue siendo la mejor relación café/punto; el CPS es la vía a {nextGate}.` cuando hay alguna mejora alcanzable; `Es la opción más barata para seguir; el CPS es la vía a {nextGate}.` cuando no.
+- `{nextGate}` es el `spawnAt` del jefe del acto actual: **2.400** en Acto 1, 8.100 en Acto 2, etc. No hardcodear 2.400 en actos posteriores.
+
 ---
 
 ## 11. Persistencia (autosave vs guardar/cargar)
@@ -579,7 +605,7 @@ Notas:
 - [ ] `comprar` sin argumento lista mejoras con costo y si alcanza; nunca `No existe ""`.
 - [ ] Toda compra informa costo, saldo y CPS nuevo.
 - [ ] Toda línea de combate etiqueta vida propia y del enemigo; todo contraataque se narra.
-- [ ] El objetivo muestra progreso exacto (`40/3.600`, no `3,6 k`) y no repite líneas en reposo.
+- [ ] El objetivo muestra progreso exacto (`40/2.400`, no `3,6 k`) y no repite líneas en reposo.
 - [ ] El HUD muestra vida siempre, también en mobile.
 - [ ] La ayuda separa “Disponible ahora” de “Próximamente” y explica CPS, Total, ★ y café/punto.
 - [ ] `guardar`/`cargar` explican el autoguardado y no prometen un punto de restauración separado.
