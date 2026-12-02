@@ -733,6 +733,17 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     expect(text).not.toContain('Sigue siendo la mejor relación');
   });
 
+  it('en Acto 2 la recomendación usa el gate del jefe (8.100)', () => {
+    const state = createInitialState();
+    state.totalCoffee = 9000;
+    state.coffee = 1000;
+    state.defeatedBosses.push('Damián Rebelde');
+    const out = runCommand(state, 'buy machine', ctx());
+    const text = out.messages.join('\n');
+    expect(text).toContain('8.100');
+    expect(text).not.toContain('2.400');
+  });
+
   it('tras comprar la máquina recomienda la próxima mejora y el camino a 2.400', () => {
     const state = createInitialState();
     state.coffee = 100;
