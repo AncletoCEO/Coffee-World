@@ -101,7 +101,20 @@ jobs:
             echo "::warning::Chrome no disponible en el runner; se omite el browser smoke."
             exit 0
           fi
-          BROWSER_PATH="$CHROME" node e2e/browser-smoke.mjs --full
+          # Chrome en CI puede tardar/crashear al arrancar; reintentamos el smoke.
+          attempt=1
+          while true; do
+            if BROWSER_PATH="$CHROME" node e2e/browser-smoke.mjs --full; then
+              exit 0
+            fi
+            if [ "$attempt" -ge 3 ]; then
+              echo "::error::El browser smoke falló 3 veces."
+              exit 1
+            fi
+            attempt=$((attempt + 1))
+            echo "Reintento $attempt del browser smoke..."
+            sleep 5
+          done
 
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
