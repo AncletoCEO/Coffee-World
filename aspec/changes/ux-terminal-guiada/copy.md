@@ -86,13 +86,13 @@ Se muestra **un** objetivo, siempre sobre el prompt, fuera del scrollback. Prece
 
 | ID | Condición | Texto literal |
 |---|---|---|
-| O1-F | `totalCoffee === 0`, desktop | `🥅 Objetivo: 1) Trabajar (0/1) · 2) Comprar la Máquina Verde (10 café) · 3) Juntar 3.600 café → Damián` |
+| O1-F | `totalCoffee === 0`, desktop | `🥅 Objetivo: 1) Trabajar (0/1) · 2) Comprar la Máquina Verde (10 café) · 3) Juntar 3.600 de café total → Damián` |
 | O1-C | `totalCoffee === 0`, mobile | `🥅 1/5 Trabajar (0/1) → "work"` |
-| O2-F | falta la máquina, desktop | `🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la Máquina Verde (10 café) · 3) Juntar 3.600 café → Damián` |
+| O2-F | falta la máquina, desktop | `🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la Máquina Verde (10 café) · 3) Juntar 3.600 de café total → Damián` |
 | O2-C | falta la máquina, mobile | `🥅 2/5 Comprar la Máquina Verde → "buy machine"` |
-| O3-F | máquina comprada, desktop | `🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la Máquina Verde ✔ · 3) Juntar 3.600 café ({total}/3.600) → Damián` |
-| O3-C | máquina comprada, mobile | `🥅 3/5 Juntar 3.600 café ({total}/3.600)` |
-| O4-F | jefe disponible, fuera de la mazmorra, desktop | `🥅 Objetivo: 3) Juntar 3.600 café ✔ · 4) Explorar la Sala de Reuniones → "explorar sala de reuniones"` |
+| O3-F | máquina comprada, desktop | `🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la Máquina Verde ✔ · 3) Juntar 3.600 de café total ({total}/3.600) → Damián` |
+| O3-C | máquina comprada, mobile | `🥅 3/5 Juntar 3.600 de café total ({total}/3.600)` |
+| O4-F | jefe disponible, fuera de la mazmorra, desktop | `🥅 Objetivo: 3) Juntar 3.600 de café total ✔ · 4) Explorar la Sala de Reuniones → "explorar sala de reuniones"` |
 | O4-C | jefe disponible, fuera de la mazmorra, mobile | `🥅 4/5 Explorar la Sala de Reuniones → "explorar sala de reuniones"` |
 | O5-F | dentro de la Sala de Reuniones, desktop | `🥅 Objetivo: 4) Explorar la Sala de Reuniones ✔ · 5) Derrotar a Damián → "pelear"` |
 | O5-C | dentro de la Sala de Reuniones, mobile | `🥅 5/5 Derrotar a Damián → "pelear"` |
