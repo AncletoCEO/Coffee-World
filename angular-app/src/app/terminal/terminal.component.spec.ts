@@ -319,6 +319,97 @@ describe('TerminalComponent', () => {
     });
   });
 
+  describe('a11y y mobile', () => {
+    it('el HUD mobile muestra "❤️ Vida: x/y"', () => {
+      const component = fixture.componentInstance as unknown as {
+        isCompact: { set(value: boolean): void };
+      };
+      component.isCompact.set(true);
+      fixture.detectChanges();
+
+      const text = (fixture.nativeElement as HTMLElement).querySelector('.status-bar')?.textContent ?? '';
+      expect(text).toContain('❤️ Vida:');
+    });
+
+    it('en mobile usa el placeholder corto completo', () => {
+      const component = fixture.componentInstance as unknown as {
+        isCompact: { set(value: boolean): void };
+      };
+      component.isCompact.set(true);
+      fixture.detectChanges();
+
+      expect(input.placeholder).toBe('escribí un comando');
+    });
+
+    it('la región viva no repite el eco ">" del comando', async () => {
+      await submitCommand('status');
+      const live = (fixture.nativeElement as HTMLElement).querySelector('.visually-hidden') as HTMLElement;
+      expect(live.textContent?.startsWith('>')).toBe(false);
+      expect((live.textContent ?? '').length).toBeGreaterThan(0);
+    });
+
+    it('tras trabajar el indicador pasa a ⏳ de inmediato', async () => {
+      await submitCommand('work');
+      const hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
+      expect(hint.textContent).toContain('⏳ Trabajo en');
+    });
+
+    it('muestra el indicador de pelea solo con enemigo activo (CD-07/08)', () => {
+      const stateService = TestBed.inject(GameStateService);
+      const monster = { name: 'Actitud Tóxica', health: 10, maxHealth: 10, reward: 0, x: 1, y: 1 };
+      const hintText = () =>
+        ((fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement).textContent ?? '';
+
+      stateService.setState({ ...engine.state, inDungeon: true, currentMonster: null, currentBoss: null });
+      fixture.detectChanges();
+      expect(hintText()).not.toContain('Pelea');
+
+      stateService.setState({ ...engine.state, inDungeon: true, currentMonster: monster, currentBoss: null, lastFightTime: 0 });
+      fixture.detectChanges();
+      expect(hintText()).toContain('✅ Pelear listo');
+
+      stateService.setState({ ...engine.state, inDungeon: true, currentMonster: monster, currentBoss: null, lastFightTime: Date.now() - 200 });
+      fixture.detectChanges();
+      expect(hintText()).toContain('⏳ Pelea en');
+    });
+
+    it('muestra indicadores de cooldown junto al prompt', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({ ...engine.state, lastWorkTime: 0 });
+      fixture.detectChanges();
+      let hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
+      expect(hint.textContent).toContain('✅ Trabajo listo');
+
+      stateService.setState({ ...engine.state, lastWorkTime: Date.now() - 1000 });
+      fixture.detectChanges();
+      hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
+      expect(hint.textContent).toContain('⏳ Trabajo en');
+    });
+
+    it('solo muestra el indicador de pelea si hay enemigo activo', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        inDungeon: true,
+        currentMonster: null,
+        currentBoss: null
+      });
+      fixture.detectChanges();
+      let hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
+      expect(hint.textContent).not.toContain('Pelea');
+
+      stateService.setState({
+        ...engine.state,
+        inDungeon: true,
+        currentBoss: null,
+        currentMonster: { name: 'Actitud Tóxica', health: 100, reward: 20, x: 1, y: 2, maxHealth: 100 }
+      });
+      fixture.detectChanges();
+      hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
+      expect(hint.textContent).toContain('Pelea');
+    });
+  });
+
   describe('autoscroll condicional', () => {
     it('no arrastra el scroll si el jugador está leyendo arriba', async () => {
       await Promise.resolve();

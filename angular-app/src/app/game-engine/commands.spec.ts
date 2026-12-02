@@ -715,6 +715,17 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     expect(save).toContain('Autoguardado: el juego guarda solo cada 15 segundos');
   });
 
+  it('ECO-01 sin mejoras alcanzables elige la más barata y no promete mejor relación', () => {
+    const state = createInitialState();
+    state.coffee = 10;
+    state.totalCoffee = 10;
+    const out = runCommand(state, 'buy machine', ctx());
+    const text = out.messages.join('\n');
+    expect(text).toContain('Próxima compra');
+    expect(text).toContain('Es la opción más barata para seguir');
+    expect(text).not.toContain('Sigue siendo la mejor relación');
+  });
+
   it('tras comprar la máquina recomienda la próxima mejora y el camino a 3.600', () => {
     const state = createInitialState();
     state.coffee = 100;

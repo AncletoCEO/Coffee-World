@@ -144,8 +144,16 @@
 .prompt-hint-row {
   flex: 0 0 auto;
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: 8px;
   padding-top: 4px;
+}
+
+.cooldown-hint {
+  color: #7fd67f;
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .completion-hint {
@@ -209,6 +217,25 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+@media (max-width: 639px) {
+  /* A11Y-02: libera ancho para que el placeholder entre completo a 16 px.
+     El label sigue en el DOM para lectores de pantalla. */
+  .prompt-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* El input mantiene 16 px para evitar el zoom de iOS; el placeholder
+     se achica lo justo para entrar completo. */
+  .prompt-input::placeholder {
+    font-size: 14px;
+  }
 }
 
 @media (max-width: 640px), (pointer: coarse) {

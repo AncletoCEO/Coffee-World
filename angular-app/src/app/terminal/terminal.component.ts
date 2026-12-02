@@ -20,7 +20,12 @@ import {
   getRequiredFridayPoints,
   getThursdayClock
 } from '../game-engine/game-engine';
-import { actByNumber } from '../game-engine/content';
+import {
+  FIGHT_COOLDOWN_BOSS_MS,
+  FIGHT_COOLDOWN_MONSTER_MS,
+  WORK_COOLDOWN_MS,
+  actByNumber
+} from '../game-engine/content';
 import { Suggestion, suggestCommands, suggestCommandsWithOverflow } from './completions';
 import { formatMultiplier, formatNumber } from './format';
 import { classifyLine } from './line-format';
@@ -78,7 +83,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
 
     if (this.isCompact()) {
       const lines = [
-        `Café: ${coffee} · CPS: ${formatNumber(effectiveCps)} · ❤️ ${hp}`,
+        `Café: ${coffee} · CPS: ${formatNumber(effectiveCps)} · ❤️ Vida: ${hp}`,
         `Acto ${act}: ${actByNumber(act).name} (${progress}%)`
       ];
       if (state.thursdayModeUnlocked) {
@@ -114,9 +119,34 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.engine.log().slice(-VISIBLE_LOG_LIMIT)
   );
 
+  // A11Y-01: la región viva anuncia solo la salida, nunca el eco `>` del comando.
   protected readonly lastLine = computed(() => {
     const lines = this.visibleLines();
-    return lines.length ? lines[lines.length - 1] : '';
+    for (let index = lines.length - 1; index >= 0; index--) {
+      if (!lines[index].startsWith('>')) return lines[index];
+    }
+    return '';
+  });
+
+  // UX-06 / CD-02/03/07/08: indicadores vivos junto al prompt.
+  protected readonly cooldownHints = computed(() => {
+    this.clockTick();
+    const state = this.engine.state;
+    const now = Date.now();
+    const workRemaining = WORK_COOLDOWN_MS - (now - state.lastWorkTime);
+    const hints = [
+      workRemaining > 0
+        ? `⏳ Trabajo en ${Math.ceil(workRemaining / 1000)}s`
+        : '✅ Trabajo listo'
+    ];
+    if (state.currentMonster || state.currentBoss) {
+      const cooldown = state.currentBoss ? FIGHT_COOLDOWN_BOSS_MS : FIGHT_COOLDOWN_MONSTER_MS;
+      const fightRemaining = cooldown - (now - state.lastFightTime);
+      hints.push(fightRemaining > 0
+        ? `⏳ Pelea en ${Math.ceil(fightRemaining / 1000)}s`
+        : '✅ Pelear listo');
+    }
+    return hints.join(' · ');
   });
 
   private readonly suggestionNavigation = signal<SuggestionNavigation | null>(null);
@@ -139,6 +169,8 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   @ViewChild('scrollback') private scrollback?: ElementRef<HTMLElement>;
   @ViewChild('cliInput') private cliInput?: ElementRef<HTMLInputElement>;
 
+  private readonly clockTick = signal(0);
+  private clockTimer: ReturnType<typeof setInterval> | null = null;
   private readonly history: string[] = [];
   private historyIndex = -1;
   private draft = '';
@@ -156,10 +188,16 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     this.engine.start();
+    // UX-06: los indicadores ⏳/✅ se refrescan varias veces por segundo, no al tick de 1 s.
+    this.clockTimer = setInterval(() => this.clockTick.update(value => value + 1), 250);
     this.scrollToBottom();
   }
 
   ngOnDestroy(): void {
+    if (this.clockTimer !== null) {
+      clearInterval(this.clockTimer);
+      this.clockTimer = null;
+    }
     this.compactMedia?.removeEventListener('change', this.onCompactChange);
     this.touchMedia?.removeEventListener('change', this.onTouchChange);
     this.engine.stop();
@@ -221,6 +259,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.rememberCommand(value);
     this.engine.pushLog([`> ${value}`]);
     this.runCommand(value);
+    this.clockTick.update(value => value + 1);
     this.command.set('');
     this.historyIndex = -1;
     this.draft = '';
