@@ -6,9 +6,21 @@ Juego incremental basado en la idea de [Candy Box 2](https://github.com/candybox
 
 ## Empezar
 
-Escribí `trabajar` (o `work`) dos veces, comprá tu primera máquina con `comprar maquina` (o `buy machine`) y mirá el estado con `estado` (o `status`). `ayuda` (o `help`) muestra el onboarding y el catálogo completo; `ayuda comprar` explica un comando puntual.
+Escribí `trabajar` (o `work`) **una vez**, comprá tu primera máquina con `comprar maquina` (o `buy machine`) y mirá el estado con `estado` (o `status`). El **objetivo persistente** sobre el prompt te marca el paso siguiente y el progreso; `ayuda` (o `help`) abre la ayuda por capas y `ayuda comprar` explica un comando puntual. Mientras escribís, las sugerencias muestran comandos válidos y `Tab` completa.
 
 El primer jefe aparece a los **3.600 de café total**. La historia se imprime sola al cruzar cada umbral; `historia` (o `story`) y `historia N` permiten releer los diálogos desbloqueados.
+
+## Experiencia de terminal
+
+- **Objetivo persistente:** sobre el prompt, con el paso actual, los completados y el progreso exacto (`21/3.600`), el próximo jefe y su mazmorra. Se actualiza solo y no inunda el scrollback.
+- **Sugerencias contextuales:** al escribir aparecen solo los comandos válidos para el acto/estado, con una descripción. `Tab` completa, las flechas recorren y el clic **solo rellena el input**, nunca ejecuta. En mobile el hint dice `Tocá para completar`.
+- **Ayuda por capas:** `ayuda` separa `Empezar acá`, `Disponible ahora`, `Próximamente` y un `Glosario` (CPS, Café disponible, Total juntado, carisma, fuerza, acto, café/punto y ★).
+- **HUD en vivo:** café, CPS, vida y acto; en mobile ocupa dos líneas y el label del prompt se oculta visualmente (sigue disponible para lectores de pantalla).
+- **Cooldowns junto al prompt:** `⏳ Trabajo en 4s` / `⏳ Pelea en 1s` mientras corren, y `✅ Trabajo listo` / `✅ Pelear listo` cuando la acción está disponible. En pelea, el indicador solo aparece con un enemigo activo.
+- **Autosave:** guardado automático cada 15 s y al cerrar la pestaña; `guardar` fuerza el guardado del mismo slot y `cargar` recarga el último.
+- **Combate legible:** cada golpe muestra `Vos {vida}/{máx} · {enemigo} {vida}/{máx}`; el contraataque se narra y la vida se ve también en el HUD.
+- **Mobile 390×844:** objetivo compacto, placeholder completo, sugerencias tappables y sin scroll horizontal.
+- **ES / EN:** los alias en inglés siguen funcionando; la interfaz y las instrucciones visibles usan español.
 
 ## Comandos (ES / EN)
 
@@ -96,11 +108,11 @@ Una run son **5 eventos fijos** con dos opciones: **arriesgar** o **cubrirte**. 
 
 ### Persistencia
 
-La partida se guarda en `localStorage`: autoguardado cada 15 s y guardado explícito con `save`/`guardar`. `load`/`cargar` restaura la última partida y `reset confirm`/`reiniciar confirmar` borra todo. El esquema está versionado (`SAVE_VERSION`) y migra saves anteriores.
+La partida se guarda en `localStorage`: autoguardado cada 15 s y al cerrar la pestaña, más guardado explícito con `guardar`/`save`. Hay un solo slot: `guardar` fuerza el guardado y `cargar`/`load` recarga el último. `reiniciar confirmar` (o `reset confirm`) borra todo. El esquema está versionado (`SAVE_VERSION`) y migra saves anteriores.
 
 ## Arquitectura
 
-- **UI canónica**: Angular (`angular-app/`), una terminal con scrollback, prompt, autocompletado, historial y HUD en vivo.
+- **UI canónica**: Angular (`angular-app/`), una terminal con scrollback, objetivo persistente, sugerencias contextuales, prompt, historial y HUD en vivo.
 - **Motor único (fuente de verdad)**: TypeScript puro en `angular-app/src/app/game-engine/`:
   - `content.ts` — actos, mejoras, jefes, mazmorras, diálogos, eventos del Jueves, roguelike, logros y constantes.
   - `game-engine.ts` — reglas puras (sin DOM): progresión, compras, producción, combate, offline, Feliz Jueves, roguelike, serialización y migraciones.
@@ -128,13 +140,13 @@ npm start
 ### Tests
 
 ```bash
-npm test              # motor: 156 tests (Vitest, sin Angular)
-npm run test:angular  # Angular: 61 tests
-npm run test:e2e      # E2E: 22 tests (harness headless)
+npm test              # motor (Vitest, sin Angular)
+npm run test:angular  # Angular
+npm run test:e2e      # E2E (harness headless, sin navegador real)
 npm run coverage      # cobertura del motor
 ```
 
-Total: **239 tests** (156 + 61 + 22).
+Los conteos exactos salen de la salida de cada suite. El CI corre los tres bloques antes de construir.
 
 ### Build
 
@@ -144,7 +156,7 @@ npm run build
 # salida: angular-app/dist/angular-app/browser
 ```
 
-El `baseHref` relativo (`./`) está configurado en `angular.json` para el subpath `/Coffee-World/`. El bundle inicial ronda los **241 kB**.
+El `baseHref` relativo (`./`) está configurado en `angular.json` para el subpath `/Coffee-World/`. El bundle inicial ronda los **246 kB**.
 
 Para servir el build como en producción:
 
@@ -156,15 +168,15 @@ npx http-server angular-app/dist/angular-app/browser -p 8080
 
 El deploy es automático desde `main` con `.github/workflows/deploy-pages.yml`:
 
-1. Corre los tests del motor, los de Angular y los E2E (si algo falla, no publica).
-2. Construye `angular-app/dist/angular-app/browser`.
+1. Corre `npm test`, `npm run test:angular` y `npm run test:e2e` (si algo falla, no publica).
+2. Construye `angular-app/dist/angular-app/browser` y extrae el `main-*.js`.
 3. Publica en GitHub Pages y espera el estado `built`.
-4. Corre el smoke test de la URL pública y del bundle.
+4. Corre el smoke test de la URL pública y del bundle con `npm run verify:deploy`.
 
 Requisitos de Pages: **Source = GitHub Actions** (no legacy). Para verificar un deploy ya publicado:
 
 ```bash
-npm run verify:deploy -- --base-url https://ancletoceo.github.io/Coffee-World/
+npm run verify:deploy -- --base-url https://ancletoceo.github.io/Coffee-World/ --bundle main-<HASH>.js
 ```
 
 `auto-version.yml` actualiza la versión del paquete en `main` después de cada release.
