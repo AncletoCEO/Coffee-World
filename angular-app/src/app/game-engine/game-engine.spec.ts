@@ -4,6 +4,7 @@ import {
   calculateEffectiveCPS,
   checkAchievements,
   checkThursdayUnlock,
+  checkCpsMilestones,
   completeThursday,
   createInitialState,
   deserializeState,
@@ -159,13 +160,13 @@ describe('Progresión (Fase 1)', () => {
 });
 
 describe('Spawns y guion (design §5.1)', () => {
-  it('cada jefe aparece 400 de café antes del fin de su acto', () => {
-    expect(INITIAL_BOSSES.map(boss => boss.spawnAt)).toEqual([3600, 8100, 17100, 27100, 47100, 47500]);
+  it('los jefes aparecen en los umbrales esperados', () => {
+    expect(INITIAL_BOSSES.map(boss => boss.spawnAt)).toEqual([2400, 8100, 17100, 27100, 47100, 47500]);
   });
 
   it('cada acto anuncia a su jefe en el umbral de spawn con displayName y alias', () => {
     const expected = [
-      { title: 'Boss del Acto 1: Damián Rebelde', threshold: 3600, place: 'Sala de Reuniones', alias: 'sala de reuniones' },
+      { title: 'Boss del Acto 1: Damián Rebelde', threshold: 2400, place: 'Sala de Reuniones', alias: 'sala de reuniones' },
       { title: 'Boss del Acto 2: Crisis de Arganaraz', threshold: 8100, place: 'Cafetería Oscura', alias: 'cafetería oscura' },
       { title: 'Boss del Acto 3: Minion de Lucía', threshold: 17100, place: 'Casa de Damián', alias: 'casa de damián' },
       { title: 'Boss del Acto 4: Sonrisa Inquebrantable', threshold: 27100, place: 'Bodega Secreta', alias: 'bodega secreta' },
@@ -1864,5 +1865,58 @@ describe('Iteración 1 Review: flag worked', () => {
   it('un estado nuevo sin café no cuenta Trabajar', () => {
     const fresh = deserializeState(JSON.stringify(createInitialState()));
     expect(fresh.worked).toBe(false);
+  });
+});
+
+describe('Iteración 2: hitos de CPS', () => {
+  it('aplica +1/+1/+2/+2 al cruzar 100/400/750/1.000', () => {
+    const state = createInitialState();
+    expect(checkCpsMilestones(state)).toEqual([]);
+
+    state.totalCoffee = 100;
+    expect(checkCpsMilestones(state)).toEqual(['🎁 Hito: +1 CPS.']);
+    expect(state.cps).toBe(1);
+
+    state.totalCoffee = 400;
+    expect(checkCpsMilestones(state)).toEqual(['🎁 Hito: +1 CPS.']);
+    expect(state.cps).toBe(2);
+
+    state.totalCoffee = 750;
+    expect(checkCpsMilestones(state)).toEqual(['🎁 Hito: +2 CPS.']);
+    expect(state.cps).toBe(4);
+
+    state.totalCoffee = 1000;
+    expect(checkCpsMilestones(state)).toEqual(['🎁 Hito: +2 CPS.']);
+    expect(state.cps).toBe(6);
+  });
+
+  it('no repite hitos al volver a chequear', () => {
+    const state = createInitialState();
+    state.totalCoffee = 1000;
+    checkCpsMilestones(state);
+    const cps = state.cps;
+    expect(checkCpsMilestones(state)).toEqual([]);
+    expect(state.cps).toBe(cps);
+  });
+
+  it('un save cargado por encima recibe todos los hitos una vez', () => {
+    const state = createInitialState();
+    state.totalCoffee = 1200;
+    state.cps = 0;
+    state.cpsMilestones = 0;
+    expect(checkCpsMilestones(state)).toEqual([
+      '🎁 Hito: +1 CPS.',
+      '🎁 Hito: +1 CPS.',
+      '🎁 Hito: +2 CPS.',
+      '🎁 Hito: +2 CPS.'
+    ]);
+    expect(state.cps).toBe(6);
+  });
+
+  it('el CPS efectivo incluye los hitos', () => {
+    const state = createInitialState();
+    state.totalCoffee = 1000;
+    checkCpsMilestones(state);
+    expect(calculateEffectiveCPS(state)).toBeGreaterThanOrEqual(6);
   });
 });

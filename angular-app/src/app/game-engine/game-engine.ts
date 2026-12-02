@@ -109,6 +109,7 @@ export interface GameState {
   lastMailTime: number;
   lastWorkTime: number;
   worked: boolean;
+  cpsMilestones: number;
   lastFightTime: number;
   donateEndTime: number;
   lastDonateTime: number;
@@ -193,6 +194,7 @@ export function createInitialState(): GameState {
     lastMailTime: 0,
     lastWorkTime: 0,
     worked: false,
+    cpsMilestones: 0,
     lastFightTime: 0,
     donateEndTime: 0,
     lastDonateTime: 0,
@@ -242,7 +244,7 @@ export function validateGameValues(state: GameState): number {
     'currentDialogueIndex', 'thursdayTime', 'buenFindePoints', 'fridayLevel',
     'fridayEndTime', 'roguelikeRuns', 'nextRunMultiplier', 'roguelikeWins',
     'roguelikeDefeats', 'roguelikeRetired', 'roguelikeScore', 'roguelikeResource',
-    'roguelikeEventIndex', 'roguelikeCooldownUntil', 'playerHealth', 'lastSeen'
+    'roguelikeEventIndex', 'roguelikeCooldownUntil', 'playerHealth', 'lastSeen', 'cpsMilestones'
   ] as const;
   const previousScalars = scalarKeys.map(key => state[key]);
 
@@ -280,6 +282,7 @@ export function validateGameValues(state: GameState): number {
   state.roguelikeEventIndex = Math.min(normalizeInteger(state.roguelikeEventIndex), ROGUE_EVENTS);
   state.roguelikeCooldownUntil = normalizeInteger(state.roguelikeCooldownUntil);
   state.nextRunMultiplier = 1.0; // deprecado (§3.3)
+  state.cpsMilestones = normalizeInteger(state.cpsMilestones);
   // Migración v2..v5 → v6 (§9.1): sin `playerHealth` el jugador arranca con la vida máxima.
   const maxHealth = getPlayerMaxHealth(state);
   state.playerHealth = Math.min(Math.max(normalizeInteger(state.playerHealth, maxHealth), 1), maxHealth);
@@ -521,6 +524,28 @@ export function calculateEffectiveCPS(state: GameState, now = Date.now()): numbe
   if (now < state.donateEndTime) effective *= 1 + DONATE_CPS_BONUS;
   effective *= getCpsMultiplier(state);
   return effective;
+}
+
+const CPS_MILESTONES: readonly { total: number; bonus: number }[] = [
+  { total: 100, bonus: 1 },
+  { total: 400, bonus: 1 },
+  { total: 750, bonus: 2 },
+  { total: 1000, bonus: 2 }
+];
+
+// Hitos de CPS derivados de totalCoffee; se aplican una sola vez y un save
+// cargado por encima de un umbral los recibe al entrar.
+export function checkCpsMilestones(state: GameState): string[] {
+  let count = Math.min(normalizeInteger(state.cpsMilestones), CPS_MILESTONES.length);
+  const messages: string[] = [];
+  while (count < CPS_MILESTONES.length && state.totalCoffee >= CPS_MILESTONES[count].total) {
+    const bonus = CPS_MILESTONES[count].bonus;
+    state.cps += bonus;
+    count += 1;
+    messages.push(`🎁 Hito: +${bonus} CPS.`);
+  }
+  state.cpsMilestones = count;
+  return messages;
 }
 
 export function produceCoffee(state: GameState, now = Date.now()): number {

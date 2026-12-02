@@ -522,9 +522,11 @@ function recommendNextUpgrade(state: GameState, boughtName: string): string | un
   const name = pick.upgrade.name === boughtName ? `otra ${pick.upgrade.name}` : pick.upgrade.name;
   const missing = Math.max(0, Math.ceil(pick.cost - state.coffee));
   const missingText = missing > 0 ? `Te faltan ${formatExact(missing)}.` : 'Ya te alcanza.';
+  const act = getCurrentAct(state);
+  const nextGate = state.bosses.find(boss => boss.act === act)?.spawnAt ?? 2400;
   const tail = affordable.length
-    ? 'Sigue siendo la mejor relación café/punto; el CPS es la vía a 3.600.'
-    : 'Es la opción más barata para seguir; el CPS es la vía a 3.600.';
+    ? `Sigue siendo la mejor relación café/punto; el CPS es la vía a ${formatExact(nextGate)}.`
+    : `Es la opción más barata para seguir; el CPS es la vía a ${formatExact(nextGate)}.`;
   const cpsText = pick.upgrade.cpsIncrease
     ? ` CPS: ${formatExact(state.cps)} → ${formatExact(state.cps + pick.upgrade.cpsIncrease)}.`
     : '';

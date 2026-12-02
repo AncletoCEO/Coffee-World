@@ -54,6 +54,8 @@ export function buildObjective(state: GameState): ObjectiveView {
     const dungeonName = dungeon?.displayName ?? 'Sala de Reuniones';
     const alias = dungeon ? getDungeonAlias(dungeon) : 'sala de reuniones';
     const bossShort = boss?.name.split(' ')[0] ?? 'Damián';
+    const gate = boss?.spawnAt ?? 2400;
+    const gateText = formatGoal(gate);
 
     if (!worked) {
       return objective('🥅 1/5 Trabajar (0/1) → "work"');
@@ -61,8 +63,8 @@ export function buildObjective(state: GameState): ObjectiveView {
     if (!machineOwned) {
       return objective(`🥅 2/5 Comprar la ${machineName} → "buy machine"`);
     }
-    if (state.totalCoffee < 3600) {
-      return objective(`🥅 3/5 Juntar 3.600 de café total (${total}/3.600)`);
+    if (state.totalCoffee < gate) {
+      return objective(`🥅 3/5 Juntar ${gateText} de café total (${total}/${gateText})`);
     }
     if (state.inDungeon) {
       return objective(`🥅 5/5 Derrotar a ${bossShort} → "pelear"`);

@@ -17,7 +17,7 @@ function withMachine(state: GameState): GameState {
 }
 
 describe('buildObjective', () => {
-  it('O1: arranca con trabajar, comprar la máquina y juntar 3.600', () => {
+  it('O1: arranca con trabajar, comprar la máquina y juntar 2.400', () => {
     const view = buildObjective(initialState());
 
     expect(view.desktop).toBe('🥅 1/5 Trabajar (0/1) → "work"');
@@ -42,13 +42,13 @@ describe('buildObjective', () => {
 
     const view = buildObjective(state);
 
-    expect(view.desktop).toBe('🥅 3/5 Juntar 3.600 de café total (40/3.600)');
+    expect(view.desktop).toBe('🥅 3/5 Juntar 2.400 de café total (40/2.400)');
     expect(view.mobile).toBe(view.desktop);
   });
 
   it('O4: con el jefe disponible y fuera de la mazmorra', () => {
     const state = withMachine(initialState());
-    state.totalCoffee = 3600;
+    state.totalCoffee = 2400;
 
     const view = buildObjective(state);
 
@@ -60,7 +60,7 @@ describe('buildObjective', () => {
 
   it('O5: dentro de la mazmorra del acto 1', () => {
     const state = withMachine(initialState());
-    state.totalCoffee = 3600;
+    state.totalCoffee = 2400;
     state.inDungeon = true;
 
     const view = buildObjective(state);
@@ -142,7 +142,7 @@ describe('post-jefe en la mazmorra del jefe derrotado', () => {
 
 describe('formatGoal', () => {
   it('usa punto como separador de miles y no abrevia', () => {
-    expect(formatGoal(3600)).toBe('3.600');
+    expect(formatGoal(2400)).toBe('2.400');
     expect(formatGoal(17_100)).toBe('17.100');
     expect(formatGoal(40)).toBe('40');
   });
@@ -151,7 +151,7 @@ describe('formatGoal', () => {
 describe('post-jefe', () => {
   it('dentro de la mazmorra con el jefe derrotado pide salir para curarse', () => {
     const state = withMachine(initialState());
-    state.totalCoffee = 3600;
+    state.totalCoffee = 2400;
     state.inDungeon = true;
     state.currentDungeonKey = 'salaReuniones';
     state.defeatedBosses.push('Damián Rebelde');
