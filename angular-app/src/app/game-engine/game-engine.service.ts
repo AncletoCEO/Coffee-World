@@ -168,8 +168,9 @@ export class GameEngineService implements OnDestroy {
     this.pushLog([
       "Bienvenido a Ancleto's Coffee World.",
       'Sos el nuevo barista del imperio y el café no se hace solo.',
-      'Escribí "work" para ganar 20 café. Con 10 comprás tu primera máquina: "buy machine".',
-      'Escribí "help" (o "ayuda") cuando quieras el listado completo.'
+      'Para arrancar, escribí "work" y ganá 20 café.',
+      'Con 10 café comprás la Máquina Verde: escribí "buy machine" y el café se junta solo.',
+      'Escribí "help" (o "ayuda") cuando quieras ver todos los comandos.'
     ]);
   }
 

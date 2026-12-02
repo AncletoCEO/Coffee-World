@@ -107,7 +107,7 @@ describe('GameEngineService', () => {
   it('no imprime el objetivo en el scrollback al arrancar', () => {
     expect(service.log().some(line => line.includes('Primer objetivo'))).toBe(false);
     expect(service.log().some(line => line.includes('🥅'))).toBe(false);
-    expect(service.log()).toContain('Escribí "work" para ganar 20 café. Con 10 comprás tu primera máquina: "buy machine".');
+    expect(service.log()).toContain('Para arrancar, escribí "work" y ganá 20 café.');
   });
 
   it('reset confirm imprime un solo mensaje de reset', () => {
@@ -143,8 +143,9 @@ describe('GameEngineService — onboarding (§4.6)', () => {
     expect(service.log()).toEqual([
       "Bienvenido a Ancleto's Coffee World.",
       'Sos el nuevo barista del imperio y el café no se hace solo.',
-      'Escribí "work" para ganar 20 café. Con 10 comprás tu primera máquina: "buy machine".',
-      'Escribí "help" (o "ayuda") cuando quieras el listado completo.'
+      'Para arrancar, escribí "work" y ganá 20 café.',
+      'Con 10 café comprás la Máquina Verde: escribí "buy machine" y el café se junta solo.',
+      'Escribí "help" (o "ayuda") cuando quieras ver todos los comandos.'
     ]);
   });
 
