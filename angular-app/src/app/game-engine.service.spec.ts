@@ -258,3 +258,21 @@ describe('GameEngineService — tip de preparación', () => {
     engine.stop();
   });
 });
+
+describe('GameEngineService — tip en save cargado', () => {
+  it('anuncia el tip si el save ya tiene el jefe pendiente', () => {
+    localStorage.clear();
+    const saved = createInitialState();
+    saved.totalCoffee = 2400;
+    saved.cpsMilestones = 4;
+    saved.lastSeen = Date.now();
+    localStorage.setItem('coffee-world-state', serializeState(saved));
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    engine.tick(100000);
+    expect(engine.log().join('\n')).toContain('Tip: subí Carisma/Fuerza');
+    engine.stop();
+  });
+});

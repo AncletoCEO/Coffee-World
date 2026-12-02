@@ -162,7 +162,8 @@ export class GameEngineService implements OnDestroy {
 
   private syncNarrationTrackers(): void {
     this.lastAct = getCurrentAct(this.state);
-    this.lastBossName = getPendingBoss(this.state)?.name ?? null;
+    // Un save cargado con jefe pendiente vuelve a anunciarlo (y su tip) al primer tick.
+    this.lastBossName = this.state.currentBoss?.name ?? null;
   }
 
   // §9.2: al arrancar se acredita la producción del tiempo ausente (tope 8 h).

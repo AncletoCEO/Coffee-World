@@ -44,14 +44,15 @@ describe('CLI commands (Fase 5)', () => {
     expect(out.messages.join(' ')).not.toContain('Compraste');
   });
 
-  it('buy sin argumento lista mejoras con costo y alcanzabilidad', () => {
+  it('buy sin argumento usa el catálogo agrupado', () => {
     const state = createInitialState();
     state.coffee = 50;
     const out = runCommand(state, 'buy', ctx());
     const text = out.messages.join('\n');
     expect(text).toContain('Máquina Verde');
     expect(text).toContain('10 café');
-    expect(text).toMatch(/✔ alcanza|✖ faltan/);
+    expect(text).toContain('Alcanza ahora:');
+    expect(text).toContain('Próxima:');
     expect(text).toContain('comprar maquina');
     expect(text).not.toContain('No existe ""');
   });
@@ -888,6 +889,7 @@ describe('Iteración 2 quick wins', () => {
     state.coffee = 1000;
     const text = runCommand(state, 'buy machine', ctx()).messages.join('\n');
     expect(text).toContain('⚔️ Para Damián Rebelde');
+    expect(text).not.toContain('⚔️ Para Damián Rebelde: Máquina Verde');
   });
 });
 
