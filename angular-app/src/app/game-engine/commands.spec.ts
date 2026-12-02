@@ -89,6 +89,11 @@ describe('CLI commands (Fase 5)', () => {
     expect(text).toMatch(/⚔️ Atacás a Damián Rebelde: -\d+ HP\. Vos \d+\/\d+ · Damián Rebelde/);
     expect(text).toContain('contraataca');
     expect(text).not.toContain('⏳');
+
+    const statusText = runCommand(state, 'status', ctx()).messages.join('\n');
+    expect(statusText).toContain('⚔️ En combate: Damián Rebelde');
+    expect(statusText).not.toContain('te espera');
+    expect(statusText).toContain('Total juntado: 3.600');
   });
 
   it('list upgrades muestra costos', () => {

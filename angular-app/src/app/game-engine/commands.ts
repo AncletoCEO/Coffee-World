@@ -366,20 +366,31 @@ function history(entries: readonly string[]): CommandResult {
 }
 
 // ── Estado ────────────────────────────────────────────────────────────
+function formatExact(value: number): string {
+  return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
 function status(state: GameState): CommandResult {
   const act = getCurrentAct(state);
   const progress = Math.floor(getActProgress(state) * 100);
   const maxHealth = getPlayerMaxHealth(state);
+  const health = `❤️ Vida: ${state.playerHealth}/${maxHealth}`;
   const lines = [
-    `Café disponible: ${Math.floor(state.coffee)} · Total juntado: ${Math.floor(state.totalCoffee)} · CPS: ${Math.floor(state.cps)}`,
+    `Café disponible: ${formatExact(state.coffee)} · Total juntado: ${formatExact(state.totalCoffee)} · CPS: ${formatExact(state.cps)}`,
     `Carisma: ${state.charisma} · Fuerza Cafetera: ${state.coffeeStrength}`,
-    state.playerHealth < maxHealth
-      ? `❤️ Vida: ${state.playerHealth}/${maxHealth} — te curás al entrar a una mazmorra.`
-      : `❤️ Vida: ${state.playerHealth}/${maxHealth}`,
+    state.playerHealth < maxHealth && !state.inDungeon
+      ? `${health} — te curás al entrar a una mazmorra.`
+      : health,
     `Acto ${act}: ${actByNumber(act).name} (${progress}%) · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`,
     `Logros: ${state.achievements.length}`
   ];
-  lines.push(...describePendingBoss(state));
+  if (state.currentBoss) {
+    lines.push(`⚔️ En combate: ${state.currentBoss.name} · ${Math.max(0, state.currentBoss.health)}/${state.currentBoss.maxHealth} HP.`);
+  } else if (state.currentMonster) {
+    lines.push(`⚔️ En combate: ${state.currentMonster.name} · ${Math.max(0, state.currentMonster.health)}/${state.currentMonster.maxHealth} HP.`);
+  } else {
+    lines.push(...describePendingBoss(state));
+  }
   if (state.thursdayModeUnlocked) {
     lines.push(`⏰ Jueves ${getThursdayClock(state)} | Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} | Finde nivel ${state.fridayLevel}`);
   }
