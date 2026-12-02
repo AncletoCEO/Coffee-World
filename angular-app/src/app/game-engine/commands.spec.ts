@@ -890,3 +890,28 @@ describe('Iteración 2 quick wins', () => {
     expect(text).toContain('⚔️ Para Damián Rebelde');
   });
 });
+
+describe('Iteración 2 QA: nombres completos de mejoras', () => {
+  it('compra con tildes/ü normalizadas', () => {
+    const state = createInitialState();
+    state.coffee = 1e9;
+
+    runCommand(state, 'comprar lista de verguenza', ctx());
+    expect(state.upgrades.upgrade6.owned).toBe(1);
+
+    runCommand(state, 'comprar sifon japones', ctx());
+    expect(state.upgrades.upgrade8.owned).toBe(1);
+
+    runCommand(state, 'comprar cafe colombiano', ctx());
+    expect(state.upgrades.upgrade4.owned).toBe(1);
+  });
+
+  it('la sugerencia devuelve un comando que compra', () => {
+    const state = createInitialState();
+    state.coffee = 1e9;
+    const typo = runCommand(state, 'comprar sifon japone', ctx()).messages.join(' ');
+    expect(typo).toContain('sifon japones');
+    runCommand(state, 'comprar sifon japones', ctx());
+    expect(state.upgrades.upgrade8.owned).toBe(1);
+  });
+});

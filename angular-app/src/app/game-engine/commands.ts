@@ -485,7 +485,7 @@ function buy(state: GameState, target: string): CommandResult {
     ];
     return { messages: lines };
   }
-  const key = UPGRADE_ALIASES[target] ?? (state.upgrades[target] ? target : undefined);
+  const key = findUpgradeKey(state, target);
   if (!key) {
     const suggestion = suggestUpgrade(target);
     const hint = suggestion ? ` ¿Quisiste decir "${suggestion}"?` : '';
@@ -601,8 +601,18 @@ function formatUpgradeCatalog(state: GameState, showAffordability = false): stri
   ];
 }
 
+// Normaliza tildes/ü al comparar, como en mazmorras: "lista de verguenza" == "lista de vergüenza".
+function findUpgradeKey(state: GameState, target: string): string | undefined {
+  if (state.upgrades[target]) return target;
+  const normalized = normalizeText(target);
+  const alias = Object.entries(UPGRADE_ALIASES).find(([name]) => normalizeText(name) === normalized);
+  return alias?.[1];
+}
+
 function suggestUpgrade(target: string): string | undefined {
-  const keys = Object.keys(UPGRADE_ALIASES).filter(key => key !== 'machine');
+  const keys = Object.keys(UPGRADE_ALIASES)
+    .filter(key => key !== 'machine')
+    .map(key => normalizeText(key));
   let best: { key: string; distance: number } | null = null;
   for (const key of keys) {
     const distance = levenshtein(target, key);

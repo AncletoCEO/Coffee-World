@@ -1553,7 +1553,8 @@ describe('Persistencia (Fase 4)', () => {
 
     const restored = deserializeState(serializeState(state));
     expect(restored.bosses[0].health).toBe(damaged);
-    expect(restored.currentBoss).toBeNull();
+    expect(restored.currentBoss?.name).toBe(state.bosses[0].name);
+    expect(restored.inDungeon).toBe(true);
   });
 
   it('un save v2 viejo carga sin explotar y sin perder progreso', () => {
@@ -1924,5 +1925,21 @@ describe('Iteración 2: hitos de CPS', () => {
     state.totalCoffee = 1000;
     checkCpsMilestones(state);
     expect(calculateEffectiveCPS(state)).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('Iteración 2 QA: save dentro de una mazmorra', () => {
+  it('restaura inDungeon, posición y monstruo al cargar', () => {
+    const state = createInitialState();
+    state.totalCoffee = 2400;
+    enterDungeon(state, 'salaReuniones');
+    movePlayer(state, -1, 0);
+    expect(state.currentMonster).not.toBeNull();
+
+    const restored = deserializeState(serializeState(state));
+    expect(restored.inDungeon).toBe(true);
+    expect(restored.currentDungeonKey).toBe('salaReuniones');
+    expect(restored.playerPos).toEqual(state.playerPos);
+    expect(restored.currentMonster?.name).toBe(state.currentMonster?.name);
   });
 });

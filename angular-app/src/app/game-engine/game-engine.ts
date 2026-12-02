@@ -1529,10 +1529,7 @@ export function deserializeState(jsonString: string): GameState {
     dungeonMonsterHealth: parsed.dungeonMonsterHealth ?? defaults.dungeonMonsterHealth,
     persistentBonuses: parsed.persistentBonuses ?? defaults.persistentBonuses
   };
-  state.inDungeon = false;
-  state.currentDungeonKey = null;
-  state.currentMonster = null;
-  state.currentBoss = null;
+  // MID-4: un save dentro de una mazmorra se restaura (inDungeon/posición/monstruo/jefe).
   // Migración v6 → v7: un save sin `worked` lo deriva de café/máquina.
   if (typeof parsed.worked !== 'boolean') {
     state.worked = state.totalCoffee > 0 || (state.upgrades?.upgrade1?.owned ?? 0) > 0;
