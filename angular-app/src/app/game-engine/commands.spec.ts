@@ -8,9 +8,10 @@ function ctx(devMode = false, hasSave?: () => boolean) {
 }
 
 describe('CLI commands (Fase 5)', () => {
-  it('help lista comandos', () => {
+  it('help lista el arranque y remite al catálogo', () => {
     const out = runCommand(createInitialState(), 'help', ctx());
-    expect(out.messages.join('\n')).toContain('DISPONIBLE AHORA');
+    expect(out.messages.join('\n')).toContain('EMPEZAR ACÁ');
+    expect(out.messages.join('\n')).toContain('ayuda todo');
   });
 
   it('status reporta estadísticas y acto', () => {
@@ -59,7 +60,7 @@ describe('CLI commands (Fase 5)', () => {
     const out = runCommand(createInitialState(), 'sttus', ctx());
     const text = out.messages.join(' ');
     expect(text).toContain('No conozco "sttus"');
-    expect(text).toContain('¿Quisiste decir "status"?');
+    expect(text).toContain('¿Quisiste decir "estado (status)"?');
     expect(text).toContain('ayuda');
   });
 
@@ -152,7 +153,8 @@ describe('CLI commands (Fase 5)', () => {
 
     const pending = runCommand(state, 'boss', ctx()).messages.join('\n');
     expect(pending).toContain('Damián Rebelde te espera en Sala de Reuniones.');
-    expect(pending).toContain('Escribí: explorar sala de reuniones');
+    expect(pending).toContain('Estás dentro: usá "pelear"');
+    expect(pending).not.toContain('Escribí: explorar');
     expect(pending).not.toContain('salaReuniones');
   });
 
@@ -576,19 +578,24 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
     expect(history.messages).toEqual(['1  help', '2  estado']);
   });
 
+  it('ayuda todo imprime Próximamente, Glosario y catálogo', () => {
+    const text = runCommand(createInitialState(), 'ayuda todo', fixed()).messages.join('\n');
+    expect(text).toContain('=== PRÓXIMAMENTE ===');
+    expect(text).toContain('🔒 Feliz Jueves');
+    expect(text).toContain('🔒 Bendición y emergencia — dentro del Feliz Jueves.');
+    expect(text).toContain('=== GLOSARIO ===');
+    expect(text).toContain('=== CATÁLOGO ===');
+    expect(text).toContain('jueves (thursday)');
+  });
+
   it('help imprime la ayuda por capas del deck §8', () => {
     const messages = runCommand(createInitialState(), 'help', fixed()).messages;
     const text = messages.join('\n');
     expect(text).toContain('=== EMPEZAR ACÁ ===');
     expect(text).toContain('1. trabajar (work)');
-    expect(text).toContain('=== DISPONIBLE AHORA ===');
-    expect(text).toContain('trabajar (work) — Ganá café a mano (cada 5 s).');
-    expect(text).toContain('=== PRÓXIMAMENTE ===');
-    expect(text).toContain('🔒 Feliz Jueves');
-    expect(text).toContain('🔒 Bendición y emergencia — dentro del Feliz Jueves.');
-    expect(text).toContain('=== GLOSARIO ===');
-    expect(text).toContain('CPS: café por segundo');
-    expect(text).not.toContain('jueves (thursday) — Activá');
+    expect(text).toContain('Escribí "ayuda todo" para el catálogo completo.');
+    expect(text).not.toContain('=== PRÓXIMAMENTE ===');
+    expect(text).not.toContain('=== GLOSARIO ===');
     expect(runCommand(createInitialState(), 'ayuda', fixed()).messages).toEqual(messages);
     expect(runCommand(createInitialState(), 'comandos', fixed()).messages).toEqual(messages);
   });
@@ -707,12 +714,12 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     expect(emergencia).toContain('🔒 Bendición y emergencia');
   });
 
-  it('Disponible ahora usa descripciones cortas y ayuda guardar usa SAVE-04', () => {
-    const help = runCommand(createInitialState(), 'help', ctx()).messages.join('\n');
-    expect(help).toContain('guardar (save) — Guardá ahora. El juego también guarda solo.');
-    expect(help).toContain('cargar (load) — Recargá el último guardado.');
+  it('ayuda guardar usa SAVE-04 y ayuda todo lista las descripciones cortas', () => {
     const save = runCommand(createInitialState(), 'ayuda guardar', ctx()).messages.join('\n');
     expect(save).toContain('Autoguardado: el juego guarda solo cada 15 segundos');
+    const full = runCommand(createInitialState(), 'ayuda todo', ctx()).messages.join('\n');
+    expect(full).toContain('guardar (save) — Guardá ahora. El juego también guarda solo.');
+    expect(full).toContain('cargar (load) — Recargá el último guardado.');
   });
 
   it('ECO-01 sin mejoras alcanzables elige la más barata y no promete mejor relación', () => {
@@ -735,5 +742,88 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     expect(text).toContain('Próxima compra');
     expect(text).toContain('otra Máquina Verde');
     expect(text).toContain('3.600');
+  });
+});
+
+describe('Iteración 1: typos, lista y recomendación', () => {
+  it('wrok sugiere trabajar (work)', () => {
+    const out = runCommand(createInitialState(), 'wrok', ctx());
+    expect(out.messages.join(' ')).toContain('¿Quisiste decir "trabajar (work)"?');
+  });
+
+  it('lista mejoras explica ★ y café/punto', () => {
+    const out = runCommand(createInitialState(), 'lista mejoras', ctx());
+    expect(out.messages.join('\n')).toContain('★ = mejor café/punto · café/punto = costo por punto');
+  });
+
+  it('la recomendación muestra CPS actual → estimado', () => {
+    const state = createInitialState();
+    state.coffee = 100;
+    state.totalCoffee = 100;
+    const out = runCommand(state, 'buy machine', ctx());
+    expect(out.messages.join('\n')).toContain('CPS:');
+    expect(out.messages.join('\n')).toContain('→');
+  });
+});
+
+describe('Iteración 1 addendum: onboarding y mazmorra', () => {
+  it('acepta norte/sur/este/oeste sin "ir" dentro de la mazmorra', () => {
+    const state = createInitialState();
+    state.totalCoffee = 3600;
+    runCommand(state, 'explore sala de reuniones', ctx());
+    runCommand(state, 'este', ctx());
+    expect(state.playerPos.x).toBe(3);
+  });
+
+  it('jefe sin jefe activo no agrega la línea de vida', () => {
+    const state = createInitialState();
+    state.totalCoffee = 3600;
+    const out = runCommand(state, 'jefe', ctx()).messages.join('\n');
+    expect(out).toContain('Damián Rebelde');
+    expect(out).not.toContain('❤️ Vida');
+  });
+
+  it('pelear fuera de mazmorra usa el icono de mapa', () => {
+    const out = runCommand(createInitialState(), 'pelear', ctx()).messages.join(' ');
+    expect(out).toContain('🗺️');
+    expect(out).not.toContain('⚔️');
+  });
+
+  it('Empezar acá menciona correo como ingreso temprano', () => {
+    const out = runCommand(createInitialState(), 'help', ctx()).messages.join('\n');
+    expect(out).toContain('correo');
+    expect(out).toContain('desde 50 café cada 2 min');
+  });
+});
+
+describe('Iteración 1 Review/QA: post-jefe en la mazmorra actual', () => {
+  it('no muestra el próximo jefe mientras estás en la mazmorra que ya limpiaste', () => {
+    const state = createInitialState();
+    state.totalCoffee = 8100;
+    state.defeatedBosses.push('Damián Rebelde');
+    state.inDungeon = true;
+    state.currentDungeonKey = 'salaReuniones';
+    const out = runCommand(state, 'jefe', ctx()).messages.join('\n');
+    expect(out).toContain('Jefe derrotado');
+    expect(out).not.toContain('Estás dentro');
+    expect(out).not.toContain('Crisis');
+  });
+});
+
+describe('Iteración 1 QA: post-jefe sin saltar al próximo', () => {
+  it('status y jefe no muestran el próximo jefe estando dentro de la mazmorra', () => {
+    const state = createInitialState();
+    state.totalCoffee = 8200;
+    state.defeatedBosses.push('Damián Rebelde');
+    state.inDungeon = true;
+    state.currentDungeonKey = 'salaReuniones';
+
+    const status = runCommand(state, 'status', ctx()).messages.join('\n');
+    expect(status).toContain('Jefe derrotado');
+    expect(status).not.toContain('Crisis de Arganaraz te espera');
+
+    const boss = runCommand(state, 'jefe', ctx()).messages.join('\n');
+    expect(boss).toContain('Jefe derrotado');
+    expect(boss).not.toContain('Crisis');
   });
 });

@@ -183,7 +183,11 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     return { messages: ['🔧 MODO DESARROLLO ACTIVADO. Escribí "devhelp".'], devMode: true };
   }
 
-  const { command, target } = resolveCommand(input);
+  let { command, target } = resolveCommand(input);
+  if (state.inDungeon && DIRECTIONS[command]) {
+    target = command;
+    command = 'go';
+  }
 
   if (ctx.devMode) {
     const dev = runDevCommand(state, command, target, ctx);
@@ -247,7 +251,7 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
       const typed = rawInput.trim().split(/\s+/)[0].toLowerCase();
       const suggestion = suggestCommand(typed);
       if (suggestion) {
-        return { messages: [`❓ No conozco "${typed}". ¿Quisiste decir "${suggestion}"? Escribí "ayuda" para ver todos los comandos.`] };
+        return { messages: [`❓ No conozco "${typed}". ¿Quisiste decir "${suggestion.display}"? Escribí "ayuda" para ver todos los comandos.`] };
       }
       return { messages: [`❓ No conozco "${typed}". Escribí "ayuda" para ver todos los comandos.`] };
     }
@@ -270,7 +274,8 @@ const HELP_START: readonly string[] = [
   '3. estado (status)               — café disponible, total, CPS, vida y acto',
   '4. explorar sala de reuniones    — entrá a la primera mazmorra',
   '5. pelear                        — atacá al enemigo que tenés al lado',
-  '6. ayuda <comando>               — explicación de un comando puntual'
+  '6. ayuda <comando>               — explicación de un comando puntual',
+  '   Tip: "correo" suma desde 50 café cada 2 min; es el mejor ingreso temprano.'
 ];
 
 const HELP_GLOSSARY: readonly string[] = [
@@ -314,7 +319,7 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['history'], label: 'historial', usage: 'historial (history)', text: 'Comandos usados, numerados.' },
   { keys: ['explore'], label: 'explorar', usage: 'explorar <mazmorra>', text: 'Entrá a una mazmorra. Ejemplo: "explorar sala de reuniones".' },
   { keys: ['go'], label: 'ir', usage: 'ir norte / sur / este / oeste', text: 'Movete dentro de la mazmorra. Moverte no te hace daño.' },
-  { keys: ['exit'], label: 'salir', usage: 'salir', text: 'Salí de la mazmorra.' },
+  { keys: ['exit'], label: 'salir', usage: 'salir', text: 'Salí de la mazmorra. Te curás al salir.' },
   { keys: ['map'], label: 'mapa', usage: 'mapa', text: 'Mirá el mapa de la mazmorra.' },
   { keys: ['dungeons'], label: 'mazmorras', usage: 'mazmorras (dungeons)', text: 'Mazmorras con estado y jefe.' },
   { keys: ['mail'], label: 'correo', usage: 'correo (mail)', text: 'Mandá un correo por café (cada 2 min).' },
@@ -349,11 +354,26 @@ function blockedCondition(group: HelpGroup): string {
   return '🔒 Créditos — al derrotar a los 6 jefes y llegar a 100.000 café.';
 }
 
-function isEntryAvailable(entry: HelpEntry, state: GameState): boolean {
-  return !entry.group || !groupBlocked(entry.group, state);
+function blockedLines(state: GameState): string[] {
+  const groups = new Set<HelpGroup>();
+  for (const entry of HELP_ENTRIES) {
+    if (entry.group && groupBlocked(entry.group, state)) groups.add(entry.group);
+  }
+  const lines: string[] = [];
+  for (const group of ['thursday', 'roguelike', 'credits'] as const) {
+    if (!groups.has(group)) continue;
+    if (group === 'thursday') {
+      lines.push(blockedCondition('thursday'));
+      lines.push('🔒 Bendición y emergencia — dentro del Feliz Jueves.');
+    } else {
+      lines.push(blockedCondition(group));
+    }
+  }
+  return lines;
 }
 
 function help(state: GameState, target: string, devMode: boolean): CommandResult {
+  if (target === 'todo' || target === 'completo') return helpFull(state, devMode);
   if (target) {
     const entry = findHelpEntry(target);
     if (!entry) return { messages: [`❓ No conozco "${target}". Escribí "ayuda" para ver los comandos.`] };
@@ -362,27 +382,17 @@ function help(state: GameState, target: string, devMode: boolean): CommandResult
     return { messages };
   }
 
-  const available = HELP_ENTRIES.filter(entry => isEntryAvailable(entry, state));
-  const blockedGroups = new Set<HelpGroup>();
-  for (const entry of HELP_ENTRIES) {
-    if (entry.group && groupBlocked(entry.group, state)) blockedGroups.add(entry.group);
-  }
+  const lines: string[] = ['=== EMPEZAR ACÁ ===', ...HELP_START, '', 'Escribí "ayuda todo" para el catálogo completo.'];
+  if (devMode) lines.push('=== DEV ===', 'devhelp - Comandos de desarrollo');
+  return { messages: lines };
+}
 
-  const lines: string[] = ['=== EMPEZAR ACÁ ===', ...HELP_START, '', '=== DISPONIBLE AHORA ==='];
-  for (const entry of available) lines.push(`${entry.usage} — ${entry.text}`);
-  if (blockedGroups.size) {
-    lines.push('', '=== PRÓXIMAMENTE ===');
-    for (const group of ['thursday', 'roguelike', 'credits'] as const) {
-      if (!blockedGroups.has(group)) continue;
-      if (group === 'thursday') {
-        lines.push(blockedCondition('thursday'));
-        lines.push('🔒 Bendición y emergencia — dentro del Feliz Jueves.');
-      } else {
-        lines.push(blockedCondition(group));
-      }
-    }
-  }
-  lines.push('', '=== GLOSARIO ===', ...HELP_GLOSSARY);
+function helpFull(state: GameState, devMode: boolean): CommandResult {
+  const blocked = blockedLines(state);
+  const lines: string[] = [];
+  if (blocked.length) lines.push('=== PRÓXIMAMENTE ===', ...blocked, '');
+  lines.push('=== GLOSARIO ===', ...HELP_GLOSSARY, '', '=== CATÁLOGO ===');
+  for (const entry of HELP_ENTRIES) lines.push(`${entry.usage} — ${entry.text}`);
   if (devMode) lines.push('=== DEV ===', 'devhelp - Comandos de desarrollo');
   return { messages: lines };
 }
@@ -426,6 +436,8 @@ function status(state: GameState): CommandResult {
     lines.push(`⚔️ En combate: ${state.currentBoss.name} · ${Math.max(0, state.currentBoss.health)}/${state.currentBoss.maxHealth} HP.`);
   } else if (state.currentMonster) {
     lines.push(`⚔️ En combate: ${state.currentMonster.name} · ${Math.max(0, state.currentMonster.health)}/${state.currentMonster.maxHealth} HP.`);
+  } else if (dungeonBossDefeated(state)) {
+    lines.push('🏆 Jefe derrotado. Salí para continuar.');
   } else {
     lines.push(...describePendingBoss(state));
   }
@@ -435,12 +447,24 @@ function status(state: GameState): CommandResult {
   return { messages: lines };
 }
 
+function dungeonBossDefeated(state: GameState): boolean {
+  if (!state.inDungeon || !state.currentDungeonKey) return false;
+  const boss = state.bosses.find(candidate => candidate.dungeon === state.currentDungeonKey);
+  return Boolean(boss && state.defeatedBosses.includes(boss.name));
+}
+
 // §5.2: aviso de jefe pendiente con `displayName` y comando copiable.
 function describePendingBoss(state: GameState): string[] {
   const pending = getPendingBoss(state);
   if (!pending) return [];
   const dungeon = getDungeonByKey(pending.dungeon);
   if (!dungeon) return [`⚔️ ${pending.name} te espera en su mazmorra.`];
+  if (state.inDungeon && state.currentDungeonKey === pending.dungeon) {
+    return [
+      `⚔️ ${pending.name} te espera en ${dungeon.displayName}.`,
+      '   Estás dentro: usá "pelear" o acercate al jefe.'
+    ];
+  }
   return [
     `⚔️ ${pending.name} te espera en ${dungeon.displayName}.`,
     `   Escribí: explorar ${getDungeonAlias(dungeon)}`
@@ -501,7 +525,10 @@ function recommendNextUpgrade(state: GameState, boughtName: string): string | un
   const tail = affordable.length
     ? 'Sigue siendo la mejor relación café/punto; el CPS es la vía a 3.600.'
     : 'Es la opción más barata para seguir; el CPS es la vía a 3.600.';
-  return `💡 Próxima compra: ${name} — ${formatExact(pick.cost)} café (${effects.join(' ')}). ${missingText} ${tail}`;
+  const cpsText = pick.upgrade.cpsIncrease
+    ? ` CPS: ${formatExact(state.cps)} → ${formatExact(state.cps + pick.upgrade.cpsIncrease)}.`
+    : '';
+  return `💡 Próxima compra: ${name} — ${formatExact(pick.cost)} café (${effects.join(' ')}). ${missingText}${cpsText} ${tail}`;
 }
 
 function list(state: GameState, target: string): CommandResult {
@@ -542,7 +569,7 @@ function formatUpgradeCatalog(state: GameState, showAffordability = false): stri
   return [
     'Mejoras (★ = mejor relación café/punto):',
     ...lines,
-    '★ = mejor relación café/punto. "café/punto" = cuánto café cuesta cada punto de mejora.'
+    '★ = mejor café/punto · café/punto = costo por punto'
   ];
 }
 
@@ -571,8 +598,8 @@ function listAchievements(state: GameState): CommandResult {
 
 // ── Jefe ──────────────────────────────────────────────────────────────
 function boss(state: GameState): CommandResult {
-  const health = `❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`;
   if (state.currentBoss) {
+    const health = `❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`;
     const damage = getPlayerDamage(state, true);
     return {
       messages: [
@@ -581,9 +608,10 @@ function boss(state: GameState): CommandResult {
       ]
     };
   }
+  if (dungeonBossDefeated(state)) return { messages: ['🏆 Jefe derrotado. Salí para continuar.'] };
   const pending = getPendingBoss(state);
-  if (pending) return { messages: [...describePendingBoss(state), health] };
-  return { messages: ['No hay jefe activo.', health] };
+  if (pending) return { messages: describePendingBoss(state) };
+  return { messages: ['No hay jefe activo.'] };
 }
 
 function reset(target: string): CommandResult {
@@ -630,8 +658,14 @@ function map(state: GameState): CommandResult {
 }
 
 function explore(state: GameState, target: string): CommandResult {
-  // Sin argumento se listan todas las mazmorras con su estado (§5.4).
-  if (!target) return dungeons(state);
+  // Sin argumento, dentro de una mazmorra no se sugiere explorar.
+  if (!target) {
+    if (state.inDungeon && state.currentDungeonKey) {
+      const dungeon = getDungeonByKey(state.currentDungeonKey);
+      return { messages: [`Estás dentro de ${dungeon?.displayName ?? 'la mazmorra'}. Usá "mapa", "pelear" o "salir".`] };
+    }
+    return dungeons(state);
+  }
   // §5.2: una sola resolución para clave interna, `displayName` y alias (con o sin tildes).
   const key = findDungeonKey(target);
   if (!key) {
@@ -672,7 +706,7 @@ function fight(state: GameState, ctx: CommandContext): CommandResult {
   if (state.currentBoss) return merge(fightBoss(state, ctx.now), { save: true });
   if (state.currentMonster) return merge(fightMonster(state, ctx.now), { save: true });
   if (state.inDungeon) return merge(fightMonster(state, ctx.now), { save: true });
-  return { messages: ['⚔️ No estás en una mazmorra. Entrá con "explorar <mazmorra>".'] };
+  return { messages: ['🗺️ No estás en una mazmorra. Entrá con "explorar <mazmorra>".'] };
 }
 
 // ── Créditos (design §4.3) ────────────────────────────────────────────
@@ -810,17 +844,33 @@ function levenshtein(a: string, b: string): number {
   return matrix[a.length][b.length];
 }
 
-function suggestCommand(input: string): string | undefined {
+interface CommandSuggestion {
+  canonical: string;
+  display: string;
+}
+
+function suggestCommand(input: string): CommandSuggestion | undefined {
   const normalized = normalizeText(input);
   let best: { key: string; distance: number } | null = null;
   for (const name of COMMAND_NAMES) {
     const distance = levenshtein(normalized, name);
     if (!best || distance < best.distance) best = { key: name, distance };
   }
-  const maxDistance = normalized.length <= 4 ? 1 : 2;
-  if (best && best.distance <= maxDistance) return best.key;
+  const maxDistance = normalized.length <= 3 ? 1 : 2;
+  if (best && best.distance <= maxDistance) return suggestionFor(best.key);
   const prefix = COMMAND_NAMES.find(name => name.startsWith(normalized) || normalized.startsWith(name));
-  return prefix;
+  return prefix ? suggestionFor(prefix) : undefined;
+}
+
+// Muestra el label ES aunque se haya tipeado un alias EN (wrok → trabajar (work)).
+function suggestionFor(name: string): CommandSuggestion {
+  const canonical = COMMAND_ALIASES[name] ?? name;
+  const entry = HELP_ENTRIES.find(candidate => candidate.keys.includes(canonical));
+  const label = entry?.label;
+  return {
+    canonical,
+    display: label && label !== canonical ? `${label} (${canonical})` : canonical
+  };
 }
 
 export function describeAvailableUpgrades(): string[] {

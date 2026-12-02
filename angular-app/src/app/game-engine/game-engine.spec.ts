@@ -1781,3 +1781,88 @@ describe('isUpgradeLockedByAct', () => {
     expect(isUpgradeLockedByAct(state, cpsUpgrade)).toBe(true);
   });
 });
+
+describe('Iteración 1: post-jefe, jefe bloqueado y acto', () => {
+  it('al vencer al jefe sugiere salir para curarse', () => {
+    const state = createInitialState();
+    state.totalCoffee = state.bosses[0].spawnAt;
+    state.charisma = 500;
+    state.coffeeStrength = 500;
+    enterDungeon(state, 'salaReuniones');
+    state.currentBoss = { ...state.bosses[0], health: 1 };
+    const out = fightBoss(state, 100000);
+    expect(out.messages.join('\n')).toContain('Salí con "salir" para curarte');
+  });
+
+  it('avisa vida baja tras el contraataque', () => {
+    const state = createInitialState();
+    state.totalCoffee = state.bosses[0].spawnAt;
+    enterDungeon(state, 'salaReuniones');
+    state.playerHealth = 20;
+    state.currentBoss = { ...state.bosses[0] };
+    const out = fightBoss(state, 100000);
+    expect(out.messages.join('\n')).toContain('Vida baja');
+  });
+
+  it('jefe no disponible dice cuánto falta y bloquea el movimiento sobre la B', () => {
+    const state = createInitialState();
+    state.totalCoffee = 100;
+    enterDungeon(state, 'salaReuniones');
+    const before = { ...state.playerPos };
+    const out = movePlayer(state, 0, -1);
+    expect(out.messages.join('\n')).toContain('te faltan');
+    expect(state.playerPos).toEqual(before);
+    expect(state.dungeonMaps['salaReuniones'][1][2]).toBe('B');
+  });
+
+  it('el progreso del acto no llega a 100% antes del jefe', () => {
+    const state = createInitialState();
+    state.totalCoffee = 4000;
+    expect(getActProgress(state)).toBeLessThan(1);
+  });
+});
+
+describe('Iteración 1 addendum: salida lejos del spawn', () => {
+  it('la salida de salaReuniones no está pegada al spawn', () => {
+    const state = createInitialState();
+    state.totalCoffee = 3600;
+    enterDungeon(state, 'salaReuniones');
+    movePlayer(state, 1, 0);
+    expect(state.inDungeon).toBe(true);
+    movePlayer(state, 1, 0);
+    expect(state.inDungeon).toBe(false);
+  });
+});
+
+describe('Iteración 1 Design: curar al salir', () => {
+  it('salir restaura la vida al máximo', () => {
+    const state = createInitialState();
+    state.totalCoffee = 3600;
+    enterDungeon(state, 'salaReuniones');
+    state.playerHealth = 10;
+    const out = exitDungeon(state);
+    expect(out.messages.join(' ')).toContain('Vida al máximo');
+    expect(state.inDungeon).toBe(false);
+    expect(state.playerHealth).toBe(getPlayerMaxHealth(state));
+  });
+});
+
+describe('Iteración 1 Review: flag worked', () => {
+  it('work marca worked', () => {
+    const state = createInitialState();
+    work(state, 100000);
+    expect(state.worked).toBe(true);
+  });
+
+  it('migra saves sin worked desde totalCoffee o máquina', () => {
+    const legacy = { ...createInitialState(), totalCoffee: 500 } as Record<string, unknown>;
+    delete legacy['worked'];
+    const restored = deserializeState(JSON.stringify(legacy));
+    expect(restored.worked).toBe(true);
+  });
+
+  it('un estado nuevo sin café no cuenta Trabajar', () => {
+    const fresh = deserializeState(JSON.stringify(createInitialState()));
+    expect(fresh.worked).toBe(false);
+  });
+});
