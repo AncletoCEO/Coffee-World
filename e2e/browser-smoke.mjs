@@ -345,7 +345,7 @@ try {
   // 1) ayuda (alias ES de help)
   await typeCommand(cdp, 'ayuda');
   let logText = await readLog(cdp);
-  report.log.help = logText.includes('=== COMANDOS ===');
+  report.log.help = logText.includes('=== EMPEZAR ACÁ ===');
   check('`ayuda` (help) responde en la terminal', report.log.help, logText.split('\n').slice(-16).join(' | '));
 
   // 2) estado (alias ES de status)
@@ -382,7 +382,7 @@ try {
       ['setcharisma 999', 'Carisma = 999'],
       ['setstrength 999', 'Fuerza = 999'],
       ['explorar sala de reuniones', 'Entrando a'],
-      ['ir norte', 'Encuentras a Damián'],
+      ['ir norte', 'Encontraste a Damián'],
       ['pelear', 'Victoria'],
       ['defeatboss crisis', 'derrotado'],
       ['defeatboss minion', 'derrotado'],
@@ -400,10 +400,10 @@ try {
       ['cubrir', 'PARTIDA GANADA'],
       ['creditos', "ANCLETO'S COFFEE WORLD"],
       ['lista logros', 'Leyenda Cafetera'],
-      ['guardar', 'Partida guardada'],
-      ['cargar', 'Partida cargada'],
+      ['guardar', 'Guardado. El autoguardado'],
+      ['cargar', 'Partida recargada'],
       ['historial', 'ayuda'],
-      ['reiniciar', 'reset confirm'],
+      ['reiniciar', 'reiniciar confirmar'],
     ];
     for (const [command, marker] of steps) {
       await typeCommand(cdp, command);
