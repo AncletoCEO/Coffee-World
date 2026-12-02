@@ -67,10 +67,11 @@ describe('suggestCommands', () => {
     expect(suggestCommands('   ', createInitialState())).toEqual([]);
   });
 
-  it('sugiere comandos con descripción al escribir un prefijo', () => {
+  it('sugiere comandos con etiqueta en español y descripción al escribir un prefijo', () => {
     const suggestions = suggestCommands('he', createInitialState());
-    expect(suggestions.map(item => item.value)).toContain('help');
-    expect(suggestions.find(item => item.value === 'help')?.description).toContain('ayuda');
+    expect(suggestions.map(item => item.value)).toContain('ayuda');
+    expect(suggestions.map(item => item.value)).not.toContain('help');
+    expect(suggestions.find(item => item.value === 'ayuda')?.description).toContain('comandos');
   });
 
   it('oculta comandos bloqueados por el estado', () => {
@@ -80,10 +81,11 @@ describe('suggestCommands', () => {
     expect(suggestCommands('jue', state).map(item => item.value)).toContain('jueves');
   });
 
-  it('filtra mazmorras no desbloqueadas y conserva la disponible', () => {
-    const suggestions = suggestCommands('explore ', createInitialState());
-    expect(suggestions.map(item => item.value)).toContain('explore sala de reuniones');
-    expect(suggestions.map(item => item.value)).not.toContain('explore oficina central');
+  it('muestra las mazmorras en español y marca las bloqueadas con candado', () => {
+    const suggestions = suggestCommands('explorar ', createInitialState());
+    const byValue = new Map(suggestions.map(item => [item.value, item.description]));
+    expect(byValue.get('explorar sala de reuniones')).toContain('disponible');
+    expect(byValue.get('explorar oficina central')).toContain('🔒');
   });
 
   it('respeta el límite de sugerencias', () => {

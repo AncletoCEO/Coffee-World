@@ -104,8 +104,9 @@ describe('GameEngineService', () => {
     expect(service.log().length).toBe(afterFirst);
   });
 
-  it('emits a kickoff objective line at startup', () => {
-    expect(service.log().some(line => line.includes('Primer objetivo'))).toBe(true);
+  it('no imprime el objetivo en el scrollback al arrancar', () => {
+    expect(service.log().some(line => line.includes('Primer objetivo'))).toBe(false);
+    expect(service.log().some(line => line.includes('🥅'))).toBe(false);
     expect(service.log()).toContain('Escribí "work" para ganar 20 café. Con 10 comprás tu primera máquina: "buy machine".');
   });
 
@@ -135,7 +136,7 @@ describe('GameEngineService — onboarding (§4.6)', () => {
     return TestBed.inject(GameEngineService);
   }
 
-  it('partida nueva: apertura accionable y objetivo inicial', () => {
+  it('partida nueva: apertura accionable sin objetivo en el scrollback', () => {
     localStorage.clear();
     const service = injectEngine();
 
@@ -143,8 +144,7 @@ describe('GameEngineService — onboarding (§4.6)', () => {
       "Bienvenido a Ancleto's Coffee World.",
       'Sos el nuevo barista del imperio y el café no se hace solo.',
       'Escribí "work" para ganar 20 café. Con 10 comprás tu primera máquina: "buy machine".',
-      'Escribí "help" (o "ayuda") cuando quieras el listado completo.',
-      '🥅 Primer objetivo: 2 × "work" → "buy machine" → 3.600 de café total para que aparezca Damián.'
+      'Escribí "help" (o "ayuda") cuando quieras el listado completo.'
     ]);
   });
 

@@ -110,53 +110,93 @@ describe('TerminalComponent', () => {
   });
 
   describe('objetivo persistente', () => {
-    it('muestra el objetivo inicial fuera del scrollback', () => {
+    it('muestra el objetivo inicial del copy deck fuera del scrollback', () => {
       const objective = (fixture.nativeElement as HTMLElement).querySelector('.objective') as HTMLElement;
 
-      expect(objective.textContent).toContain('1) trabajar');
-      expect(objective.textContent).toContain('3) juntar 3.600 (0/3.600) → Damián Rebelde');
+      expect(objective.textContent).toContain('1) Trabajar (0/1)');
+      expect(objective.textContent).toContain('3) Juntar 3.600 de café total');
+      expect(engine.log().some(line => line.includes('🥅'))).toBe(false);
     });
 
-    it('se actualiza solo y no agrega líneas al scrollback', () => {
+    it('se actualiza solo, no agrega líneas al scrollback y no se anuncia en aria-live', () => {
       const stateService = TestBed.inject(GameStateService);
       const before = engine.log().length;
 
-      stateService.setState({ ...engine.state, totalCoffee: 40 });
+      const state = engine.state;
+      stateService.setState({
+        ...state,
+        upgrades: {
+          ...state.upgrades,
+          upgrade1: { ...state.upgrades['upgrade1'], owned: 1 }
+        },
+        totalCoffee: 40
+      });
+      fixture.detectChanges();
+
+      const element = fixture.nativeElement as HTMLElement;
+      const objective = element.querySelector('.objective') as HTMLElement;
+      expect(objective.textContent).toContain('1) Trabajar ✔');
+      expect(objective.textContent).toContain('(40/3.600)');
+      expect(engine.log().length).toBe(before);
+      expect(objective.getAttribute('aria-live')).toBe('off');
+      expect(element.querySelector('.scrollback')?.getAttribute('aria-live')).toBe('off');
+      expect(element.querySelector('.visually-hidden')?.getAttribute('aria-live')).toBe('polite');
+    });
+
+    it('dentro de la mazmorra pasa a derrotar al jefe (O5)', () => {
+      const state = engine.state;
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...state,
+        upgrades: {
+          ...state.upgrades,
+          upgrade1: { ...state.upgrades['upgrade1'], owned: 1 }
+        },
+        totalCoffee: 3600,
+        inDungeon: true
+      });
       fixture.detectChanges();
 
       const objective = (fixture.nativeElement as HTMLElement).querySelector('.objective') as HTMLElement;
-      expect(objective.textContent).toContain('1) trabajar [hecho]');
-      expect(objective.textContent).toContain('(40/3.600)');
-      expect(engine.log().length).toBe(before);
+      expect(objective.textContent).toContain('5) Derrotar a Damián');
+      expect(objective.textContent).not.toContain('4) Explorar la Sala de Reuniones →');
     });
   });
 
   describe('sugerencias contextuales', () => {
-    function suggestionCommands(): string[] {
+    function suggestionTexts(): string[] {
       return Array.from(
-        (fixture.nativeElement as HTMLElement).querySelectorAll('.suggestion-command')
+        (fixture.nativeElement as HTMLElement).querySelectorAll('.suggestion')
       ).map(element => element.textContent ?? '');
     }
 
-    it('aparece con un prefijo y muestra el hint de Tab', () => {
+    it('aparece con un prefijo, usa la etiqueta en español y muestra el hint', () => {
       type('he');
       fixture.detectChanges();
 
-      expect(suggestionCommands()).toContain('help');
+      const texts = suggestionTexts().join(' ');
+      expect(texts).toContain('ayuda');
+      expect(texts).not.toContain('help');
       const hint = (fixture.nativeElement as HTMLElement).querySelector('.completion-hint') as HTMLElement;
       expect(hint.textContent).toContain('Tab completa');
     });
 
+    it('muestra el hint de Tab también en reposo', () => {
+      const hint = (fixture.nativeElement as HTMLElement).querySelector('.completion-hint') as HTMLElement;
+      expect(hint.textContent).toBe('Tab completa');
+    });
+
     it('navega la lista con las flechas cuando está abierta', async () => {
-      type('ex');
+      type('c');
       fixture.detectChanges();
-      const [first, second] = suggestionCommands();
 
       await press('ArrowDown');
-      expect(input.value).toBe(first);
-
+      const first = input.value;
       await press('ArrowDown');
-      expect(input.value).toBe(second);
+      const second = input.value;
+
+      expect(first).not.toBe('c');
+      expect(second).not.toBe(first);
     });
 
     it('con la lista cerrada, las flechas siguen recorriendo el historial', async () => {
@@ -178,52 +218,64 @@ describe('TerminalComponent', () => {
       fixture.detectChanges();
       await flush();
 
-      expect(input.value).toBe('help');
+      expect(input.value).toBe('ayuda');
       expect(engine.log().length).toBe(before);
       expect(engine.log().some(line => line.startsWith('>'))).toBe(false);
     });
 
-    it('oculta comandos que todavía no están disponibles', () => {
+    it('no ofrece comandos bloqueados ni variantes del mismo comando', () => {
       type('jue');
       fixture.detectChanges();
-      expect(suggestionCommands()).not.toContain('jueves');
+      expect(suggestionTexts()).toHaveLength(0);
+
+      type('ex');
+      fixture.detectChanges();
+      const texts = suggestionTexts().join(' ');
+      expect(texts).toContain('explorar');
+      expect(texts).not.toContain('explore');
+    });
+
+    it('al desbloquear el jueves aparece la sugerencia', () => {
+      type('jue');
+      fixture.detectChanges();
+      expect(suggestionTexts()).toHaveLength(0);
 
       const stateService = TestBed.inject(GameStateService);
       stateService.setState({ ...engine.state, thursdayModeUnlocked: true });
       fixture.detectChanges();
-      expect(suggestionCommands()).toContain('jueves');
+      expect(suggestionTexts().join(' ')).toContain('jueves');
     });
   });
 
   describe('Enter vacío', () => {
-    it('sugiere help sin ejecutar ningún comando', async () => {
+    it('arranca con work y sugiere ayuda sin ejecutar ningún comando', async () => {
       await submitCommand('   ');
 
       const lines = engine.log();
-      expect(lines[lines.length - 1]).toContain('help');
+      expect(lines[lines.length - 1]).toContain('work');
+      expect(lines[lines.length - 1]).toContain('ayuda');
       expect(lines.some(line => line.startsWith('>'))).toBe(false);
     });
   });
 
   describe('autocompletado', () => {
-    it('completa con Tab y evita el submit', async () => {
-      type('he');
+    it('completa con Tab solo con sugerencias válidas del estado', async () => {
+      type('ay');
       const event = await press('Tab');
 
       expect(event.defaultPrevented).toBe(true);
-      expect(input.value).toBe('help');
+      expect(input.value).toBe('ayuda');
       expect(engine.log().some(line => line.startsWith('>'))).toBe(false);
     });
 
-    it('cicla candidatos con Tab repetido', async () => {
-      type('explore');
+    it('cicla las sugerencias filtradas con Tab repetido', async () => {
+      type('c');
       await press('Tab');
       const first = input.value;
       await press('Tab');
       const second = input.value;
 
-      expect(first.startsWith('explore ')).toBe(true);
-      expect(second.startsWith('explore ')).toBe(true);
+      expect(first).not.toBe('c');
       expect(second).not.toBe(first);
     });
 
@@ -231,6 +283,12 @@ describe('TerminalComponent', () => {
       type('zzz');
       await press('Tab');
       expect(input.value).toBe('zzz');
+    });
+
+    it('no completa comandos bloqueados', async () => {
+      type('jue');
+      await press('Tab');
+      expect(input.value).toBe('jue');
     });
   });
 

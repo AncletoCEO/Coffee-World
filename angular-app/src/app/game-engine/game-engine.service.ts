@@ -171,11 +171,6 @@ export class GameEngineService implements OnDestroy {
       'Escribí "work" para ganar 20 café. Con 10 comprás tu primera máquina: "buy machine".',
       'Escribí "help" (o "ayuda") cuando quieras el listado completo.'
     ]);
-    this.narrateObjective();
-  }
-
-  private narrateObjective(): void {
-    this.pushLog(['🥅 Primer objetivo: 2 × "work" → "buy machine" → 3.600 de café total para que aparezca Damián.']);
   }
 
   // §4.6: partida existente, sin repetir "Bienvenido…" ni el objetivo inicial.

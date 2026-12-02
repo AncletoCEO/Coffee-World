@@ -10,102 +10,129 @@ function defeat(state: GameState, ...names: string[]): void {
   state.defeatedBosses.push(...names);
 }
 
+function withMachine(state: GameState): GameState {
+  state.upgrades.upgrade1.owned = 1;
+  return state;
+}
+
 describe('buildObjective', () => {
-  it('arranca con trabajar, comprar máquina y juntar 3.600 para Damián', () => {
+  it('O1: arranca con trabajar, comprar la máquina y juntar 3.600', () => {
     const view = buildObjective(initialState());
 
-    expect(view.label).toContain('1) trabajar');
-    expect(view.label).not.toContain('1) trabajar [hecho]');
-    expect(view.label).toContain('2) comprar máquina');
-    expect(view.label).toContain('3) juntar 3.600 (0/3.600) → Damián Rebelde');
-    expect(view.label).not.toContain('[hecho]');
+    expect(view.desktop).toBe(
+      '🥅 Objetivo: 1) Trabajar (0/1) · 2) Comprar la Máquina Verde (10 café) · 3) Juntar 3.600 de café total → Damián'
+    );
+    expect(view.mobile).toBe('🥅 1/5 Trabajar (0/1) → "work"');
+    expect(view.label).toBe(view.desktop);
   });
 
-  it('marca trabajar como hecho y muestra el progreso numérico', () => {
+  it('O2: ya trabajó pero todavía no compró la máquina', () => {
     const state = initialState();
     state.totalCoffee = 40;
 
     const view = buildObjective(state);
 
-    expect(view.label).toContain('1) trabajar [hecho]');
-    expect(view.label).toContain('2) comprar máquina');
-    expect(view.label).toContain('3) juntar 3.600 (40/3.600) → Damián Rebelde');
+    expect(view.desktop).toBe(
+      '🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la Máquina Verde (10 café) · 3) Juntar 3.600 de café total → Damián'
+    );
+    expect(view.mobile).toBe('🥅 2/5 Comprar la Máquina Verde → "buy machine"');
   });
 
-  it('marca comprar máquina como hecho cuando ya se compró', () => {
-    const state = initialState();
+  it('O3: muestra el total exacto, sin abreviar', () => {
+    const state = withMachine(initialState());
     state.totalCoffee = 40;
-    state.upgrades.upgrade1.owned = 1;
 
     const view = buildObjective(state);
 
-    expect(view.label).toContain('1) trabajar [hecho]');
-    expect(view.label).toContain('2) comprar máquina [hecho]');
-    expect(view.label).toContain('3) juntar 3.600 (40/3.600) → Damián Rebelde');
+    expect(view.desktop).toBe(
+      '🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la Máquina Verde ✔ · 3) Juntar 3.600 de café total (40/3.600) → Damián'
+    );
+    expect(view.mobile).toBe('🥅 3/5 Juntar 3.600 de café total (40/3.600)');
   });
 
-  it('muestra el costo actual de la máquina mientras falta comprarla', () => {
-    const view = buildObjective(initialState());
-
-    expect(view.label).toContain('comprar máquina (10 café)');
-  });
-
-  it('avanza al jefe del acto siguiente conservando el paso anterior', () => {
-    const state = initialState();
-    state.totalCoffee = 4500;
-    state.upgrades.upgrade1.owned = 1;
-    defeat(state, 'Damián Rebelde');
-
-    const view = buildObjective(state);
-
-    expect(view.label).toContain('3) juntar 3.600 → Damián Rebelde [hecho]');
-    expect(view.label).toContain('4) juntar 8.100 (4.500/8.100) → Crisis de Arganaraz');
-  });
-
-  it('cuando el jefe está disponible indica la mazmorra con su alias', () => {
-    const state = initialState();
+  it('O4: con el jefe disponible y fuera de la mazmorra', () => {
+    const state = withMachine(initialState());
     state.totalCoffee = 3600;
 
     const view = buildObjective(state);
 
-    expect(view.label).toContain('3) juntar 3.600 (3.600/3.600) → Damián Rebelde');
-    expect(view.label).toContain('explorar sala de reuniones');
+    expect(view.desktop).toBe(
+      '🥅 Objetivo: 3) Juntar 3.600 de café total ✔ · 4) Explorar la Sala de Reuniones → "explorar sala de reuniones"'
+    );
+    expect(view.mobile).toBe(
+      '🥅 4/5 Explorar la Sala de Reuniones → "explorar sala de reuniones"'
+    );
   });
 
-  it('cubre los actos intermedios, incluido el paso 6', () => {
-    const state = initialState();
-    state.totalCoffee = 20_000;
-    state.upgrades.upgrade1.owned = 1;
-    defeat(
-      state,
-      'Damián Rebelde',
-      'Crisis de Arganaraz',
-      'Minion de Lucía'
-    );
+  it('O5: dentro de la mazmorra del acto 1', () => {
+    const state = withMachine(initialState());
+    state.totalCoffee = 3600;
+    state.inDungeon = true;
 
     const view = buildObjective(state);
 
-    expect(view.steps).toHaveLength(8);
-    expect(view.label).toContain('5) juntar 17.100 → Minion de Lucía [hecho]');
-    expect(view.label).toContain('6) juntar 27.100 (20.000/27.100) → Sonrisa Inquebrantable');
+    expect(view.desktop).toBe(
+      '🥅 Objetivo: 4) Explorar la Sala de Reuniones ✔ · 5) Derrotar a Damián → "pelear"'
+    );
+    expect(view.mobile).toBe('🥅 5/5 Derrotar a Damián → "pelear"');
   });
 
-  it('al completar la campaña muestra el acto final y el progreso', () => {
-    const state = initialState();
+  it('O6: acto 2 juntando café para el próximo jefe', () => {
+    const state = withMachine(initialState());
+    state.totalCoffee = 4500;
+    defeat(state, 'Damián Rebelde');
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toBe(
+      '🥅 Acto 2: juntar 8.100 de café (4.500/8.100) → Crisis de Arganaraz en Cafetería Oscura'
+    );
+    expect(view.mobile).toBe('🥅 Acto 2: juntar 8.100 café (4.500/8.100)');
+  });
+
+  it('O7: acto 2 con el jefe disponible y fuera de la mazmorra', () => {
+    const state = withMachine(initialState());
+    state.totalCoffee = 8100;
+    defeat(state, 'Damián Rebelde');
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toBe(
+      '🥅 Acto 2: explorar Cafetería Oscura → "explorar cafetería oscura"'
+    );
+    expect(view.mobile).toBe(
+      '🥅 Acto 2: explorar Cafetería Oscura → "explorar cafetería oscura"'
+    );
+  });
+
+  it('O8: acto 2 dentro de la mazmorra', () => {
+    const state = withMachine(initialState());
+    state.totalCoffee = 8100;
+    state.inDungeon = true;
+    defeat(state, 'Damián Rebelde');
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toBe('🥅 Acto 2: derrotar a Crisis de Arganaraz → "pelear"');
+    expect(view.mobile).toBe('🥅 Acto 2: derrotar a Crisis de Arganaraz → "pelear"');
+  });
+
+  it('al completar la campaña muestra el cierre sin volver a O7', () => {
+    const state = withMachine(initialState());
     state.totalCoffee = 100_000;
-    state.upgrades.upgrade1.owned = 1;
     defeat(state, ...state.bosses.map(boss => boss.name));
 
     const view = buildObjective(state);
 
-    expect(view.label).toContain('Campaña completa');
-    expect(view.label).toContain('Acto 6');
-    expect(view.label).toContain('(100%)');
+    expect(view.desktop).toContain('Campaña completa');
+    expect(view.desktop).toContain('Acto 6');
+    expect(view.desktop).toContain('(100%)');
+    expect(view.mobile).toBe(view.desktop);
   });
 });
 
 describe('formatGoal', () => {
-  it('usa punto como separador de miles', () => {
+  it('usa punto como separador de miles y no abrevia', () => {
     expect(formatGoal(3600)).toBe('3.600');
     expect(formatGoal(17_100)).toBe('17.100');
     expect(formatGoal(40)).toBe('40');

@@ -21,14 +21,16 @@ import {
   getThursdayClock
 } from '../game-engine/game-engine';
 import { actByNumber } from '../game-engine/content';
-import { Suggestion, complete, suggestCommands } from './completions';
+import { Suggestion, suggestCommands, suggestCommandsWithOverflow } from './completions';
 import { formatMultiplier, formatNumber } from './format';
 import { classifyLine } from './line-format';
 import { buildObjective } from './objective';
 
 const VISIBLE_LOG_LIMIT = 1000;
 const PINNED_THRESHOLD = 8;
-const EMPTY_INPUT_HINT = 'Escribí "help" o "ayuda" para ver los comandos.';
+const EMPTY_INPUT_HINT = '✍️ No escribiste nada. Para empezar, escribí "work". Para ver todo, "ayuda".';
+const DESKTOP_PLACEHOLDER = 'escribí un comando (help)';
+const MOBILE_PLACEHOLDER = 'escribí un comando';
 
 interface CompletionCycle {
   readonly base: string;
@@ -54,30 +56,61 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   protected readonly engine = inject(GameEngineService);
   protected readonly classifyLine = classifyLine;
   protected readonly command = signal('');
+  private readonly compactMedia = compactMediaQuery();
+  protected readonly isCompact = signal(this.compactMedia?.matches ?? false);
+  private readonly onCompactChange = (event: MediaQueryListEvent): void => {
+    this.isCompact.set(event.matches);
+  };
+  private readonly touchMedia = touchMediaQuery();
+  protected readonly isTouch = signal(this.touchMedia?.matches ?? false);
+  private readonly onTouchChange = (event: MediaQueryListEvent): void => {
+    this.isTouch.set(event.matches);
+  };
 
-  protected readonly hud = computed(() => {
+  protected readonly hudLines = computed(() => {
     const state = this.engine.state;
     const act = getCurrentAct(state);
     const progress = Math.floor(getActProgress(state) * 100);
     const effectiveCps = calculateEffectiveCPS(state);
     const multiplier = getCpsMultiplier(state);
+    const coffee = formatNumber(Math.floor(state.coffee));
+    const hp = `${state.playerHealth}/${getPlayerMaxHealth(state)}`;
+
+    if (this.isCompact()) {
+      const lines = [
+        `Café: ${coffee} · CPS: ${formatNumber(effectiveCps)} · ❤️ ${hp}`,
+        `Acto ${act}: ${actByNumber(act).name} (${progress}%)`
+      ];
+      if (state.thursdayModeUnlocked) {
+        lines.push(`⏰ ${getThursdayClock(state)} · ${state.buenFindePoints}/${getRequiredFridayPoints(state)}`);
+      }
+      return lines;
+    }
+
     const cpsLabel = multiplier === 1
       ? `CPS: ${formatNumber(effectiveCps)}`
       : `CPS: ${formatNumber(effectiveCps)} (×${formatMultiplier(multiplier)})`;
-    const parts = [
-      `Café: ${formatNumber(Math.floor(state.coffee))}`,
-      cpsLabel,
-      `❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`,
-      `Acto ${act}: ${actByNumber(act).name} (${progress}%)`
+    const lines = [
+      `Café: ${coffee} · ${cpsLabel} · ❤️ Vida: ${hp} · Acto ${act}: ${actByNumber(act).name} (${progress}%)`
     ];
     if (state.thursdayModeUnlocked) {
-      parts.push(`⏰ Jueves ${getThursdayClock(state)}`);
-      parts.push(`Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)}`);
+      lines.push(`⏰ Jueves ${getThursdayClock(state)} · Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)}`);
     }
-    return parts.join('  |  ');
+    return lines;
   });
 
+  protected readonly hud = computed(() => this.hudLines().join('\n'));
+
   protected readonly objective = computed(() => buildObjective(this.engine.state));
+  protected readonly objectiveLabel = computed(() =>
+    this.isCompact() ? this.objective().mobile : this.objective().desktop
+  );
+  protected readonly placeholder = computed(() =>
+    this.isCompact() ? MOBILE_PLACEHOLDER : DESKTOP_PLACEHOLDER
+  );
+  protected readonly completionHint = computed(() =>
+    this.isTouch() ? 'Tocá para completar' : 'Tab completa'
+  );
 
   protected readonly visibleLines = computed(() =>
     this.engine.log().slice(-VISIBLE_LOG_LIMIT)
@@ -91,12 +124,15 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   private readonly suggestionNavigation = signal<SuggestionNavigation | null>(null);
   private readonly showSuggestions = signal(false);
 
-  protected readonly suggestions = computed(() => {
+  private readonly suggestionResult = computed(() => {
     const navigation = this.suggestionNavigation();
-    if (navigation) return navigation.candidates;
-    if (!this.showSuggestions()) return [];
-    return suggestCommands(this.command(), this.engine.state);
+    if (navigation) return { items: navigation.candidates, remaining: 0 };
+    if (!this.showSuggestions()) return { items: [], remaining: 0 };
+    return suggestCommandsWithOverflow(this.command(), this.engine.state);
   });
+
+  protected readonly suggestions = computed(() => this.suggestionResult().items);
+  protected readonly suggestionOverflow = computed(() => this.suggestionResult().remaining);
 
   protected readonly activeSuggestionIndex = computed(() =>
     this.suggestionNavigation()?.index ?? 0
@@ -112,6 +148,8 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   private isPinned = true;
 
   constructor() {
+    this.compactMedia?.addEventListener('change', this.onCompactChange);
+    this.touchMedia?.addEventListener('change', this.onTouchChange);
     effect(() => {
       this.engine.log();
       if (this.isPinned) this.scrollToBottom();
@@ -124,6 +162,8 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.compactMedia?.removeEventListener('change', this.onCompactChange);
+    this.touchMedia?.removeEventListener('change', this.onTouchChange);
     this.engine.stop();
   }
 
@@ -267,7 +307,9 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    const candidates = complete(this.command(), this.engine.state);
+    const candidates = suggestCommands(this.command(), this.engine.state)
+      .filter(suggestion => !suggestion.description.includes('🔒'))
+      .map(suggestion => suggestion.value);
     if (!candidates.length) {
       this.completionCycle = null;
       return;
@@ -297,4 +339,14 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
       if (element) element.scrollTop = element.scrollHeight;
     });
   }
+}
+
+function compactMediaQuery(): MediaQueryList | null {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null;
+  return window.matchMedia('(max-width: 639px)');
+}
+
+function touchMediaQuery(): MediaQueryList | null {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null;
+  return window.matchMedia('(pointer: coarse)');
 }

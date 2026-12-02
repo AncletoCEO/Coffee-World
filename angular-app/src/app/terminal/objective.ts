@@ -1,11 +1,8 @@
 // Objetivo persistente derivado del estado. Solo presentación: no duplica
 // reglas del motor ni escribe en el scrollback.
 import {
-  getActProgress,
   getCurrentAct,
-  getPendingBoss,
   getUpgradeCost,
-  isBossAvailable,
   type GameState
 } from '../game-engine/game-engine';
 import {
@@ -15,86 +12,104 @@ import {
   type Boss
 } from '../game-engine/content';
 
-export interface ObjectiveStep {
-  readonly number: number;
-  readonly text: string;
-  readonly done: boolean;
-}
-
 export interface ObjectiveView {
-  readonly steps: readonly ObjectiveStep[];
+  readonly desktop: string;
+  readonly mobile: string;
   readonly label: string;
 }
 
-const BOSS_STEP_OFFSET = 2;
-
 /**
- * Devuelve los pasos del recorrido y la etiqueta lista para mostrar.
- * El primer paso pendiente es el actual; se muestran el anterior y el actual
- * para conservar contexto sin llenar la pantalla.
+ * Devuelve el objetivo exacto del copy deck (§3) para desktop y mobile.
+ * `label` se mantiene como alias del texto desktop.
  */
 export function buildObjective(state: GameState): ObjectiveView {
+  const act = getCurrentAct(state);
+  const total = formatGoal(state.totalCoffee);
+
+  if (state.defeatedBosses.length >= state.bosses.length) {
+    const complete = `🏆 Campaña completa · Acto ${act}: ${actByNumber(act).name} (100%)`;
+    return { desktop: complete, mobile: complete, label: complete };
+  }
+
   const machine = state.upgrades['upgrade1'];
   const machineOwned = (machine?.owned ?? 0) > 0;
-  const worked = state.totalCoffee > 0 || machineOwned;
-  const machineCost = machine ? Math.round(getUpgradeCost(machine)) : 0;
+  const machineName = machine?.name ?? 'Máquina Verde';
+  const machineCost = machine ? Math.round(getUpgradeCost(machine)) : 10;
 
-  const steps: ObjectiveStep[] = [
-    { number: 1, text: 'trabajar', done: worked },
-    {
-      number: 2,
-      text: machineOwned ? 'comprar máquina' : `comprar máquina (${formatGoal(machineCost)} café)`,
-      done: machineOwned
-    },
-    ...state.bosses
-      .slice()
-      .sort((left, right) => left.act - right.act)
-      .map(boss => buildBossStep(state, boss))
-  ];
+  if (act === 1) {
+    const boss = bossForAct(state, 1);
+    const dungeon = boss ? getDungeonByKey(boss.dungeon) : undefined;
+    const dungeonName = dungeon?.displayName ?? 'Sala de Reuniones';
+    const alias = dungeon ? getDungeonAlias(dungeon) : 'sala de reuniones';
+    const bossShort = boss?.name.split(' ')[0] ?? 'Damián';
 
-  const currentIndex = steps.findIndex(step => !step.done);
-  if (currentIndex === -1) {
-    const act = getCurrentAct(state);
-    const progress = Math.round(getActProgress(state) * 100);
-    return {
-      steps,
-      label: `Campaña completa · Acto ${act}: ${actByNumber(act).name} (${progress}%)`
-    };
+    if (state.totalCoffee === 0) {
+      return objective(
+        `🥅 Objetivo: 1) Trabajar (0/1) · 2) Comprar la ${machineName} (${formatGoal(machineCost)} café) · 3) Juntar 3.600 de café total → ${bossShort}`,
+        `🥅 1/5 Trabajar (0/1) → "work"`
+      );
+    }
+
+    if (!machineOwned) {
+      return objective(
+        `🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la ${machineName} (${formatGoal(machineCost)} café) · 3) Juntar 3.600 de café total → ${bossShort}`,
+        `🥅 2/5 Comprar la ${machineName} → "buy machine"`
+      );
+    }
+
+    if (state.totalCoffee < 3600) {
+      return objective(
+        `🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la ${machineName} ✔ · 3) Juntar 3.600 de café total (${total}/3.600) → ${bossShort}`,
+        `🥅 3/5 Juntar 3.600 de café total (${total}/3.600)`
+      );
+    }
+
+    if (state.inDungeon) {
+      return objective(
+        `🥅 Objetivo: 4) Explorar la ${dungeonName} ✔ · 5) Derrotar a ${bossShort} → "pelear"`,
+        `🥅 5/5 Derrotar a ${bossShort} → "pelear"`
+      );
+    }
+
+    return objective(
+      `🥅 Objetivo: 3) Juntar 3.600 de café total ✔ · 4) Explorar la ${dungeonName} → "explorar ${alias}"`,
+      `🥅 4/5 Explorar la ${dungeonName} → "explorar ${alias}"`
+    );
   }
 
-  const current = steps[currentIndex];
-  const visible = current.number <= 3
-    ? steps.slice(0, 3)
-    : steps.slice(currentIndex - 1, currentIndex + 1);
+  const boss = bossForAct(state, act);
+  const dungeon = boss ? getDungeonByKey(boss.dungeon) : undefined;
+  const dungeonName = dungeon?.displayName ?? `Acto ${act}`;
+  const alias = dungeon ? getDungeonAlias(dungeon) : dungeonName.toLowerCase();
+  const bossName = boss?.name ?? actByNumber(act).bossName;
+  const target = formatGoal(boss?.spawnAt ?? 0);
 
-  return { steps, label: visible.map(formatStep).join(' ') };
-}
-
-function buildBossStep(state: GameState, boss: Boss): ObjectiveStep {
-  const done = state.defeatedBosses.includes(boss.name);
-  const number = boss.act + BOSS_STEP_OFFSET;
-  const goal = formatGoal(boss.spawnAt);
-
-  if (done) {
-    return { number, text: `juntar ${goal} → ${boss.name}`, done: true };
+  if (state.totalCoffee < (boss?.spawnAt ?? 0)) {
+    return objective(
+      `🥅 Acto ${act}: juntar ${target} de café (${total}/${target}) → ${bossName} en ${dungeonName}`,
+      `🥅 Acto ${act}: juntar ${target} café (${total}/${target})`
+    );
   }
 
-  const current = Math.min(state.totalCoffee, boss.spawnAt);
-  const progress = `(${formatGoal(current)}/${goal})`;
-  const pending = getPendingBoss(state);
-  const available = pending?.name === boss.name || isBossAvailable(state, boss);
-  const dungeon = getDungeonByKey(boss.dungeon);
-  const where = available && dungeon ? ` (explorar ${getDungeonAlias(dungeon)})` : '';
+  if (state.inDungeon) {
+    return objective(
+      `🥅 Acto ${act}: derrotar a ${bossName} → "pelear"`,
+      `🥅 Acto ${act}: derrotar a ${bossName} → "pelear"`
+    );
+  }
 
-  return {
-    number,
-    text: `juntar ${goal} ${progress} → ${boss.name}${where}`,
-    done: false
-  };
+  return objective(
+    `🥅 Acto ${act}: explorar ${dungeonName} → "explorar ${alias}"`,
+    `🥅 Acto ${act}: explorar ${dungeonName} → "explorar ${alias}"`
+  );
 }
 
-function formatStep(step: ObjectiveStep): string {
-  return `${step.number}) ${step.text}${step.done ? ' [hecho]' : ''}`;
+function objective(desktop: string, mobile: string): ObjectiveView {
+  return { desktop, mobile, label: desktop };
+}
+
+function bossForAct(state: GameState, act: number): Boss | undefined {
+  return state.bosses.find(boss => boss.act === act);
 }
 
 // Separador de miles con punto, estable sin depender del locale del navegador.

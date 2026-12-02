@@ -29,6 +29,11 @@
   text-shadow: 0 0 4px rgba(0, 255, 0, 0.5);
 }
 
+.hud-line {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .objective {
   flex: 0 0 auto;
   border-bottom: 1px solid rgba(0, 255, 0, 0.45);
@@ -40,11 +45,6 @@
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
-}
-
-.objective-title {
-  color: #00ff00;
-  font-weight: bold;
 }
 
 .scrollback {
@@ -131,13 +131,14 @@
   outline-offset: 1px;
 }
 
-.suggestion-command {
-  color: #00ff00;
-  font-weight: bold;
+.suggestion-item {
+  color: #8aff8a;
 }
 
-.suggestion-description {
+.suggestion-overflow {
+  padding: 2px 8px;
   color: #7fd67f;
+  font-size: 12px;
 }
 
 .prompt-hint-row {
