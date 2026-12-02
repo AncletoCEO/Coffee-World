@@ -135,7 +135,7 @@ export class GameEngineService implements OnDestroy {
       // §5.2: aviso con `displayName` y comando copiable, nunca la clave interna.
       const dungeon = getDungeonByKey(pendingBoss.dungeon);
       messages.push(`⚔️ ${pendingBoss.name} te espera en ${dungeon ? dungeon.displayName : 'su mazmorra'}.`);
-      if (dungeon) messages.push(`   Escribí: explore ${getDungeonAlias(dungeon)}`);
+      if (dungeon) messages.push(`   Escribí: explorar ${getDungeonAlias(dungeon)}`);
       this.lastBossName = pendingBoss.name;
     }
 
@@ -201,7 +201,7 @@ export class GameEngineService implements OnDestroy {
     this.lastAct = 1;
     this.lastBossName = null;
     // Un solo mensaje de reset (§5.4) y la apertura de partida nueva.
-    this.pushLog(['Juego reseteado.']);
+    this.pushLog(['🧹 Juego reiniciado.']);
     this.narrateOpening();
     this.start();
   }

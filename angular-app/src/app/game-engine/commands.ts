@@ -142,7 +142,7 @@ const DIRECTIONS: Readonly<Record<string, readonly [number, number]>> = {
   west: [-1, 0], oeste: [-1, 0], o: [-1, 0]
 };
 
-const BAD_DIRECTION = '🧭 Direcciones: north/norte, south/sur, east/este, west/oeste.';
+const BAD_DIRECTION = '🧭 Movete con "ir norte", "ir sur", "ir este" o "ir oeste".';
 
 interface ResolvedCommand {
   command: string;
@@ -195,10 +195,10 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     case 'buy': return buy(state, target);
     case 'list': return list(state, target);
     case 'boss': return boss(state);
-    case 'save': return { messages: ['💾 Partida guardada.'], save: true };
+    case 'save': return { messages: ['💾 Guardado. El autoguardado también está activo.'], save: true };
     case 'load':
       if (ctx.hasSave && !ctx.hasSave()) {
-        return { messages: ['💾 No hay partida guardada. Escribí "save" para crear una.'] };
+        return { messages: ['💾 Todavía no hay ningún guardado. El juego guarda solo cada 15 segundos.'] };
       }
       // El banner lo arma el servicio después de cargar, para mostrar el save y no el estado previo.
       return { messages: [], load: true };
@@ -246,9 +246,9 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
       const typed = rawInput.trim().split(/\s+/)[0].toLowerCase();
       const suggestion = suggestCommand(typed);
       if (suggestion) {
-        return { messages: [`❓ No conozco "${typed}". ¿Quisiste decir "${suggestion}"? Escribí "help" o "ayuda".`] };
+        return { messages: [`❓ No conozco "${typed}". ¿Quisiste decir "${suggestion}"? Escribí "ayuda" para ver todos los comandos.`] };
       }
-      return { messages: [`❓ No conozco "${typed}". Escribí "help" o "ayuda".`] };
+      return { messages: [`❓ No conozco "${typed}". Escribí "ayuda" para ver todos los comandos.`] };
     }
   }
 }
@@ -257,8 +257,8 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
 export function describeLoadedGame(state: GameState): string[] {
   const act = getCurrentAct(state);
   return [
-    `💾 Partida cargada. Café: ${Math.floor(state.coffee)} | CPS: ${Math.floor(state.cps)} | Acto ${act}: ${actByNumber(act).name}.`,
-    'Escribí "status" para el detalle o "help" para los comandos.'
+    `💾 Partida recargada. Café: ${Math.floor(state.coffee)} · CPS: ${Math.floor(state.cps)} · Acto ${act}: ${actByNumber(act).name}.`,
+    'Escribí "estado" para el detalle o "ayuda" para los comandos.'
   ];
 }
 
@@ -308,9 +308,9 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['list achievements'], label: 'lista logros', text: 'Listá los logros desbloqueados.' },
   { keys: ['story'], label: 'historia', text: 'Listá o releé los diálogos desbloqueados: "historia" o "historia N".' },
   { keys: ['boss'], label: 'jefe', text: 'Mostrá el jefe activo o el pendiente y a qué mazmorra ir.' },
-  { keys: ['save'], label: 'guardar', text: 'Guardá la partida en el navegador.' },
-  { keys: ['load'], label: 'cargar', text: 'Cargá la última partida guardada.' },
-  { keys: ['reset'], label: 'reiniciar', text: 'Borrá todo. Requiere "reiniciar confirmar".' },
+  { keys: ['save'], label: 'guardar', text: '💾 Autoguardado: el juego guarda solo cada 15 segundos y al cerrar la pestaña. "guardar" fuerza un guardado ahora; "cargar" recarga el último.' },
+  { keys: ['load'], label: 'cargar', text: '💾 Autoguardado: el juego guarda solo cada 15 segundos y al cerrar la pestaña. "guardar" fuerza un guardado ahora; "cargar" recarga el último.' },
+  { keys: ['reset'], label: 'reiniciar', text: '⚠️ Esto borra toda la partida y no se puede deshacer. Si estás seguro, escribí "reiniciar confirmar".' },
   { keys: ['clear'], label: 'limpiar', text: 'Limpiá el scrollback. No borra la partida.' },
   { keys: ['history'], label: 'historial', text: 'Mostrá los comandos usados, numerados.' },
   { keys: ['explore'], label: 'explorar', text: 'Entrá a una mazmorra: "explorar sala de reuniones".' },
@@ -340,7 +340,7 @@ function help(target: string, devMode: boolean): CommandResult {
   if (target) {
     const entry = findHelpEntry(target);
     if (entry) return { messages: [entry.text] };
-    return { messages: [`❓ No conozco "${target}". Escribí "help" o "ayuda".`] };
+    return { messages: [`❓ No conozco "${target}". Escribí "ayuda" para ver los comandos.`] };
   }
   const lines = [...HELP_LINES];
   if (devMode) {
@@ -369,11 +369,14 @@ function history(entries: readonly string[]): CommandResult {
 function status(state: GameState): CommandResult {
   const act = getCurrentAct(state);
   const progress = Math.floor(getActProgress(state) * 100);
+  const maxHealth = getPlayerMaxHealth(state);
   const lines = [
-    `Café: ${Math.floor(state.coffee)} | CPS: ${Math.floor(state.cps)} | Total: ${Math.floor(state.totalCoffee)}`,
-    `Carisma: ${state.charisma} | Fuerza Cafetera: ${state.coffeeStrength}`,
-    `❤️ Vida: ${state.playerHealth}/${getPlayerMaxHealth(state)}`,
-    `Acto ${act}: ${actByNumber(act).name} (${progress}%) | Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`,
+    `Café disponible: ${Math.floor(state.coffee)} · Total juntado: ${Math.floor(state.totalCoffee)} · CPS: ${Math.floor(state.cps)}`,
+    `Carisma: ${state.charisma} · Fuerza Cafetera: ${state.coffeeStrength}`,
+    state.playerHealth < maxHealth
+      ? `❤️ Vida: ${state.playerHealth}/${maxHealth} — te curás al entrar a una mazmorra.`
+      : `❤️ Vida: ${state.playerHealth}/${maxHealth}`,
+    `Acto ${act}: ${actByNumber(act).name} (${progress}%) · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`,
     `Logros: ${state.achievements.length}`
   ];
   lines.push(...describePendingBoss(state));
@@ -391,22 +394,25 @@ function describePendingBoss(state: GameState): string[] {
   if (!dungeon) return [`⚔️ ${pending.name} te espera en su mazmorra.`];
   return [
     `⚔️ ${pending.name} te espera en ${dungeon.displayName}.`,
-    `   Escribí: explore ${getDungeonAlias(dungeon)}`
+    `   Escribí: explorar ${getDungeonAlias(dungeon)}`
   ];
 }
 
 // ── Compras ───────────────────────────────────────────────────────────
 function buy(state: GameState, target: string): CommandResult {
   if (!target) {
-    const lines = formatUpgradeCatalog(state);
-    lines.push('Escribí "comprar maquina" para comprar una mejora.');
+    const lines = [
+      `🛒 Falta el nombre de la mejora. Tu café: ${Math.floor(state.coffee)}.`,
+      ...formatUpgradeCatalog(state, true),
+      'Escribí "comprar <mejora>", por ejemplo "comprar maquina".'
+    ];
     return { messages: lines };
   }
   const key = UPGRADE_ALIASES[target] ?? (state.upgrades[target] ? target : undefined);
   if (!key) {
     const suggestion = suggestUpgrade(target);
     const hint = suggestion ? ` ¿Quisiste decir "${suggestion}"?` : '';
-    return { messages: [`❓ No conozco la mejora "${target}".${hint} Escribí "list upgrades" para ver el catálogo.`] };
+    return { messages: [`❓ No existe la mejora "${target}".${hint} Escribí "lista mejoras" para ver el catálogo.`] };
   }
   const result = buyUpgrade(state, key);
   const messages = [...result.messages];
@@ -424,7 +430,7 @@ function list(state: GameState, target: string): CommandResult {
   return { messages: [HELP_ENTRIES[3].text, HELP_ENTRIES[4].text] };
 }
 
-function formatUpgradeCatalog(state: GameState): string[] {
+function formatUpgradeCatalog(state: GameState, showAffordability = false): string[] {
   const rows = Object.values(state.upgrades).map(upgrade => {
     const points = (upgrade.cpsIncrease ?? 0) + (upgrade.charismaIncrease ?? 0) + (upgrade.coffeeStrengthIncrease ?? 0);
     const effects: string[] = [];
@@ -439,24 +445,33 @@ function formatUpgradeCatalog(state: GameState): string[] {
     const ratio = Number.isFinite(row.ratio)
       ? `${row.ratio.toFixed(1).replace('.', ',')} café/punto`
       : 'sin efecto';
-    const star = row.ratio === best ? '  ★' : '';
-    const affordable = state.coffee >= row.cost ? '✓ alcanza' : `✗ te faltan ${Math.max(0, Math.ceil(row.cost - state.coffee))}`;
-    const name = row.upgrade.name.padEnd(22);
-    const effects = row.effects.join(' ').padEnd(17);
-    const cost = `costo ${Math.round(row.cost)}`.padEnd(10);
-    return `${name} | ${effects} | x${row.upgrade.owned} | ${cost} | ${ratio} | ${affordable}${star}`;
+    const star = row.ratio === best ? ' ★' : '';
+    const cost = `${Math.round(row.cost)} café`;
+    const effects = row.effects.join(' ');
+    if (showAffordability) {
+      const affordable = state.coffee >= row.cost
+        ? '✔ alcanza'
+        : `✖ faltan ${Math.max(0, Math.ceil(row.cost - state.coffee))}`;
+      return `${row.upgrade.name} — ${cost} — ${effects} — ${affordable}${star}`;
+    }
+    return `${row.upgrade.name} — ${effects} — tenés ${row.upgrade.owned} — ${cost} — ${ratio}${star}`;
   });
-  return ['Mejoras:', ...lines];
+  return [
+    'Mejoras (★ = mejor relación café/punto):',
+    ...lines,
+    '★ = mejor relación café/punto. "café/punto" = cuánto café cuesta cada punto de mejora.'
+  ];
 }
 
 function suggestUpgrade(target: string): string | undefined {
-  const keys = Object.keys(UPGRADE_ALIASES);
+  const keys = Object.keys(UPGRADE_ALIASES).filter(key => key !== 'machine');
   let best: { key: string; distance: number } | null = null;
   for (const key of keys) {
     const distance = levenshtein(target, key);
     if (!best || distance < best.distance) best = { key, distance };
   }
-  if (best && best.distance <= 2) return best.key;
+  const maxDistance = Math.max(2, Math.floor(target.length / 2));
+  if (best && best.distance <= maxDistance) return best.key;
   const prefix = keys.find(key => key.startsWith(target) || target.startsWith(key));
   return prefix;
 }
@@ -490,7 +505,7 @@ function boss(state: GameState): CommandResult {
 
 function reset(target: string): CommandResult {
   if (target !== 'confirm' && target !== 'confirmar') {
-    return { messages: ['⚠️ Esto borra toda la partida. Escribí "reset confirm".'] };
+    return { messages: ['⚠️ Esto borra toda la partida y no se puede deshacer. Si estás seguro, escribí "reiniciar confirmar".'] };
   }
   // Un solo mensaje: lo imprime `GameEngineService.reset()`.
   return { messages: [], reset: true };
@@ -503,16 +518,16 @@ function story(state: GameState, target: string): CommandResult {
     for (let i = 0; i <= unlocked; i++) {
       lines.push(`${i + 1}. [Acto ${DIALOGUES[i].act}] ${DIALOGUES[i].title}`);
     }
-    lines.push('Usá "story N" para leer un diálogo completo.');
+    lines.push('Escribí "historia N" para leer un diálogo completo.');
     return { messages: lines };
   }
   if (!/^\d+$/.test(target)) {
-    return { messages: [`Número de diálogo inválido: "${target}". Usá "story" para ver la lista.`] };
+    return { messages: [`Número inválido: "${target}". Escribí "historia" para ver la lista.`] };
   }
   const number = parseInt(target, 10);
   const index = number - 1;
   if (number < 1 || index > unlocked) {
-    return { messages: [`El diálogo ${number} todavía no está desbloqueado (desbloqueados: 1..${unlocked + 1}).`] };
+    return { messages: [`El diálogo ${number} todavía no está desbloqueado (podés leer del 1 al ${unlocked + 1}).`] };
   }
   const dialogue = DIALOGUES[index];
   return {
@@ -526,7 +541,7 @@ function story(state: GameState, target: string): CommandResult {
 
 function map(state: GameState): CommandResult {
   if (!state.inDungeon) {
-    return { messages: ['🗺️ No estás en una mazmorra. Usá "dungeons" para ver las disponibles.'] };
+    return { messages: ['🗺️ No estás en una mazmorra. Escribí "mazmorras" para ver las disponibles.'] };
   }
   return { messages: [renderMap(state)] };
 }
@@ -537,8 +552,7 @@ function explore(state: GameState, target: string): CommandResult {
   // §5.2: una sola resolución para clave interna, `displayName` y alias (con o sin tildes).
   const key = findDungeonKey(target);
   if (!key) {
-    const names = getDungeonList().map(dungeon => getDungeonAlias(dungeon)).join(', ');
-    return { messages: [`Mazmorras: ${names}.`] };
+    return { messages: [`🗺️ No conozco la mazmorra "${target}". Escribí "mazmorras" para ver las disponibles.`] };
   }
   return merge(enterDungeon(state, key), { save: true });
 }
@@ -557,7 +571,7 @@ function dungeons(state: GameState): CommandResult {
     const dungeon = getDungeonByKey(key);
     const boss = state.bosses.find(b => b.dungeon === key);
     const displayName = dungeon ? dungeon.displayName : key;
-    const command = dungeon ? `explore ${getDungeonAlias(dungeon)}` : key;
+    const command = dungeon ? `explorar ${getDungeonAlias(dungeon)}` : key;
     let statusLine = '';
     if (boss && isBossDefeated(state, boss.name)) {
       statusLine = '✅ completada';
@@ -574,12 +588,8 @@ function dungeons(state: GameState): CommandResult {
 function fight(state: GameState, ctx: CommandContext): CommandResult {
   if (state.currentBoss) return merge(fightBoss(state, ctx.now), { save: true });
   if (state.currentMonster) return merge(fightMonster(state, ctx.now), { save: true });
-  if (state.inDungeon) {
-    const monsterResult = fightMonster(state, ctx.now);
-    if (state.currentBoss && !state.currentMonster) return merge(fightBoss(state, ctx.now), { save: true });
-    return merge(monsterResult, { save: true });
-  }
-  return { messages: ['⚔️ No hay enemigo. Usá "explore" para entrar a una mazmorra.'] };
+  if (state.inDungeon) return merge(fightMonster(state, ctx.now), { save: true });
+  return { messages: ['⚔️ No estás en una mazmorra. Entrá con "explorar <mazmorra>".'] };
 }
 
 // ── Créditos (design §4.3) ────────────────────────────────────────────
@@ -724,7 +734,8 @@ function suggestCommand(input: string): string | undefined {
     const distance = levenshtein(normalized, name);
     if (!best || distance < best.distance) best = { key: name, distance };
   }
-  if (best && best.distance <= 2) return best.key;
+  const maxDistance = normalized.length <= 4 ? 1 : 2;
+  if (best && best.distance <= maxDistance) return best.key;
   const prefix = COMMAND_NAMES.find(name => name.startsWith(normalized) || normalized.startsWith(name));
   return prefix;
 }

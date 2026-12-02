@@ -111,7 +111,7 @@ describe('GameEngineService', () => {
 
   it('reset confirm imprime un solo mensaje de reset', () => {
     service.execute('reset confirm');
-    expect(service.log().filter(line => line === 'Juego reseteado.')).toHaveLength(1);
+    expect(service.log().filter(line => line === '🧹 Juego reiniciado.')).toHaveLength(1);
     service.stop();
   });
 
@@ -160,8 +160,8 @@ describe('GameEngineService — onboarding (§4.6)', () => {
     const service = injectEngine();
 
     expect(service.log()).toEqual([
-      '💾 Partida cargada. Café: 1234 | CPS: 10 | Acto 2: Crisis.',
-      'Escribí "status" para el detalle o "help" para los comandos.'
+      '💾 Partida recargada. Café: 1234 · CPS: 10 · Acto 2: Crisis.',
+      'Escribí "estado" para el detalle o "ayuda" para los comandos.'
     ]);
     localStorage.clear();
   });
