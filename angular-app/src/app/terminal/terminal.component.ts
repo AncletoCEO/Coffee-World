@@ -28,7 +28,7 @@ import {
   actByNumber
 } from '../game-engine/content';
 import { Suggestion, suggestCommands, suggestCommandsWithOverflow } from './completions';
-import { formatMultiplier, formatNumber } from './format';
+import { formatEffective, formatMultiplier, formatNumber } from './format';
 import { classifyLine } from './line-format';
 import { buildObjective } from './objective';
 
@@ -78,7 +78,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     const donating = now < state.donateEndTime;
     const effectiveCps = calculateEffectiveCPS(state, now);
     const multiplier = getCpsMultiplier(state) * (donating ? 1 + DONATE_CPS_BONUS : 1);
-    const cpsCompact = `CPS: ${formatNumber(effectiveCps)}${multiplier === 1 ? '' : ` (×${formatMultiplier(multiplier)})`}`;
+    const cpsCompact = `CPS: ${formatEffective(effectiveCps)}${multiplier === 1 ? '' : ` (×${formatMultiplier(multiplier)})`}`;
     const coffee = formatNumber(Math.floor(state.coffee));
     const hp = `${state.playerHealth}/${getPlayerMaxHealth(state)}`;
 
@@ -98,8 +98,8 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     }
 
     const cpsLabel = multiplier === 1
-      ? `CPS: ${formatNumber(effectiveCps)}`
-      : `CPS: ${formatNumber(effectiveCps)} (×${formatMultiplier(multiplier)})`;
+      ? `CPS: ${formatEffective(effectiveCps)}`
+      : `CPS: ${formatEffective(effectiveCps)} (×${formatMultiplier(multiplier)})`;
     const lines = [
       `Café: ${coffee} · ${cpsLabel} · ❤️ Vida: ${hp} · ${actLabel}`
     ];

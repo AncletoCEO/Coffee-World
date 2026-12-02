@@ -322,6 +322,15 @@ describe('TerminalComponent', () => {
   });
 
   describe('a11y y mobile', () => {
+    it('muestra el CPS exacto con donación (8,75)', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({ ...engine.state, cps: 7, donateEndTime: Date.now() + 60000 });
+      fixture.detectChanges();
+
+      const bar = (fixture.nativeElement as HTMLElement).querySelector('.status-bar') as HTMLElement;
+      expect(bar.textContent).toContain('CPS: 8,75 (×1,25)');
+    });
+
     it('muestra toast y flash de CPS al cruzar un hito', () => {
       engine.milestone.set('🎁 Hito 100: +1 CPS.');
       fixture.detectChanges();

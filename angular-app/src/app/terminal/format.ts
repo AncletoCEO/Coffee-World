@@ -59,3 +59,13 @@ function roundToTenth(value: number): number {
 function withDecimalComma(value: number): string {
   return value.toFixed(1).replace(/\.0$/, '').replace('.', ',');
 }
+
+/**
+ * CPS exacto para HUD/status: hasta 2 decimales con coma cuando no es entero,
+ * sin abreviar ni mezclar floor con el multiplicador.
+ */
+export function formatEffective(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  const rounded = Math.round(value * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace('.', ',');
+}

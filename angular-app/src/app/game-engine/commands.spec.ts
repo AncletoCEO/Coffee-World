@@ -979,3 +979,13 @@ describe('Iteración 2 Design: riesgo real del jefe', () => {
     expect(text).toContain('necesitás ~');
   });
 });
+
+describe('Iteración 2 Design: CPS exacto en status', () => {
+  it('muestra 8,75 con base 7 y donación', () => {
+    const state = createInitialState();
+    state.cps = 7;
+    state.donateEndTime = 60000;
+    const text = runCommand(state, 'status', { ...ctx(), now: 30000 }).messages.join('\n');
+    expect(text).toContain('CPS efectivo: 8,75 (base 7, Donación ×1,25)');
+  });
+});
