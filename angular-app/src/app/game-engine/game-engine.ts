@@ -1540,20 +1540,13 @@ export function deserializeState(jsonString: string): GameState {
     upgrades: parsed.upgrades ? { ...defaults.upgrades, ...parsed.upgrades } : { ...defaults.upgrades },
     achievements: Array.isArray(parsed.achievements) ? parsed.achievements : [],
     defeatedBosses: Array.isArray(parsed.defeatedBosses) ? parsed.defeatedBosses : [],
-    bosses: (Array.isArray(parsed.bosses) && parsed.bosses.length ? parsed.bosses : defaults.bosses).map((saved: Boss) => {
-      const base = INITIAL_BOSSES.find(candidate => candidate.name === saved.name);
-      return base ? { ...base, health: saved.health } : saved;
-    }),
+    bosses: Array.isArray(parsed.bosses) && parsed.bosses.length ? parsed.bosses : defaults.bosses,
     activeThursdayEvents: Array.isArray(parsed.activeThursdayEvents) ? parsed.activeThursdayEvents : [],
     thursdayStats: parsed.thursdayStats ?? defaults.thursdayStats,
     dungeonMaps: parsed.dungeonMaps ?? defaults.dungeonMaps,
     dungeonMonsterHealth: parsed.dungeonMonsterHealth ?? defaults.dungeonMonsterHealth,
     persistentBonuses: parsed.persistentBonuses ?? defaults.persistentBonuses
   };
-  if (state.currentBoss) {
-    const base = INITIAL_BOSSES.find(candidate => candidate.name === state.currentBoss!.name);
-    if (base) state.currentBoss = { ...base, health: state.currentBoss.health };
-  }
   // Balance: re-derivá los campos estáticos de cada boss desde INITIAL_BOSSES
   // (spawnAt/maxHealth/dungeon/act/displayName), conservando la vida del save.
   state.bosses = state.bosses.map(saved => {

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { GameEngineService } from './game-engine/game-engine.service';
 import { GameStateService } from './game-state.service';
-import { DEV_SECRET, DIALOGUES } from './game-engine/content';
+import { DEV_SECRET, DIALOGUES, INITIAL_BOSSES } from './game-engine/content';
 import { createInitialState, serializeState } from './game-engine/game-engine';
 
 describe('GameEngineService', () => {
@@ -286,6 +286,22 @@ describe('GameEngineService — toast de hitos', () => {
     engine.state.totalCoffee = 100;
     engine.tick(100000);
     expect(engine.milestone()).toContain('Hito 100');
+    engine.stop();
+  });
+});
+
+describe('GameEngineService — varios diálogos en un tick', () => {
+  it('anuncia Fondos y el aviso del jefe al cruzar 41.900/42.000', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    engine.state.totalCoffee = 42000;
+    engine.state.defeatedBosses = INITIAL_BOSSES.slice(0, 4).map(boss => boss.name);
+    engine.tick(100000);
+    const log = engine.log().join('\n');
+    expect(log).toContain('Fondos para la Victoria');
+    expect(log).toContain('Boss del Acto 5: Niebla Azul');
     engine.stop();
   });
 });

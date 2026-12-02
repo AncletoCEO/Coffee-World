@@ -5,6 +5,8 @@ import {
   POST_GAME_COMPLETION_FRIDAY_LEVEL,
   UPGRADE_ALIASES,
   DEV_SECRET,
+  BOSS_COUNTER_BASE,
+  BOSS_COUNTER_PER_ACT,
   actByNumber,
   bossDisplayName,
   findDungeonKey,
@@ -682,7 +684,7 @@ function listAchievements(state: GameState): CommandResult {
 function bossRiskLine(state: GameState, bossRef: Boss, health: number): string {
   const damage = Math.max(1, getPlayerDamage(state, true));
   const hits = Math.ceil(health / damage);
-  const counter = Math.max(1, 6 + 3 * bossRef.act);
+  const counter = Math.max(1, BOSS_COUNTER_BASE + BOSS_COUNTER_PER_ACT * bossRef.act);
   const turnsToDie = Math.ceil(state.playerHealth / counter);
   const level = hits <= turnsToDie ? 'bajo' : hits <= turnsToDie + 2 ? 'medio' : 'alto';
   const golpes = hits === 1 ? 'golpe' : 'golpes';
