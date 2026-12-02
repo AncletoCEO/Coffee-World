@@ -366,6 +366,29 @@ describe('TerminalComponent', () => {
       hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
       expect(hint.textContent).toContain('⏳ Trabajo en');
     });
+
+    it('solo muestra el indicador de pelea si hay enemigo activo', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        inDungeon: true,
+        currentMonster: null,
+        currentBoss: null
+      });
+      fixture.detectChanges();
+      let hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
+      expect(hint.textContent).not.toContain('Pelea');
+
+      stateService.setState({
+        ...engine.state,
+        inDungeon: true,
+        currentBoss: null,
+        currentMonster: { name: 'Actitud Tóxica', health: 100, reward: 20, x: 1, y: 2, maxHealth: 100 }
+      });
+      fixture.detectChanges();
+      hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
+      expect(hint.textContent).toContain('Pelea');
+    });
   });
 
   describe('autoscroll condicional', () => {

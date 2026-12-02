@@ -139,7 +139,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
         ? `⏳ Trabajo en ${Math.ceil(workRemaining / 1000)}s`
         : '✅ Trabajo listo'
     ];
-    if (state.inDungeon) {
+    if (state.currentMonster || state.currentBoss) {
       const cooldown = state.currentBoss ? FIGHT_COOLDOWN_BOSS_MS : FIGHT_COOLDOWN_MONSTER_MS;
       const fightRemaining = cooldown - (now - state.lastFightTime);
       hints.push(fightRemaining > 0
