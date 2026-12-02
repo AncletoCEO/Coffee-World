@@ -95,7 +95,7 @@ describe('CLI commands (Fase 5)', () => {
     const statusText = runCommand(state, 'status', ctx()).messages.join('\n');
     expect(statusText).toContain('⚔️ En combate: Damián Rebelde');
     expect(statusText).not.toContain('te espera');
-    expect(statusText).toContain('Total juntado: 2.400');
+    expect(statusText).toContain('Total juntado: 3.000');
   });
 
   it('list upgrades muestra costos', () => {
@@ -742,10 +742,10 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     const out = runCommand(state, 'buy machine', ctx());
     const text = out.messages.join('\n');
     expect(text).toContain('8.100');
-    expect(text).not.toContain('2.400');
+    expect(text).not.toContain('3.000');
   });
 
-  it('tras comprar la máquina recomienda la próxima mejora y el camino a 2.400', () => {
+  it('tras comprar la máquina recomienda la próxima mejora y el camino a 3.000', () => {
     const state = createInitialState();
     state.coffee = 100;
     state.totalCoffee = 100;
@@ -753,7 +753,7 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     const text = out.messages.join('\n');
     expect(text).toContain('Próxima compra');
     expect(text).toContain('otra Máquina Verde');
-    expect(text).toContain('2.400');
+    expect(text).toContain('3.000');
   });
 });
 
@@ -852,21 +852,21 @@ describe('Iteración 2 quick wins', () => {
   it('jefe sin jefe activo muestra el próximo jefe y cuánto falta', () => {
     const text = runCommand(createInitialState(), 'jefe', ctx()).messages.join('\n');
     expect(text).toContain('Próximo jefe: Damián Rebelde');
-    expect(text).toContain('2.400');
+    expect(text).toContain('3.000');
     expect(text).toContain('te faltan');
     expect(text).not.toContain('No hay jefe activo');
   });
 
   it('jefe pendiente muestra un riesgo estimado', () => {
     const state = createInitialState();
-    state.totalCoffee = 2400;
+    state.totalCoffee = 3000;
     const text = runCommand(state, 'jefe', ctx()).messages.join('\n');
     expect(text).toContain('Riesgo');
   });
 
   it('mazmorras marca el jefe y cuánto falta', () => {
     const text = runCommand(createInitialState(), 'dungeons', ctx()).messages.join('\n');
-    expect(text).toContain('jefe a 2.400');
+    expect(text).toContain('jefe a 3.000');
   });
 
   it('lista mejoras agrupa y marca combate', () => {
@@ -885,7 +885,7 @@ describe('Iteración 2 quick wins', () => {
 
   it('la recomendación suma la mejor mejora de combate, no la máquina', () => {
     const state = createInitialState();
-    state.totalCoffee = 2400;
+    state.totalCoffee = 3000;
     state.coffee = 2000;
     const text = runCommand(state, 'buy machine', ctx()).messages.join('\n');
     expect(text).toContain('⚔️ Para Damián Rebelde: Perros Guardianes');
@@ -921,7 +921,7 @@ describe('Iteración 2 QA: nombres completos de mejoras', () => {
 describe('Iteración 2 Playtest: HUD, historia y pelear', () => {
   it('status usa el progreso hacia el spawnAt', () => {
     const state = createInitialState();
-    state.totalCoffee = 1200;
+    state.totalCoffee = 1500;
     const text = runCommand(state, 'status', ctx()).messages.join('\n');
     expect(text).toContain('Jefe 50%');
   });
@@ -947,7 +947,7 @@ describe('Iteración 2 Playtest: HUD, historia y pelear', () => {
 
   it('pelear tras la victoria pide salir', () => {
     const state = createInitialState();
-    state.totalCoffee = 2400;
+    state.totalCoffee = 3000;
     state.defeatedBosses.push('Damián Rebelde');
     state.inDungeon = true;
     state.currentDungeonKey = 'salaReuniones';
@@ -971,11 +971,21 @@ describe('Iteración 2 Playtest: display-only de Esbirro', () => {
 describe('Iteración 2 Design: riesgo real del jefe', () => {
   it('muestra riesgo con vida del jefe y contraataque', () => {
     const state = createInitialState();
-    state.totalCoffee = 2400;
+    state.totalCoffee = 3000;
     state.currentBoss = { ...state.bosses[0], health: 50 };
     const text = runCommand(state, 'boss', ctx()).messages.join('\n');
     expect(text).toContain('Riesgo');
     expect(text).toContain('te mata en ~');
     expect(text).toContain('necesitás ~');
+  });
+});
+
+describe('Iteración 2 Design: CPS exacto en status', () => {
+  it('muestra 8,75 con base 7 y donación', () => {
+    const state = createInitialState();
+    state.cps = 7;
+    state.donateEndTime = 60000;
+    const text = runCommand(state, 'status', { ...ctx(), now: 30000 }).messages.join('\n');
+    expect(text).toContain('CPS efectivo: 8,75 (base 7, Donación ×1,25)');
   });
 });

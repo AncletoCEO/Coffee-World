@@ -252,7 +252,7 @@ describe('GameEngineService — tip de preparación', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [GameEngineService] });
     const engine = TestBed.inject(GameEngineService);
-    engine.state.totalCoffee = 2400;
+    engine.state.totalCoffee = 3000;
     engine.tick(100000);
     expect(engine.log().join('\n')).toContain('Tip: subí Carisma/Fuerza');
     engine.stop();
@@ -263,7 +263,7 @@ describe('GameEngineService — tip en save cargado', () => {
   it('anuncia el tip si el save ya tiene el jefe pendiente', () => {
     localStorage.clear();
     const saved = createInitialState();
-    saved.totalCoffee = 2400;
+    saved.totalCoffee = 3000;
     saved.cpsMilestones = 4;
     saved.lastSeen = Date.now();
     localStorage.setItem('coffee-world-state', serializeState(saved));
@@ -273,6 +273,19 @@ describe('GameEngineService — tip en save cargado', () => {
     const engine = TestBed.inject(GameEngineService);
     engine.tick(100000);
     expect(engine.log().join('\n')).toContain('Tip: subí Carisma/Fuerza');
+    engine.stop();
+  });
+});
+
+describe('GameEngineService — toast de hitos', () => {
+  it('emite el hito al tick', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    engine.state.totalCoffee = 100;
+    engine.tick(100000);
+    expect(engine.milestone()).toContain('Hito 100');
     engine.stop();
   });
 });

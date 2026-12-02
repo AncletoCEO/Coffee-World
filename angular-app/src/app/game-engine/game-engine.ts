@@ -542,7 +542,7 @@ export function checkCpsMilestones(state: GameState): string[] {
     const bonus = CPS_MILESTONES[count].bonus;
     state.cps += bonus;
     count += 1;
-    messages.push(`🎁 Hito: +${bonus} CPS.`);
+    messages.push(`🎁 Hito ${CPS_MILESTONES[count - 1].total}: +${bonus} CPS.`);
   }
   state.cpsMilestones = count;
   return messages;

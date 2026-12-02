@@ -1,4 +1,4 @@
-import { formatMultiplier, formatNumber } from './format';
+import { formatEffective, formatMultiplier, formatNumber } from './format';
 
 describe('formatNumber', () => {
   it('deja intactos los números menores a mil', () => {
@@ -45,5 +45,13 @@ describe('formatMultiplier', () => {
   it('abrevia los multiplicadores grandes y cae en 1 si no es finito', () => {
     expect(formatMultiplier(120)).toBe('120');
     expect(formatMultiplier(Number.NaN)).toBe('1');
+  });
+});
+
+describe('formatEffective', () => {
+  it('muestra enteros sin decimales y no enteros con dos decimales y coma', () => {
+    expect(formatEffective(10)).toBe('10');
+    expect(formatEffective(8.75)).toBe('8,75');
+    expect(formatEffective(0.15)).toBe('0,15');
   });
 });

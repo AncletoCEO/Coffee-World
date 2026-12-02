@@ -55,7 +55,7 @@ export function buildObjective(state: GameState): ObjectiveView {
     const dungeonName = dungeon?.displayName ?? 'Sala de Reuniones';
     const alias = dungeon ? getDungeonAlias(dungeon) : 'sala de reuniones';
     const bossShort = boss?.name.split(' ')[0] ?? 'Damián';
-    const gate = boss?.spawnAt ?? 2400;
+    const gate = boss?.spawnAt ?? 3000;
     const gateText = formatGoal(gate);
 
     if (!worked) {
