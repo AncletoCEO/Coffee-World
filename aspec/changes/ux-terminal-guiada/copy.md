@@ -42,8 +42,8 @@ Notas:
 
 | ID | Texto literal |
 |---|---|
-| HUD-01 | `Café: {coffee}  ·  CPS: {cps}  ·  ❤️ Vida: {hp}/{max}  ·  Acto {act}: {actName} ({progress}%)` |
-| HUD-02 | `Café: {coffee}  ·  CPS: {cps} (×{multiplier})  ·  ❤️ Vida: {hp}/{max}  ·  Acto {act}: {actName} ({progress}%)` |
+| HUD-01 | `Café: {coffee}  ·  CPS: {cps}  ·  ❤️ Vida: {hp}/{max}  ·  Acto {act}: {actName}  ·  Jefe {pct}%` |
+| HUD-02 | `Café: {coffee}  ·  CPS: {cps} (×{multiplier})  ·  ❤️ Vida: {hp}/{max}  ·  Acto {act}: {actName}  ·  Jefe {pct}%` |
 | HUD-03 | `⏰ Jueves {hh:mm}  ·  Puntos: {points}/{required}` |
 
 ### 2.2 Formato mobile (ancho < 640 px)
@@ -51,13 +51,15 @@ Notas:
 | ID | Texto literal |
 |---|---|
 | HUD-04 | `Café: {coffee} · CPS: {cps} · ❤️ {hp}/{max}` |
-| HUD-05 | `Acto {act}: {actName} ({progress}%)` |
+| HUD-05 | `Acto {act}: {actName} · Jefe {pct}%` |
 | HUD-06 | `⏰ {hh:mm} · {points}/{required}` |
 
 Notas:
 - `{hp}/{max}` es vida actual/máxima. Es obligatorio mostrarla siempre (`CONTRACT CBT-03`).
 - La barra puede ocupar dos líneas en mobile; nunca scroll horizontal ni texto cortado (`A11Y-02`).
 - `CPS` se explica en la ayuda y en `estado`, no en la barra.
+- `{pct}` es el **progreso al jefe**: `floor(totalCoffee / spawnAt * 100)`, con tope 100. Se etiqueta `Jefe {pct}%`; no usar `Acto {act} ({pct}%)`.
+- Con campaña completa, reemplazar por `🏆 Campaña completa (100%)`.
 
 ---
 
@@ -252,7 +254,7 @@ Notas:
 | FGT-04 | Atacar jefe | `⚔️ Atacás a {boss}: -{damage} HP. Vos {hp}/{max} · {boss} {bhp}/{bmax}.` |
 | FGT-05 | Contraataque del jefe | `💥 {boss} contraataca: -{counter} HP. Vos {hp}/{max} · {boss} {bhp}/{bmax}.` |
 | FGT-06 | Jefe derrotado | `🏆 ¡Victoria! Derrotaste a {boss}. +{reward} café.` |
-| FGT-07 | Cooldown de ataque | `⏳ El enemigo se recompone: faltan {seconds}s.` |
+| FGT-07 | Cooldown de ataque | `⏳ Podés atacar en {seconds}s.` |
 | FGT-08 | `pelear` fuera de mazmorra | `🗺️ No estás en una mazmorra. Entrá con "explorar <mazmorra>".` |
 | FGT-09 | `pelear` dentro, sin enemigo al lado | `⚔️ No tenés ningún enemigo al lado. Caminá hacia un M o un B disponible y volvé a escribir "pelear".` |
 | FGT-10 | Primer `pelear` con enemigo adyacente (engancha y ataca en el mismo comando) | `⚔️ Enganchaste a {enemy} ({hp}/{max} HP).` |
@@ -286,7 +288,7 @@ Notas:
 | CD-03 | Trabajo listo | `✅ Trabajo listo` |
 | CD-04 | Correo en cooldown | `⏳ Correo disponible en {seconds}s.` |
 | CD-05 | Donación en cooldown | `⏳ Donación disponible en {seconds}s.` |
-| CD-06 | Pelea en cooldown | `⏳ El enemigo se recompone: faltan {seconds}s.` |
+| CD-06 | Pelea en cooldown | `⏳ Podés atacar en {seconds}s.` |
 | CD-07 | Indicador vivo de pelea | `⏳ Pelea en {seconds}s` |
 | CD-08 | Pelea lista | `✅ Pelear listo` |
 | CD-09 | Emergencia en cooldown | `⏳ El café de emergencia está en enfriamiento: {seconds}s.` |
@@ -426,7 +428,7 @@ café/punto: cuánto café cuesta cada punto de mejora (más bajo, mejor).
 | EST-02 | `Carisma: {charisma} · Fuerza Cafetera: {strength}` |
 | EST-03 | `❤️ Vida: {hp}/{max} — te curás al entrar a una mazmorra.` |
 | EST-04 | `❤️ Vida: {hp}/{max}` (si está al máximo) |
-| EST-05 | `Acto {act}: {actName} ({progress}%) · Jefes derrotados: {defeated}/{total}` |
+| EST-05 | `Acto {act}: {actName} · Jefe {pct}% · Jefes derrotados: {defeated}/{total}` |
 | EST-06 | `Logros: {n}` |
 | EST-07 | `⏰ Jueves {hh:mm} · Puntos: {points}/{required} · Finde nivel {level}` |
 | EST-08 | `⚔️ {boss} te espera en {dungeon}.` |
