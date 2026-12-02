@@ -585,6 +585,7 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
     expect(text).toContain('trabajar (work) — Ganá café a mano (cada 5 s).');
     expect(text).toContain('=== PRÓXIMAMENTE ===');
     expect(text).toContain('🔒 Feliz Jueves');
+    expect(text).toContain('🔒 Bendición y emergencia — dentro del Feliz Jueves.');
     expect(text).toContain('=== GLOSARIO ===');
     expect(text).toContain('CPS: café por segundo');
     expect(text).not.toContain('jueves (thursday) — Activá');
@@ -704,7 +705,8 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     state.totalCoffee = 100;
     const out = runCommand(state, 'buy machine', ctx());
     const text = out.messages.join('\n');
-    expect(text).toContain('Próxima mejora');
+    expect(text).toContain('Próxima compra');
+    expect(text).toContain('otra Máquina Verde');
     expect(text).toContain('3.600');
   });
 });

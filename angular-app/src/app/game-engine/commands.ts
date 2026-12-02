@@ -342,7 +342,7 @@ function groupBlocked(group: HelpGroup, state: GameState): boolean {
 
 function blockedCondition(group: HelpGroup): string {
   if (group === 'thursday') return '🔒 Feliz Jueves — al derrotar a los 6 jefes y juntar 100.000 café.';
-  if (group === 'roguelike') return '🔒 Roguelike — al completar el Feliz Jueves (nivel 5 de Finde).';
+  if (group === 'roguelike') return '🔒 Roguelike — al completar el Feliz Jueves (nivel 5).';
   return '🔒 Créditos — al derrotar a los 6 jefes y llegar a 100.000 café.';
 }
 
@@ -370,7 +370,13 @@ function help(state: GameState, target: string, devMode: boolean): CommandResult
   if (blockedGroups.size) {
     lines.push('', '=== PRÓXIMAMENTE ===');
     for (const group of ['thursday', 'roguelike', 'credits'] as const) {
-      if (blockedGroups.has(group)) lines.push(blockedCondition(group));
+      if (!blockedGroups.has(group)) continue;
+      if (group === 'thursday') {
+        lines.push(blockedCondition('thursday'));
+        lines.push('🔒 Bendición y emergencia — dentro del Feliz Jueves.');
+      } else {
+        lines.push(blockedCondition(group));
+      }
     }
   }
   lines.push('', '=== GLOSARIO ===', ...HELP_GLOSSARY);
@@ -460,7 +466,7 @@ function buy(state: GameState, target: string): CommandResult {
     messages.push(...checkAchievements(state));
     messages.push(...checkThursdayUnlock(state));
     if (key === 'upgrade1') {
-      const next = recommendNextUpgrade(state);
+      const next = recommendNextUpgrade(state, state.upgrades[key]?.name ?? '');
       if (next) messages.push(next);
     }
   }
@@ -468,7 +474,7 @@ function buy(state: GameState, target: string): CommandResult {
 }
 
 // ECO-01: tras la primera máquina, la mejor relación café/punto alcanzable.
-function recommendNextUpgrade(state: GameState): string | undefined {
+function recommendNextUpgrade(state: GameState, boughtName: string): string | undefined {
   const rows = Object.values(state.upgrades)
     .map(upgrade => ({
       upgrade,
@@ -481,9 +487,14 @@ function recommendNextUpgrade(state: GameState): string | undefined {
   const ratio = (row: { cost: number; points: number }): number => row.cost / row.points;
   const affordable = rows.filter(row => state.coffee >= row.cost).sort((left, right) => ratio(left) - ratio(right));
   const pick = affordable[0] ?? [...rows].sort((left, right) => left.cost - right.cost)[0];
-  const value = ratio(pick).toFixed(1).replace('.', ',');
-  const reach = state.coffee >= pick.cost ? '' : ' (todavía no te alcanza)';
-  return `💡 Próxima mejora: ${pick.upgrade.name} — ${formatExact(pick.cost)} café, ${value} café/punto${reach}. El CPS es la vía a 3.600 de café total.`;
+  const effects: string[] = [];
+  if (pick.upgrade.cpsIncrease) effects.push(`+${pick.upgrade.cpsIncrease} CPS`);
+  if (pick.upgrade.charismaIncrease) effects.push(`+${pick.upgrade.charismaIncrease} Carisma`);
+  if (pick.upgrade.coffeeStrengthIncrease) effects.push(`+${pick.upgrade.coffeeStrengthIncrease} Fuerza`);
+  const name = pick.upgrade.name === boughtName ? `otra ${pick.upgrade.name}` : pick.upgrade.name;
+  const missing = Math.max(0, Math.ceil(pick.cost - state.coffee));
+  const missingText = missing > 0 ? `Te faltan ${formatExact(missing)}.` : 'Ya te alcanza.';
+  return `💡 Próxima compra: ${name} — ${formatExact(pick.cost)} café (${effects.join(' ')}). ${missingText} Sigue siendo la mejor relación café/punto; el CPS es la vía a 3.600.`;
 }
 
 function list(state: GameState, target: string): CommandResult {
