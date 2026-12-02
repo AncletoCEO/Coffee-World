@@ -1,6 +1,6 @@
 {
   "name": "angular-app",
-  "version": "2.1.218",
+  "version": "2.1.221",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
