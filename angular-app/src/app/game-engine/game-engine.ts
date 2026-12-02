@@ -587,12 +587,14 @@ export function applyOfflineProgress(state: GameState, now: number): string[] {
 export function getLatestDialogueIndex(state: GameState): number {
   const act = getCurrentAct(state);
   let index = 0;
+  let bestThreshold = -1;
   for (let i = 0; i < DIALOGUES.length; i++) {
     const dialogue = DIALOGUES[i];
     // Design §5.1: el epílogo del acto 6 espera a los 6 jefes derrotados.
     if (dialogue.requiresBosses !== undefined && state.defeatedBosses.length < dialogue.requiresBosses) continue;
-    if (dialogue.act <= act && state.totalCoffee >= dialogue.threshold) {
+    if (dialogue.act <= act && state.totalCoffee >= dialogue.threshold && dialogue.threshold >= bestThreshold) {
       index = i;
+      bestThreshold = dialogue.threshold;
     }
   }
   return index;
