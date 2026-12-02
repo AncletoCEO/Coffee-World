@@ -860,7 +860,7 @@ describe('Iteración 2 quick wins', () => {
     const state = createInitialState();
     state.totalCoffee = 2400;
     const text = runCommand(state, 'jefe', ctx()).messages.join('\n');
-    expect(text).toContain('Riesgo estimado');
+    expect(text).toContain('Riesgo');
   });
 
   it('mazmorras marca el jefe y cuánto falta', () => {
@@ -921,7 +921,7 @@ describe('Iteración 2 Playtest: HUD, historia y pelear', () => {
     const state = createInitialState();
     state.totalCoffee = 1200;
     const text = runCommand(state, 'status', ctx()).messages.join('\n');
-    expect(text).toContain('Acto 1: Fundación de la Cultura Cafetera (50%)');
+    expect(text).toContain('Jefe 50%');
   });
 
   it('status muestra CPS efectivo y la donación activa', () => {
@@ -929,7 +929,7 @@ describe('Iteración 2 Playtest: HUD, historia y pelear', () => {
     state.cps = 20;
     state.donateEndTime = 60000;
     const text = runCommand(state, 'status', { ...ctx(), now: 30000 }).messages.join('\n');
-    expect(text).toContain('CPS: 25');
+    expect(text).toContain('CPS efectivo: 25 (base 20, Donación ×1,25)');
     expect(text).toContain('☕ Donación activa: +25% CPS (30s restantes)');
   });
 

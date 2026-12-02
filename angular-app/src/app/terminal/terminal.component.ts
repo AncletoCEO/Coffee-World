@@ -21,6 +21,7 @@ import {
   getThursdayClock
 } from '../game-engine/game-engine';
 import {
+  DONATE_CPS_BONUS,
   FIGHT_COOLDOWN_BOSS_MS,
   FIGHT_COOLDOWN_MONSTER_MS,
   WORK_COOLDOWN_MS,
@@ -67,21 +68,24 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
 
   protected readonly hudLines = computed(() => {
     const state = this.engine.state;
+    const now = Date.now();
     const act = getCurrentAct(state);
     const progress = Math.floor(getActProgress(state) * 100);
     const campaignComplete = state.defeatedBosses.length >= state.bosses.length;
     const actLabel = campaignComplete
       ? '🏆 Campaña completa (100%)'
-      : `Acto ${act}: ${actByNumber(act).name} (${progress}%)`;
-    const effectiveCps = calculateEffectiveCPS(state);
-    const multiplier = getCpsMultiplier(state);
+      : `Acto ${act}: ${actByNumber(act).name} · Jefe ${progress}%`;
+    const donating = now < state.donateEndTime;
+    const effectiveCps = calculateEffectiveCPS(state, now);
+    const multiplier = getCpsMultiplier(state) * (donating ? 1 + DONATE_CPS_BONUS : 1);
+    const cpsCompact = `CPS: ${formatNumber(effectiveCps)}${multiplier === 1 ? '' : ` (×${formatMultiplier(multiplier)})`}`;
     const coffee = formatNumber(Math.floor(state.coffee));
     const hp = `${state.playerHealth}/${getPlayerMaxHealth(state)}`;
 
-    const donateRemaining = Math.ceil((state.donateEndTime - Date.now()) / 1000);
+    const donateRemaining = Math.ceil((state.donateEndTime - now) / 1000);
     if (this.isCompact()) {
       const lines = [
-        `Café: ${coffee} · CPS: ${formatNumber(effectiveCps)} · ❤️ Vida: ${hp}`,
+        `Café: ${coffee} · ${cpsCompact} · ❤️ Vida: ${hp}`,
         actLabel
       ];
       if (donateRemaining > 0) {
@@ -140,7 +144,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     const workRemaining = WORK_COOLDOWN_MS - (now - state.lastWorkTime);
     const hints = [
       workRemaining > 0
-        ? `⏳ Trabajo en ${Math.ceil(workRemaining / 1000)}s`
+        ? `⏳ Podés trabajar en ${Math.ceil(workRemaining / 1000)}s`
         : '✅ Trabajo listo'
     ];
     if (state.currentMonster || state.currentBoss) {

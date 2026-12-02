@@ -163,7 +163,7 @@ describe('Progresión (Fase 1)', () => {
 
 describe('Spawns y guion (design §5.1)', () => {
   it('los jefes aparecen en los umbrales esperados', () => {
-    expect(INITIAL_BOSSES.map(boss => boss.spawnAt)).toEqual([2400, 8100, 17100, 27100, 47100, 47500]);
+    expect(INITIAL_BOSSES.map(boss => boss.spawnAt)).toEqual([2400, 8100, 17100, 27100, 42000, 60000]);
   });
 
   it('cada acto anuncia a su jefe en el umbral de spawn con displayName y alias', () => {
@@ -172,8 +172,8 @@ describe('Spawns y guion (design §5.1)', () => {
       { title: 'Boss del Acto 2: Crisis de Arganaraz', threshold: 8100, place: 'Cafetería Oscura', alias: 'cafetería oscura' },
       { title: 'Boss del Acto 3: Esbirro de Lucía', threshold: 17100, place: 'Casa de Damián', alias: 'casa de damián' },
       { title: 'Boss del Acto 4: Sonrisa Inquebrantable', threshold: 27100, place: 'Bodega Secreta', alias: 'bodega secreta' },
-      { title: 'Boss del Acto 5: Niebla Azul', threshold: 47100, place: 'Posada de los Perros', alias: 'posada de los perros' },
-      { title: 'Boss del Acto 6: Lucía Final', threshold: 47500, place: 'Oficina Central', alias: 'oficina central' }
+      { title: 'Boss del Acto 5: Niebla Azul', threshold: 42000, place: 'Posada de los Perros', alias: 'posada de los perros' },
+      { title: 'Boss del Acto 6: Lucía Final', threshold: 60000, place: 'Oficina Central', alias: 'oficina central' }
     ];
     for (const item of expected) {
       const dialogue = DIALOGUES.find(entry => entry.title === item.title);
@@ -199,7 +199,7 @@ describe('Spawns y guion (design §5.1)', () => {
   });
 
   it('el epílogo del acto 6 espera a los 6 jefes y el anuncio de Lucía no se gatea', () => {
-    const epilogue = DIALOGUES.filter(entry => entry.threshold >= 55000);
+    const epilogue = DIALOGUES.filter(entry => entry.threshold >= 55000 && entry.narrator !== 'Sistema');
     expect(epilogue.length).toBeGreaterThan(0);
     expect(epilogue.every(entry => entry.requiresBosses === 6)).toBe(true);
 
@@ -1472,7 +1472,7 @@ describe('Cierre de la historia (design §4.3 y §5.1)', () => {
     const state = createInitialState();
     state.charisma = 60;
     state.coffeeStrength = 60; // daño de jefe 72
-    state.totalCoffee = 47500;
+    state.totalCoffee = 60000;
     state.defeatedBosses = INITIAL_BOSSES.slice(0, 5).map(boss => boss.name);
     enterDungeon(state, 'oficinaCentral');
     state.currentBoss = { ...state.bosses[5], health: 14 }; // muere de un golpe
@@ -1487,12 +1487,12 @@ describe('Cierre de la historia (design §4.3 y §5.1)', () => {
 
   it('"Lucía Ha Sido Neutralizada" no queda tapada por el anuncio del Acto 6', () => {
     const pending = createInitialState();
-    pending.totalCoffee = 47500;
+    pending.totalCoffee = 60000;
     pending.defeatedBosses = INITIAL_BOSSES.slice(0, 5).map(boss => boss.name);
     expect(DIALOGUES[getLatestDialogueIndex(pending)].title).toBe('Boss del Acto 6: Lucía Final');
 
     const complete = createInitialState();
-    complete.totalCoffee = 49500; // 47.500 + la recompensa de Lucía
+    complete.totalCoffee = 62000; // 60.000 + la recompensa de Lucía
     complete.defeatedBosses = INITIAL_BOSSES.map(boss => boss.name);
     const epilogue = DIALOGUES[getLatestDialogueIndex(complete)];
     expect(epilogue.title).toBe('Lucía Ha Sido Neutralizada');

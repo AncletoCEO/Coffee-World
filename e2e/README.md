@@ -91,8 +91,8 @@ al fin del acto hasta derrotar al jefe.
 | 2 | Crisis de Arganaraz (400 HP) | 8.100 | `explorar cafeteria oscura` | `ir norte` · `ir este` · `ir norte` · `ir este` |
 | 3 | Esbirro de Lucía (600 HP) | 17.100 | `explorar casa damian` | `ir norte` · `ir este` · `ir este` · `ir este` |
 | 4 | Sonrisa Inquebrantable (1.000 HP) | 27.100 | `explorar bodega secreta` | `ir norte` · `ir este` · `ir este` · `ir este` |
-| 5 | Niebla Azul (1.500 HP) | 47.100 | `explorar posada perros` | `ir norte` · `ir este` |
-| 6 | Lucía Final (3.000 HP) | 47.500 | `explorar oficina central` | `ir norte` · `ir norte` · `ir este` |
+| 5 | Niebla Azul (1.500 HP) | 42.000 | `explorar posada perros` | `ir norte` · `ir este` |
+| 6 | Lucía Final (3.000 HP) | 60.000 | `explorar oficina central` | `ir norte` · `ir norte` · `ir este` |
 
 Los **hitos de CPS** se acreditan al cruzar 100/400/750/1.000 de café total (+1/+1/+2/+2 CPS, +6 total), una vez por partida; el recorrido E2E puede llegar con `settotal` y verificar el CPS en `status`.
 

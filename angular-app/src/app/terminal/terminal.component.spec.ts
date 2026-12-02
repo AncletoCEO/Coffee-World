@@ -372,7 +372,7 @@ describe('TerminalComponent', () => {
     it('tras trabajar el indicador pasa a ⏳ de inmediato', async () => {
       await submitCommand('work');
       const hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
-      expect(hint.textContent).toContain('⏳ Trabajo en');
+      expect(hint.textContent).toContain('⏳ Podés trabajar en');
     });
 
     it('Tab no atrapa el foco cuando no hay sugerencias', async () => {
@@ -481,7 +481,7 @@ describe('TerminalComponent', () => {
       stateService.setState({ ...engine.state, lastWorkTime: Date.now() - 1000 });
       fixture.detectChanges();
       hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
-      expect(hint.textContent).toContain('⏳ Trabajo en');
+      expect(hint.textContent).toContain('⏳ Podés trabajar en');
     });
 
     it('solo muestra el indicador de pelea si hay enemigo activo', () => {
