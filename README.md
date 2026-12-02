@@ -156,7 +156,7 @@ npm run build
 # salida: angular-app/dist/angular-app/browser
 ```
 
-El `baseHref` relativo (`./`) está configurado en `angular.json` para el subpath `/Coffee-World/`. El bundle inicial ronda los **246 kB**.
+El `baseHref` relativo (`./`) está configurado en `angular.json` para el subpath `/Coffee-World/`. El bundle inicial ronda los **264 kB**.
 
 Para servir el build como en producción:
 
@@ -169,9 +169,9 @@ npx http-server angular-app/dist/angular-app/browser -p 8080
 El deploy es automático desde `main` con `.github/workflows/deploy-pages.yml`:
 
 1. Corre `npm test`, `npm run test:angular` y `npm run test:e2e` (si algo falla, no publica).
-2. Construye `angular-app/dist/angular-app/browser` y extrae el `main-*.js`.
-3. Publica en GitHub Pages y espera el estado `built`.
-4. Corre el smoke test de la URL pública y del bundle con `npm run verify:deploy`.
+2. Construye `angular-app/dist/angular-app/browser`, extrae el `main-*.js` y corre el browser-smoke completo (`node e2e/browser-smoke.mjs --full`).
+3. Publica en GitHub Pages.
+4. El gate real es `npm run verify:deploy` sobre la URL pública y el bundle; ya no se consulta `pages/builds/latest`.
 
 Requisitos de Pages: **Source = GitHub Actions** (no legacy). Para verificar un deploy ya publicado:
 
