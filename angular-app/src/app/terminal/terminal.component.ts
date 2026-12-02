@@ -227,10 +227,13 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.lastLogLength = this.engine.log().length;
     effect(() => {
       const lines = this.engine.log();
-      if (lines.length > this.lastLogLength) {
+      if (lines.length !== this.lastLogLength) {
+        const grew = lines.length > this.lastLogLength;
         this.lastLogLength = lines.length;
-        const line = this.lastLine();
-        if (line) this.liveMessage.set(line);
+        if (grew) {
+          const line = this.lastLine();
+          if (line) this.liveMessage.set(line);
+        }
       }
       if (this.isPinned) this.scrollToBottom();
     });

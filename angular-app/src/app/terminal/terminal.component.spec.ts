@@ -388,6 +388,14 @@ describe('TerminalComponent', () => {
       expect(option?.getAttribute('aria-selected')).toBe('true');
     });
 
+    it('sigue anunciando después de limpiar el scrollback', async () => {
+      await submitCommand('clear');
+      await submitCommand('status');
+      const live = (fixture.nativeElement as HTMLElement).querySelector('.visually-hidden[aria-live="polite"]') as HTMLElement;
+      expect(live.textContent ?? '').not.toBe('');
+      expect(live.textContent?.startsWith('>')).toBe(false);
+    });
+
     it('anuncia la cantidad de sugerencias en una región polite', () => {
       type('c');
       fixture.detectChanges();
