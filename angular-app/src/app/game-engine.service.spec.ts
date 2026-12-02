@@ -213,3 +213,16 @@ describe('GameEngineService — progreso offline (§9.2)', () => {
     localStorage.clear();
   });
 });
+
+describe('GameEngineService — estado inmediato', () => {
+  it('refleja el comando en la señal sin esperar al tick', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    const before = engine.state.lastWorkTime;
+    engine.execute('work');
+    expect(engine.state.lastWorkTime).toBeGreaterThan(before);
+    engine.stop();
+  });
+});
