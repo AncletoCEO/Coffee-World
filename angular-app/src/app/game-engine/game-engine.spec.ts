@@ -16,6 +16,7 @@ import {
   fightBoss,
   fightMonster,
   getActProgress,
+  getActRange,
   getCpsMultiplier,
   getCurrentAct,
   getLatestDialogueIndex,
@@ -28,6 +29,7 @@ import {
   isBossAvailable,
   isDungeonUnlocked,
   isThursdayActive,
+  isUpgradeLockedByAct,
   movePlayer,
   processRoguelikeEvent,
   retireRoguelikeRun,
@@ -1758,5 +1760,24 @@ describe('Persistencia (Fase 4)', () => {
       expect(state.achievements).toContain(key);
     }
     expect(state.achievements.filter(entry => entry.startsWith('Derrotaste a ')).length).toBe(0);
+  });
+});
+
+describe('isUpgradeLockedByAct', () => {
+  it('bloquea por acto cerrado salvo mejora de combate con jefe pendiente', () => {
+    const state = createInitialState();
+    const act = getCurrentAct(state);
+    const { end } = getActRange(act);
+    const cpsUpgrade = state.upgrades['upgrade6']; // +CPS puro
+    const combatUpgrade = state.upgrades['upgrade3']; // +Fuerza
+
+    state.totalCoffee = end;
+    expect(isUpgradeLockedByAct(state, cpsUpgrade)).toBe(true);
+    expect(isUpgradeLockedByAct(state, combatUpgrade)).toBe(false);
+
+    state.defeatedBosses.push(state.bosses[0].name);
+    const nextEnd = getActRange(getCurrentAct(state)).end;
+    state.totalCoffee = nextEnd;
+    expect(isUpgradeLockedByAct(state, cpsUpgrade)).toBe(true);
   });
 });

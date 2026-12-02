@@ -20,7 +20,12 @@ import {
   getRequiredFridayPoints,
   getThursdayClock
 } from '../game-engine/game-engine';
-import { actByNumber } from '../game-engine/content';
+import {
+  FIGHT_COOLDOWN_BOSS_MS,
+  FIGHT_COOLDOWN_MONSTER_MS,
+  WORK_COOLDOWN_MS,
+  actByNumber
+} from '../game-engine/content';
 import { Suggestion, suggestCommands, suggestCommandsWithOverflow } from './completions';
 import { formatMultiplier, formatNumber } from './format';
 import { classifyLine } from './line-format';
@@ -78,7 +83,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
 
     if (this.isCompact()) {
       const lines = [
-        `Café: ${coffee} · CPS: ${formatNumber(effectiveCps)} · ❤️ ${hp}`,
+        `Café: ${coffee} · CPS: ${formatNumber(effectiveCps)} · ❤️ Vida: ${hp}`,
         `Acto ${act}: ${actByNumber(act).name} (${progress}%)`
       ];
       if (state.thursdayModeUnlocked) {
@@ -114,9 +119,33 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.engine.log().slice(-VISIBLE_LOG_LIMIT)
   );
 
+  // A11Y-01: la región viva anuncia solo la salida, nunca el eco `>` del comando.
   protected readonly lastLine = computed(() => {
     const lines = this.visibleLines();
-    return lines.length ? lines[lines.length - 1] : '';
+    for (let index = lines.length - 1; index >= 0; index--) {
+      if (!lines[index].startsWith('>')) return lines[index];
+    }
+    return '';
+  });
+
+  // UX-06 / CD-02/03/07/08: indicadores vivos junto al prompt.
+  protected readonly cooldownHints = computed(() => {
+    const state = this.engine.state;
+    const now = Date.now();
+    const workRemaining = WORK_COOLDOWN_MS - (now - state.lastWorkTime);
+    const hints = [
+      workRemaining > 0
+        ? `⏳ Trabajo en ${Math.ceil(workRemaining / 1000)}s`
+        : '✅ Trabajo listo'
+    ];
+    if (state.inDungeon) {
+      const cooldown = state.currentBoss ? FIGHT_COOLDOWN_BOSS_MS : FIGHT_COOLDOWN_MONSTER_MS;
+      const fightRemaining = cooldown - (now - state.lastFightTime);
+      hints.push(fightRemaining > 0
+        ? `⏳ Pelea en ${Math.ceil(fightRemaining / 1000)}s`
+        : '✅ Pelear listo');
+    }
+    return hints.join(' · ');
   });
 
   private readonly suggestionNavigation = signal<SuggestionNavigation | null>(null);

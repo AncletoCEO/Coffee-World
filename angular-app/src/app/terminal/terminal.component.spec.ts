@@ -319,6 +319,49 @@ describe('TerminalComponent', () => {
     });
   });
 
+  describe('a11y y mobile', () => {
+    it('el HUD mobile muestra "❤️ Vida: x/y"', () => {
+      const component = fixture.componentInstance as unknown as {
+        isCompact: { set(value: boolean): void };
+      };
+      component.isCompact.set(true);
+      fixture.detectChanges();
+
+      const text = (fixture.nativeElement as HTMLElement).querySelector('.status-bar')?.textContent ?? '';
+      expect(text).toContain('❤️ Vida:');
+    });
+
+    it('en mobile usa el placeholder corto completo', () => {
+      const component = fixture.componentInstance as unknown as {
+        isCompact: { set(value: boolean): void };
+      };
+      component.isCompact.set(true);
+      fixture.detectChanges();
+
+      expect(input.placeholder).toBe('escribí un comando');
+    });
+
+    it('la región viva no repite el eco ">" del comando', async () => {
+      await submitCommand('status');
+      const live = (fixture.nativeElement as HTMLElement).querySelector('.visually-hidden') as HTMLElement;
+      expect(live.textContent?.startsWith('>')).toBe(false);
+      expect((live.textContent ?? '').length).toBeGreaterThan(0);
+    });
+
+    it('muestra indicadores de cooldown junto al prompt', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({ ...engine.state, lastWorkTime: 0 });
+      fixture.detectChanges();
+      let hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
+      expect(hint.textContent).toContain('✅ Trabajo listo');
+
+      stateService.setState({ ...engine.state, lastWorkTime: Date.now() - 1000 });
+      fixture.detectChanges();
+      hint = (fixture.nativeElement as HTMLElement).querySelector('.cooldown-hint') as HTMLElement;
+      expect(hint.textContent).toContain('⏳ Trabajo en');
+    });
+  });
+
   describe('autoscroll condicional', () => {
     it('no arrastra el scroll si el jugador está leyendo arriba', async () => {
       await Promise.resolve();
