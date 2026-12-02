@@ -349,7 +349,7 @@ Cuando se desbloquean, se mueven a “Disponible ahora”:
 ```text
 🔒 Feliz Jueves — al derrotar a los 6 jefes y juntar 100.000 café.
 🔒 Bendición y emergencia — dentro del Feliz Jueves.
-🔒 Roguelike — al completar el Feliz Jueves (nivel 5 de Finde).
+🔒 Roguelike — al completar el Feliz Jueves (nivel 5).
 🔒 Créditos — al derrotar a los 6 jefes y llegar a 100.000 café.
 ```
 
