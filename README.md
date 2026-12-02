@@ -81,7 +81,7 @@ Los umbrales de aparición son **3.000 / 8.100 / 17.100 / 27.100 / 42.000 / 60.0
 - `correo` / `mail`: `50 + floor(CPS × 30)` café cada 120 s.
 - `donar` / `donate`: cuesta 100 café y da +25% de CPS durante 90 s.
 - Hay **10 mejoras** de CPS, carisma y fuerza. `lista mejoras` muestra efecto, cantidad, costo y **café por punto**, con ★ en la mejor relación.
-- **Hitos de CPS:** al juntar **100 / 400 / 750 / 1.000** de café total se acreditan **+1 / +1 / +2 / +2 CPS** (**+6** en total). Se aplican una sola vez; un toast de **3 s** muestra `🎁 Hito 100: +1 CPS` (y el CPS del HUD pulsa) y el save cargado por encima los recibe al entrar.
+- **Hitos de CPS:** al juntar **100 / 400 / 750 / 1.000** de café total se acreditan **+1 / +1 / +2 / +2 CPS** (**+6** en total). Se aplican una sola vez; un toast visual de **3 s** con `aria-hidden` muestra `🎁 Hito 100: +1 CPS` (y el CPS del HUD pulsa) y el save cargado por encima los recibe al entrar.
 
 ### Progreso offline
 

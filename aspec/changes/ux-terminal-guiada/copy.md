@@ -137,7 +137,7 @@ Se acreditan una sola vez por partida al cruzar el total acumulado; un save carg
 | HIT-03 | 750 | `🎁 Hito: +2 CPS.` | `🎁 Hito 750: +2 CPS` |
 | HIT-04 | 1.000 | `🎁 Hito: +2 CPS.` | `🎁 Hito 1.000: +2 CPS` |
 
-Total: **+6 CPS** al llegar a 1.000. El **toast** dura 3 s, no es modal, no suena y no duplica el anuncio de `aria-live`; el CPS del HUD pulsa en verde. El log conserva el mensaje. No se repiten al volver a chequear ni al recargar.
+Total: **+6 CPS** al llegar a 1.000. El **toast** dura 3 s, no es modal, no suena, va con `aria-hidden="true"` y no duplica el anuncio de `aria-live`; el CPS del HUD pulsa en verde. El log conserva el mensaje. No se repiten al volver a chequear ni al recargar.
 
 ---
 
