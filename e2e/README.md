@@ -94,6 +94,8 @@ al fin del acto hasta derrotar al jefe.
 | 5 | Niebla Azul (1.500 HP) | 47.100 | `explorar posada perros` | `ir norte` · `ir este` |
 | 6 | Lucía Final (3.000 HP) | 47.500 | `explorar oficina central` | `ir norte` · `ir norte` · `ir este` |
 
+Los **hitos de CPS** se acreditan al cruzar 100/400/750/1.000 de café total (+1/+1/+2/+2 CPS, +6 total), una vez por partida; el recorrido E2E puede llegar con `settotal` y verificar el CPS en `status`.
+
 ### 2.3 Qué se observa (transcripción literal)
 
 ```
