@@ -26,6 +26,15 @@ export function buildObjective(state: GameState): ObjectiveView {
   const act = getCurrentAct(state);
   const total = formatGoal(state.totalCoffee);
 
+  // Post-jefe: si el jefe de esta mazmorra ya cayó, lo prioritario es curarse.
+  const dungeonBoss = state.currentDungeonKey
+    ? state.bosses.find(boss => boss.dungeon === state.currentDungeonKey)
+    : undefined;
+  if (state.inDungeon && dungeonBoss && state.defeatedBosses.includes(dungeonBoss.name)) {
+    const label = '🏆 Jefe derrotado · Salí con "salir" para curarte';
+    return { desktop: label, mobile: label, label };
+  }
+
   if (state.defeatedBosses.length >= state.bosses.length) {
     const complete = `🏆 Campaña completa · Acto ${act}: ${actByNumber(act).name} (100%)`;
     return { desktop: complete, mobile: complete, label: complete };

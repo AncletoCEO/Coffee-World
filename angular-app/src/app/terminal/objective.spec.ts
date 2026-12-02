@@ -132,8 +132,8 @@ describe('buildObjective', () => {
   });
 });
 
-describe('acto ≥2 en otra mazmorra', () => {
-  it('no dice derrotar si estás en una mazmorra distinta a la del jefe', () => {
+describe('post-jefe en la mazmorra del jefe derrotado', () => {
+  it('pide salir para curarse en vez de saltar a Acto 2', () => {
     const state = initialState();
     defeat(state, 'Damián Rebelde');
     state.totalCoffee = 8200;
@@ -142,8 +142,8 @@ describe('acto ≥2 en otra mazmorra', () => {
 
     const view = buildObjective(state);
 
-    expect(view.label).toContain('explorar');
-    expect(view.label).not.toContain('derrotar a Crisis');
+    expect(view.label).toContain('Salí con "salir" para curarte');
+    expect(view.label).not.toContain('Acto 2');
   });
 });
 
@@ -152,5 +152,20 @@ describe('formatGoal', () => {
     expect(formatGoal(3600)).toBe('3.600');
     expect(formatGoal(17_100)).toBe('17.100');
     expect(formatGoal(40)).toBe('40');
+  });
+});
+
+describe('post-jefe', () => {
+  it('dentro de la mazmorra con el jefe derrotado pide salir para curarse', () => {
+    const state = withMachine(initialState());
+    state.totalCoffee = 3600;
+    state.inDungeon = true;
+    state.currentDungeonKey = 'salaReuniones';
+    state.defeatedBosses.push('Damián Rebelde');
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toContain('Salí con "salir" para curarte');
+    expect(view.desktop).not.toContain('Acto 2');
   });
 });
