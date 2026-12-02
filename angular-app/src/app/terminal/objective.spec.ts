@@ -165,10 +165,13 @@ describe('post-jefe', () => {
 });
 
 describe('Iteración 1 addendum: paso Trabajar y unificación', () => {
-  it('un save viejo con café no vuelve a mostrar Trabajar', () => {
+  it('correo no completa Trabajar; el flag worked sí', () => {
     const state = initialState();
     state.totalCoffee = 500;
     state.lastWorkTime = 0;
+    expect(buildObjective(state).label).toContain('1/5 Trabajar');
+
+    (state as GameState & { worked?: boolean }).worked = true;
     expect(buildObjective(state).label).toContain('2/5 Comprar');
   });
 

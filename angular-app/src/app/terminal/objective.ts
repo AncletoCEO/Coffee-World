@@ -28,8 +28,8 @@ export function buildObjective(state: GameState): ObjectiveView {
   const total = formatGoal(state.totalCoffee);
   const machine = state.upgrades['upgrade1'];
   const machineOwned = (machine?.owned ?? 0) > 0;
-  // Save viejo sin lastWorkTime: si ya hay café o máquina, el paso 1 está hecho.
-  const worked = state.lastWorkTime > 0 || state.totalCoffee > 0 || machineOwned;
+  // `worked` persistido (PR B); fallback para builds previos: lastWorkTime.
+  const worked = (state as GameState & { worked?: boolean }).worked ?? state.lastWorkTime > 0;
 
   // Post-jefe: si el jefe de esta mazmorra ya cayó, lo prioritario es curarse.
   const dungeonBoss = state.currentDungeonKey
