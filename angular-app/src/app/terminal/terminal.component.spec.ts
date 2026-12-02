@@ -280,15 +280,16 @@ describe('TerminalComponent', () => {
       expect(engine.log().some(line => line.startsWith('>'))).toBe(false);
     });
 
-    it('cicla las sugerencias filtradas con Tab repetido', async () => {
+    it('tras completar con Tab, el siguiente Tab sale del input', async () => {
       type('c');
-      await press('Tab');
-      const first = input.value;
-      await press('Tab');
-      const second = input.value;
+      const firstTab = await press('Tab');
+      expect(firstTab.defaultPrevented).toBe(true);
+      const completed = input.value;
+      expect(completed).not.toBe('c');
 
-      expect(first).not.toBe('c');
-      expect(second).not.toBe(first);
+      const secondTab = await press('Tab');
+      expect(secondTab.defaultPrevented).toBe(false);
+      expect(input.value).toBe(completed);
     });
 
     it('no toca el input si no hay candidato', async () => {
@@ -396,13 +397,30 @@ describe('TerminalComponent', () => {
       expect(live.textContent?.startsWith('>')).toBe(false);
     });
 
-    it('anuncia la cantidad de sugerencias en una región polite', () => {
+    it('Escape cierra la lista y resetea aria-expanded', () => {
       type('c');
       fixture.detectChanges();
-      const texts = Array.from(
-        (fixture.nativeElement as HTMLElement).querySelectorAll('.visually-hidden[aria-live="polite"]')
-      ).map(element => element.textContent ?? '');
-      expect(texts.some(text => text.includes('sugerencias'))).toBe(true);
+      expect(input.getAttribute('aria-expanded')).toBe('true');
+
+      const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+      input.dispatchEvent(event);
+      fixture.detectChanges();
+
+      expect(input.getAttribute('aria-expanded')).toBe('false');
+      expect((fixture.nativeElement as HTMLElement).querySelector('.suggestions')).toBeNull();
+    });
+
+    it('anuncia "1 sugerencia" en singular y "N sugerencias" en plural', () => {
+      type('ay');
+      fixture.detectChanges();
+      const live = () => (
+        (fixture.nativeElement as HTMLElement).querySelector('.visually-hidden[aria-live="polite"]') as HTMLElement
+      ).textContent ?? '';
+      expect(live()).toContain('1 sugerencia');
+
+      type('c');
+      fixture.detectChanges();
+      expect(live()).toContain('sugerencias');
     });
 
     it('anuncia el objetivo y la vida baja, no el café/CPS volátil', () => {
