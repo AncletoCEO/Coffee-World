@@ -238,7 +238,7 @@ Notas:
 | FGT-05 | Contraataque del jefe | `💥 {boss} contraataca: -{counter} HP. Vos {hp}/{max} · {boss} {bhp}/{bmax}.` |
 | FGT-06 | Jefe derrotado | `🏆 ¡Victoria! Derrotaste a {boss}. +{reward} café.` |
 | FGT-07 | Cooldown de ataque | `⏳ El enemigo se recompone: faltan {seconds}s.` |
-| FGT-08 | `pelear` fuera de mazmorra | `⚔️ No estás en una mazmorra. Entrá con "explorar <mazmorra>".` |
+| FGT-08 | `pelear` fuera de mazmorra | `🗺️ No estás en una mazmorra. Entrá con "explorar <mazmorra>".` |
 | FGT-09 | `pelear` dentro, sin enemigo al lado | `⚔️ No tenés ningún enemigo al lado. Caminá hacia un M o un B disponible y volvé a escribir "pelear".` |
 | FGT-10 | Primer `pelear` con enemigo adyacente (engancha y ataca en el mismo comando) | `⚔️ Enganchaste a {enemy} ({hp}/{max} HP).` |
 | FGT-11 | Derrota del jugador | `💀 Te quedaste sin fuerzas. {enemy} te saca de {dungeon}.` |
