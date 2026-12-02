@@ -45,8 +45,12 @@ export class GameEngineService implements OnDestroy {
   ) {
     const hasSave = this.loadState();
     const milestoneMessages = checkCpsMilestones(this.state);
+    if (milestoneMessages.length) {
+      // Emití el CPS con hitos aunque no haya offline, y antes del catch-up.
+      this.gameStateService.setState({ ...this.state });
+      this.pushLog(milestoneMessages);
+    }
     this.catchUpOffline();
-    if (milestoneMessages.length) this.pushLog(milestoneMessages);
     this.syncNarrationTrackers();
     if (hasSave) {
       this.narrateLoadedGame();
