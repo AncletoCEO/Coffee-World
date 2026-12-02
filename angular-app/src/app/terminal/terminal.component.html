@@ -5,13 +5,12 @@
     }
   </div>
   <div class="objective" aria-live="off">{{ objectiveLabel() }}</div>
-  <p class="visually-hidden" aria-live="polite">{{ announcedStatus() }}</p>
+  <p class="visually-hidden" aria-live="polite" aria-atomic="true">{{ liveMessage() }}</p>
   <div #scrollback class="scrollback" role="log" aria-live="off" (scroll)="onScroll()">
     @for (line of visibleLines(); track $index) {
       <pre [class]="'line line-' + classifyLine(line)">{{ line }}</pre>
     }
   </div>
-  <p class="visually-hidden" aria-live="polite">{{ lastLine() }}</p>
   @if (suggestions().length) {
     <div id="command-suggestions" class="suggestions" role="listbox" aria-label="Sugerencias de comandos">
       @for (suggestion of suggestions(); track suggestion.value; let index = $index) {
@@ -30,7 +29,6 @@
         <div class="suggestion-overflow">+{{ suggestionOverflow() }} más…</div>
       }
     </div>
-    <p class="visually-hidden" aria-live="polite">{{ suggestionAnnouncement() }}</p>
   }
   <div class="prompt-hint-row">
     <span class="cooldown-hint">{{ cooldownHints() }}</span>
@@ -46,7 +44,7 @@
       name="command"
       role="combobox"
       aria-autocomplete="list"
-      aria-controls="command-suggestions"
+      [attr.aria-controls]="suggestions().length ? 'command-suggestions' : null"
       aria-label="Comando de terminal"
       [attr.aria-expanded]="suggestions().length > 0"
       [attr.aria-activedescendant]="activeSuggestionId()"

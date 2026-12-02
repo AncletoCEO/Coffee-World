@@ -161,13 +161,10 @@ describe('post-jefe', () => {
 });
 
 describe('Iteración 1 addendum: paso Trabajar y unificación', () => {
-  it('Trabajar solo se completa con work, no con café de correo', () => {
+  it('un save viejo con café no vuelve a mostrar Trabajar', () => {
     const state = initialState();
     state.totalCoffee = 500;
     state.lastWorkTime = 0;
-    expect(buildObjective(state).label).toContain('1/5 Trabajar (0/1)');
-
-    state.lastWorkTime = 1;
     expect(buildObjective(state).label).toContain('2/5 Comprar');
   });
 

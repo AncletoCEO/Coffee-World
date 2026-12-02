@@ -182,12 +182,25 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     return count ? `${count} sugerencias` : '';
   });
 
-  // A11Y: HUD/objetivo se anuncian con throttling, no en cada tick.
-  protected readonly announcedStatus = signal('');
+  // A11Y: una sola región polite; solo cambios significativos (paso/acto/vida baja).
+  protected readonly liveMessage = signal('');
   private statusTimer: ReturnType<typeof setInterval> | null = null;
+  private lastStatusKey = '';
 
-  private statusSnapshot(): string {
-    return `${this.hudLines().join(' · ')} · ${this.objectiveLabel()}`;
+  private stableObjective(): string {
+    return this.objectiveLabel().replace(/\s*\([\d.,]+\/[\d.,]+\)/g, '');
+  }
+
+  private statusKey(): string {
+    return `${this.stableObjective()}|${this.lowHealth() ? 'low' : 'ok'}`;
+  }
+
+  private refreshStatusAnnouncement(): void {
+    const key = this.statusKey();
+    if (key === this.lastStatusKey) return;
+    this.lastStatusKey = key;
+    const low = this.lowHealth() ? ' · ⚠️ Vida baja: salí/curate' : '';
+    this.liveMessage.set(`${this.stableObjective()}${low}`);
   }
 
   protected readonly lowHealth = computed(() => {
@@ -201,6 +214,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
 
   private readonly clockTick = signal(0);
   private clockTimer: ReturnType<typeof setInterval> | null = null;
+  private lastLogLength = 0;
   private readonly history: string[] = [];
   private historyIndex = -1;
   private draft = '';
@@ -210,9 +224,19 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   constructor() {
     this.compactMedia?.addEventListener('change', this.onCompactChange);
     this.touchMedia?.addEventListener('change', this.onTouchChange);
+    this.lastLogLength = this.engine.log().length;
     effect(() => {
-      this.engine.log();
+      const lines = this.engine.log();
+      if (lines.length > this.lastLogLength) {
+        this.lastLogLength = lines.length;
+        const line = this.lastLine();
+        if (line) this.liveMessage.set(line);
+      }
       if (this.isPinned) this.scrollToBottom();
+    });
+    effect(() => {
+      const announcement = this.suggestionAnnouncement();
+      if (announcement) this.liveMessage.set(announcement);
     });
   }
 
@@ -220,8 +244,8 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.engine.start();
     // UX-06: los indicadores ⏳/✅ se refrescan varias veces por segundo, no al tick de 1 s.
     this.clockTimer = setInterval(() => this.clockTick.update(value => value + 1), 250);
-    this.announcedStatus.set(this.statusSnapshot());
-    this.statusTimer = setInterval(() => this.announcedStatus.set(this.statusSnapshot()), 1500);
+    this.refreshStatusAnnouncement();
+    this.statusTimer = setInterval(() => this.refreshStatusAnnouncement(), 1500);
     this.scrollToBottom();
   }
 

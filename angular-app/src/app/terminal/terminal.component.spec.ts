@@ -373,7 +373,7 @@ describe('TerminalComponent', () => {
     it('expone semántica de combobox y nombres accesibles', () => {
       expect(input.getAttribute('role')).toBe('combobox');
       expect(input.getAttribute('aria-autocomplete')).toBe('list');
-      expect(input.getAttribute('aria-controls')).toBe('command-suggestions');
+      expect(input.getAttribute('aria-controls')).toBeNull();
       expect(input.getAttribute('aria-label')).toBe('Comando de terminal');
       expect((form.querySelector('button[type=submit]') as HTMLButtonElement).getAttribute('aria-label')).toBe('Enviar comando');
 
@@ -397,11 +397,12 @@ describe('TerminalComponent', () => {
       expect(texts.some(text => text.includes('sugerencias'))).toBe(true);
     });
 
-    it('anuncia el HUD y el objetivo sin ponerlos en el HUD visual', () => {
+    it('anuncia el objetivo y la vida baja, no el café/CPS volátil', () => {
       const element = fixture.nativeElement as HTMLElement;
       const texts = Array.from(element.querySelectorAll('.visually-hidden[aria-live="polite"]'))
         .map(node => node.textContent ?? '');
-      expect(texts.some(text => text.includes('Café:'))).toBe(true);
+      expect(texts.some(text => text.includes('🥅'))).toBe(true);
+      expect(texts.some(text => text.includes('Café:'))).toBe(false);
       expect(element.querySelector('.status-bar')?.getAttribute('aria-live')).toBe('off');
       expect(element.querySelector('.objective')?.getAttribute('aria-live')).toBe('off');
     });
