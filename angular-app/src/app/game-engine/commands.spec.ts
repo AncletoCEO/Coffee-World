@@ -786,6 +786,19 @@ describe('Iteración 1 addendum: onboarding y mazmorra', () => {
   it('Empezar acá menciona correo como ingreso temprano', () => {
     const out = runCommand(createInitialState(), 'help', ctx()).messages.join('\n');
     expect(out).toContain('correo');
-    expect(out).toContain('+50 café cada 2 min');
+    expect(out).toContain('desde 50 café cada 2 min');
+  });
+});
+
+describe('Iteración 1 Review: jefe pendiente en otra mazmorra', () => {
+  it('no dice "Estás dentro" si el jefe pendiente está en otra mazmorra', () => {
+    const state = createInitialState();
+    state.totalCoffee = 8100;
+    state.defeatedBosses.push('Damián Rebelde');
+    state.inDungeon = true;
+    state.currentDungeonKey = 'salaReuniones';
+    const out = runCommand(state, 'jefe', ctx()).messages.join('\n');
+    expect(out).not.toContain('Estás dentro');
+    expect(out).toContain('explorar cafetería oscura');
   });
 });

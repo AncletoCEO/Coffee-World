@@ -275,7 +275,7 @@ const HELP_START: readonly string[] = [
   '4. explorar sala de reuniones    — entrá a la primera mazmorra',
   '5. pelear                        — atacá al enemigo que tenés al lado',
   '6. ayuda <comando>               — explicación de un comando puntual',
-  '   Tip: "correo" suma +50 café cada 2 min; es el mejor ingreso temprano.'
+  '   Tip: "correo" suma desde 50 café cada 2 min; es el mejor ingreso temprano.'
 ];
 
 const HELP_GLOSSARY: readonly string[] = [
@@ -389,7 +389,6 @@ function help(state: GameState, target: string, devMode: boolean): CommandResult
   }
   lines.push('', '=== GLOSARIO ===', ...HELP_GLOSSARY);
   if (devMode) lines.push('=== DEV ===', 'devhelp - Comandos de desarrollo');
-  lines.push('', 'Tip: "EMPEZAR ACÁ" está al inicio de esta ayuda.');
   return { messages: lines };
 }
 
@@ -447,7 +446,7 @@ function describePendingBoss(state: GameState): string[] {
   if (!pending) return [];
   const dungeon = getDungeonByKey(pending.dungeon);
   if (!dungeon) return [`⚔️ ${pending.name} te espera en su mazmorra.`];
-  if (state.inDungeon) {
+  if (state.inDungeon && state.currentDungeonKey === pending.dungeon) {
     return [
       `⚔️ ${pending.name} te espera en ${dungeon.displayName}.`,
       '   Estás dentro: usá "pelear" o acercate al jefe.'
