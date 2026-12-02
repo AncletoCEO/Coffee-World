@@ -189,5 +189,7 @@ describe('Iteración 1 Design: post-jefe solo con vida baja', () => {
 
     const view = buildObjective(state);
     expect(view.label).not.toContain('Salí para curarte');
+    expect(view.label).toContain('Salí para continuar');
+    expect(view.label).not.toContain('Acto 2');
   });
 });

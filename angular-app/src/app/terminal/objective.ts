@@ -35,9 +35,11 @@ export function buildObjective(state: GameState): ObjectiveView {
   const dungeonBoss = state.currentDungeonKey
     ? state.bosses.find(boss => boss.dungeon === state.currentDungeonKey)
     : undefined;
-  if (state.inDungeon && dungeonBoss && state.defeatedBosses.includes(dungeonBoss.name)
-    && state.playerHealth < getPlayerMaxHealth(state)) {
-    return objective('🏆 Jefe derrotado · Salí con "salir" para curarte');
+  if (state.inDungeon && dungeonBoss && state.defeatedBosses.includes(dungeonBoss.name)) {
+    if (state.playerHealth < getPlayerMaxHealth(state)) {
+      return objective('🏆 Jefe derrotado · Salí con "salir" para curarte');
+    }
+    return objective('🏆 Jefe derrotado · Salí para continuar');
   }
 
   if (state.defeatedBosses.length >= state.bosses.length) {
