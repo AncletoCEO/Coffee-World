@@ -244,6 +244,10 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     case 'credits': return credits(state);
     default: {
       const typed = rawInput.trim().split(/\s+/)[0].toLowerCase();
+      const suggestion = suggestCommand(typed);
+      if (suggestion) {
+        return { messages: [`❓ No conozco "${typed}". ¿Quisiste decir "${suggestion}"? Escribí "help" o "ayuda".`] };
+      }
       return { messages: [`❓ No conozco "${typed}". Escribí "help" o "ayuda".`] };
     }
   }
@@ -393,8 +397,17 @@ function describePendingBoss(state: GameState): string[] {
 
 // ── Compras ───────────────────────────────────────────────────────────
 function buy(state: GameState, target: string): CommandResult {
+  if (!target) {
+    const lines = formatUpgradeCatalog(state);
+    lines.push('Escribí "comprar maquina" para comprar una mejora.');
+    return { messages: lines };
+  }
   const key = UPGRADE_ALIASES[target] ?? (state.upgrades[target] ? target : undefined);
-  if (!key) return { messages: [`❓ No existe "${target}". Escribí "list upgrades".`] };
+  if (!key) {
+    const suggestion = suggestUpgrade(target);
+    const hint = suggestion ? ` ¿Quisiste decir "${suggestion}"?` : '';
+    return { messages: [`❓ No conozco la mejora "${target}".${hint} Escribí "list upgrades" para ver el catálogo.`] };
+  }
   const result = buyUpgrade(state, key);
   const messages = [...result.messages];
   if (result.ok) {
@@ -411,9 +424,7 @@ function list(state: GameState, target: string): CommandResult {
   return { messages: [HELP_ENTRIES[3].text, HELP_ENTRIES[4].text] };
 }
 
-// Formato de §9.4: nombre visible, efectos, x{n}, costo, café/punto y ★ en la mejor
-// relación. El costo se redondea solo al mostrar; el puntaje no lleva juicio automático.
-function listUpgrades(state: GameState): CommandResult {
+function formatUpgradeCatalog(state: GameState): string[] {
   const rows = Object.values(state.upgrades).map(upgrade => {
     const points = (upgrade.cpsIncrease ?? 0) + (upgrade.charismaIncrease ?? 0) + (upgrade.coffeeStrengthIncrease ?? 0);
     const effects: string[] = [];
@@ -429,12 +440,31 @@ function listUpgrades(state: GameState): CommandResult {
       ? `${row.ratio.toFixed(1).replace('.', ',')} café/punto`
       : 'sin efecto';
     const star = row.ratio === best ? '  ★' : '';
+    const affordable = state.coffee >= row.cost ? '✓ alcanza' : `✗ te faltan ${Math.max(0, Math.ceil(row.cost - state.coffee))}`;
     const name = row.upgrade.name.padEnd(22);
     const effects = row.effects.join(' ').padEnd(17);
     const cost = `costo ${Math.round(row.cost)}`.padEnd(10);
-    return `${name} | ${effects} | x${row.upgrade.owned} | ${cost} | ${ratio}${star}`;
+    return `${name} | ${effects} | x${row.upgrade.owned} | ${cost} | ${ratio} | ${affordable}${star}`;
   });
-  return { messages: ['Mejoras:', ...lines] };
+  return ['Mejoras:', ...lines];
+}
+
+function suggestUpgrade(target: string): string | undefined {
+  const keys = Object.keys(UPGRADE_ALIASES);
+  let best: { key: string; distance: number } | null = null;
+  for (const key of keys) {
+    const distance = levenshtein(target, key);
+    if (!best || distance < best.distance) best = { key, distance };
+  }
+  if (best && best.distance <= 2) return best.key;
+  const prefix = keys.find(key => key.startsWith(target) || target.startsWith(key));
+  return prefix;
+}
+
+// Formato de §9.4: nombre visible, efectos, x{n}, costo, café/punto y ★ en la mejor
+// relación. El costo se redondea solo al mostrar; el puntaje no lleva juicio automático.
+function listUpgrades(state: GameState): CommandResult {
+  return { messages: formatUpgradeCatalog(state) };
 }
 
 function listAchievements(state: GameState): CommandResult {
@@ -544,6 +574,11 @@ function dungeons(state: GameState): CommandResult {
 function fight(state: GameState, ctx: CommandContext): CommandResult {
   if (state.currentBoss) return merge(fightBoss(state, ctx.now), { save: true });
   if (state.currentMonster) return merge(fightMonster(state, ctx.now), { save: true });
+  if (state.inDungeon) {
+    const monsterResult = fightMonster(state, ctx.now);
+    if (state.currentBoss && !state.currentMonster) return merge(fightBoss(state, ctx.now), { save: true });
+    return merge(monsterResult, { save: true });
+  }
   return { messages: ['⚔️ No hay enemigo. Usá "explore" para entrar a una mazmorra.'] };
 }
 
@@ -664,6 +699,34 @@ function runDevCommand(state: GameState, action: string, target: string, ctx: Co
     default:
       return null;
   }
+}
+
+function levenshtein(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const matrix: number[][] = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
+  for (let i = 0; i <= a.length; i++) matrix[i][0] = i;
+  for (let j = 0; j <= b.length; j++) matrix[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      matrix[i][j] = Math.min(matrix[i - 1][j] + 1, matrix[i][j - 1] + 1, matrix[i - 1][j - 1] + cost);
+    }
+  }
+  return matrix[a.length][b.length];
+}
+
+function suggestCommand(input: string): string | undefined {
+  const normalized = normalizeText(input);
+  let best: { key: string; distance: number } | null = null;
+  for (const name of COMMAND_NAMES) {
+    const distance = levenshtein(normalized, name);
+    if (!best || distance < best.distance) best = { key: name, distance };
+  }
+  if (best && best.distance <= 2) return best.key;
+  const prefix = COMMAND_NAMES.find(name => name.startsWith(normalized) || normalized.startsWith(name));
+  return prefix;
 }
 
 export function describeAvailableUpgrades(): string[] {

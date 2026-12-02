@@ -27,6 +27,9 @@ describe('CLI commands (Fase 5)', () => {
     state.totalCoffee = 100;
     const out = runCommand(state, 'buy machine', ctx());
     expect(out.messages.join(' ')).toContain('Compraste Máquina Verde');
+    expect(out.messages.join(' ')).toMatch(/por \d+ café/);
+    expect(out.messages.join(' ')).toMatch(/Saldo: \d+/);
+    expect(out.messages.join(' ')).toMatch(/CPS: \d+/);
     expect(state.upgrades.upgrade1.owned).toBe(1);
   });
 
@@ -35,7 +38,40 @@ describe('CLI commands (Fase 5)', () => {
     state.coffee = 1;
     const out = runCommand(state, 'buy machine', ctx());
     expect(out.messages.join(' ')).toContain('No te alcanza');
+    expect(out.messages.join(' ')).toContain('necesitás');
+    expect(out.messages.join(' ')).toContain('tenés');
     expect(out.messages.join(' ')).not.toContain('Compraste');
+  });
+
+  it('buy sin argumento lista mejoras con costo y alcanzabilidad', () => {
+    const state = createInitialState();
+    state.coffee = 50;
+    const out = runCommand(state, 'buy', ctx());
+    const text = out.messages.join('\n');
+    expect(text).toContain('Máquina Verde');
+    expect(text).toContain('costo 10');
+    expect(text).toMatch(/✓ alcanza|✗ te faltan/);
+    expect(text).toContain('comprar maquina');
+    expect(text).not.toContain('No existe ""');
+  });
+
+  it('comando desconocido sugiere el más cercano', () => {
+    const out = runCommand(createInitialState(), 'sttus', ctx());
+    const text = out.messages.join(' ');
+    expect(text).toContain('No conozco "sttus"');
+    expect(text).toContain('¿Quisiste decir "status"?');
+    expect(text).toContain('help');
+  });
+
+  it('fight en mazmorra engancha adyacente y ataca', () => {
+    const state = createInitialState();
+    state.charisma = 100;
+    state.coffeeStrength = 100;
+    runCommand(state, 'explore sala de reuniones', ctx());
+    // player at (2,2), monster at (1,2) west - adjacent
+    const out = runCommand(state, 'fight', { ...ctx(), now: 100000 });
+    expect(out.messages.join('\n')).toContain('Enganchaste a Actitud Tóxica');
+    expect(out.messages.join('\n')).toMatch(/⚔️ Vos \d+\/\d+ · Actitud Tóxica/);
   });
 
   it('list upgrades muestra costos', () => {
@@ -140,9 +176,17 @@ describe('CLI commands (Fase 5)', () => {
     expect(state.playerPos.x).toBe(startX + 1);
   });
 
-  it('fight sin enemigos informa', () => {
+  it('fight sin enemigos informa y no dice "Usá explore" si estás en mazmorra', () => {
     const out = runCommand(createInitialState(), 'fight', ctx());
     expect(out.messages.join(' ')).toContain('No hay enemigo');
+    expect(out.messages.join(' ')).toContain('explore');
+
+    const dungeon = createInitialState();
+    dungeon.inDungeon = true;
+    dungeon.currentDungeonKey = 'salaReuniones';
+    const inside = runCommand(dungeon, 'fight', ctx());
+    expect(inside.messages.join(' ')).toContain('No hay enemigo');
+    expect(inside.messages.join(' ')).not.toContain('Usá "explore"');
   });
 
   it('mail respeta cooldown', () => {
@@ -278,8 +322,11 @@ describe('CLI commands (Fase 5)', () => {
     runCommand(state, 'go west', ctx()); // pisa el monstruo
     expect(state.currentMonster).not.toBeNull();
     runCommand(state, 'go east', ctx()); // se aleja del tile
+    state.playerPos = { x: 3, y: 3 }; // lejos de M(1,2) y B(2,1)
+    state.currentMonster = null;
     const out = runCommand(state, 'fight', ctx());
-    expect(out.messages.join(' ')).toContain('No hay');
+    expect(out.messages.join(' ')).toContain('No hay enemigo en esta casilla');
+    expect(out.messages.join(' ')).not.toContain('Usá "explore"');
     expect(state.currentMonster).toBeNull();
   });
 

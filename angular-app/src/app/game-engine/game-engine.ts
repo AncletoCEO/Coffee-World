@@ -478,7 +478,7 @@ export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
     state.thursdayUpgradesScored += 1;
     addThursdayPoints(state, THURSDAY_UPGRADE_POINTS);
   }
-  return { ok: true, messages: [`Compraste ${upgrade.name}. CPS: ${state.cps}.`] };
+  return { ok: true, messages: [`✅ Compraste ${upgrade.name} por ${Math.round(cost)} café. Saldo: ${Math.floor(state.coffee)} | CPS: ${state.cps}.`] };
 }
 
 // ── Producción ────────────────────────────────────────────────────────
@@ -814,14 +814,63 @@ function dungeonsExit(state: GameState): { x: number; y: number } {
   return dungeon ? dungeon.exit : { x: -1, y: -1 };
 }
 
-export function fightMonster(state: GameState, now = Date.now()): ActionResult {
-  if (!state.inDungeon || !state.currentMonster) {
+const ADJACENT_DIRS: ReadonlyArray<readonly [number, number]> = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+
+export function engageAdjacentEnemy(state: GameState): ActionResult {
+  if (!state.inDungeon || !state.currentDungeonKey) {
     return { ok: false, messages: ['⚔️ No hay enemigo. Usá "explore" para entrar a una mazmorra.'] };
   }
+  if (state.currentMonster || state.currentBoss) {
+    return { ok: true, messages: [] };
+  }
+  const map = getDungeonMap(state, state.currentDungeonKey);
+  const { x, y } = state.playerPos;
+  for (const [dx, dy] of ADJACENT_DIRS) {
+    const nx = x + dx;
+    const ny = y + dy;
+    if (ny < 0 || ny >= map.length || nx < 0 || nx >= map[0].length) continue;
+    const tile = map[ny][nx];
+    if (tile === 'M') {
+      const dungeons = createDungeons();
+      const monster = dungeons[state.currentDungeonKey].monsters['M'];
+      const savedHealth = state.dungeonMonsterHealth[monsterKey(state.currentDungeonKey, nx, ny)];
+      const health = typeof savedHealth === 'number' && savedHealth > 0 ? savedHealth : monster.health;
+      state.currentMonster = { ...monster, health, x: nx, y: ny, maxHealth: monster.health };
+      return { ok: true, messages: [`⚔️ Enganchaste a ${monster.name} (${health}/${monster.health} HP).`] };
+    }
+    if (tile === 'B') {
+      const boss = state.bosses.find(b => b.dungeon === state.currentDungeonKey);
+      if (boss && isBossAvailable(state, boss)) {
+        state.currentBoss = { ...boss };
+        const messages = [`⚔️ Enganchaste a ${boss.name} (${Math.max(0, boss.health)}/${boss.maxHealth} HP).`];
+        if (boss.health < boss.maxHealth) {
+          messages.push(`⚠️ ${boss.name} conserva ${Math.max(0, boss.health)}/${boss.maxHealth} HP.`);
+        }
+        return { ok: true, messages };
+      }
+    }
+  }
+  return { ok: false, messages: ['⚔️ No hay enemigo en esta casilla. Si ves una M o un jefe al lado, escribí "ir norte/sur/este/oeste" para ponerte al lado y después "pelear".'] };
+}
+
+export function fightMonster(state: GameState, now = Date.now()): ActionResult {
+  const messages: string[] = [];
+  if (!state.inDungeon) {
+    return { ok: false, messages: ['⚔️ No hay enemigo. Usá "explore" para entrar a una mazmorra.'] };
+  }
+  if (!state.currentMonster) {
+    const engaged = engageAdjacentEnemy(state);
+    if (!engaged.ok) return engaged;
+    messages.push(...engaged.messages);
+    if (state.currentBoss && !state.currentMonster) {
+      const bossResult = fightBoss(state, now);
+      return { ok: bossResult.ok, messages: [...messages, ...bossResult.messages] };
+    }
+    if (!state.currentMonster) return { ok: false, messages };
+  }
   if (now - state.lastFightTime < FIGHT_COOLDOWN_MONSTER_MS) {
-    // §9.4: el cooldown de pelea dice los segundos que faltan.
     const seconds = Math.ceil((FIGHT_COOLDOWN_MONSTER_MS - (now - state.lastFightTime)) / 1000);
-    return { ok: false, messages: [`⏳ Esperá ${seconds}s para volver a atacar.`] };
+    return { ok: false, messages: [...messages, `⏳ Esperá ${seconds}s para el próximo turno (turno cada ${Math.ceil(FIGHT_COOLDOWN_MONSTER_MS / 1000)}s).`] };
   }
   const monster = state.currentMonster;
   const damage = getPlayerDamage(state, false);
@@ -831,7 +880,8 @@ export function fightMonster(state: GameState, now = Date.now()): ActionResult {
   const healthKey = monsterKey(dungeonKey, monster.x, monster.y);
   const remaining = Math.max(0, monster.health);
   state.dungeonMonsterHealth[healthKey] = remaining;
-  const messages = [`¡Atacas a ${monster.name}! Daño: ${damage}. Vida: ${remaining}/${monster.maxHealth}`];
+  const playerMax = getPlayerMaxHealth(state);
+  messages.push(`⚔️ Vos ${state.playerHealth}/${playerMax} · ${monster.name} ${remaining}/${monster.maxHealth} (daño ${damage})`);
 
   if (monster.health <= 0) {
     state.coffee += monster.reward;
@@ -845,9 +895,9 @@ export function fightMonster(state: GameState, now = Date.now()): ActionResult {
     return { ok: true, messages };
   }
 
-  // §9.1: el monstruo que sobrevive contrataque; el golpe que mata no recibe respuesta.
   const counter = getMonsterCounterDamage(state, dungeonKey);
   state.playerHealth = Math.max(0, state.playerHealth - counter);
+  messages.push(`↩️ Contrataque: -${counter} vida (Vos ${state.playerHealth}/${playerMax}).`);
   if (state.playerHealth <= 0) {
     messages.push(...resolvePlayerDefeat(state, monster.name));
   }
@@ -855,19 +905,26 @@ export function fightMonster(state: GameState, now = Date.now()): ActionResult {
 }
 
 export function fightBoss(state: GameState, now = Date.now()): ActionResult {
-  if (!state.currentBoss || !state.inDungeon) {
+  const messages: string[] = [];
+  if (!state.inDungeon) {
     return { ok: false, messages: ['⚔️ No hay enemigo. Usá "explore" para entrar a una mazmorra.'] };
+  }
+  if (!state.currentBoss) {
+    const engaged = engageAdjacentEnemy(state);
+    if (!engaged.ok || !state.currentBoss) return engaged;
+    messages.push(...engaged.messages);
   }
   if (now - state.lastFightTime < FIGHT_COOLDOWN_BOSS_MS) {
     const seconds = Math.ceil((FIGHT_COOLDOWN_BOSS_MS - (now - state.lastFightTime)) / 1000);
-    return { ok: false, messages: [`⏳ Esperá ${seconds}s para volver a atacar.`] };
+    return { ok: false, messages: [...messages, `⏳ Esperá ${seconds}s para el próximo turno (turno cada ${Math.ceil(FIGHT_COOLDOWN_BOSS_MS / 1000)}s).`] };
   }
   const boss = state.currentBoss;
   const damage = getPlayerDamage(state, true);
   boss.health = Math.max(0, boss.health - damage);
   state.lastFightTime = now;
   syncBossHealth(state, boss);
-  const messages = [`¡Atacas a ${boss.name}! Daño: ${damage}. Vida: ${boss.health}/${boss.maxHealth}`];
+  const playerMax = getPlayerMaxHealth(state);
+  messages.push(`⚔️ Vos ${state.playerHealth}/${playerMax} · ${boss.name} ${boss.health}/${boss.maxHealth} (daño ${damage})`);
 
   if (boss.health <= 0) {
     state.coffee += boss.reward;
@@ -879,9 +936,9 @@ export function fightBoss(state: GameState, now = Date.now()): ActionResult {
     return { ok: true, messages };
   }
 
-  // §9.1: el jefe que sobrevive contrataque; el golpe que mata no recibe respuesta.
   const counter = getBossCounterDamage(boss);
   state.playerHealth = Math.max(0, state.playerHealth - counter);
+  messages.push(`↩️ Contrataque: -${counter} vida (Vos ${state.playerHealth}/${playerMax}).`);
   if (state.playerHealth <= 0) {
     messages.push(...resolvePlayerDefeat(state, boss.name));
   }

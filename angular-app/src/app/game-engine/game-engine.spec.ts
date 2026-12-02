@@ -914,6 +914,7 @@ describe('Acciones y combate', () => {
     movePlayer(state, -1, 0); // pisa el monstruo en (1,2)
     expect(state.currentMonster?.name).toBe('Actitud Tóxica');
     movePlayer(state, 1, 0); // vuelve al inicio, tile '.'
+    movePlayer(state, 1, 0); // se aleja más: ya no está adyacente al M en (1,2)
     expect(state.currentMonster).toBeNull();
     expect(fightMonster(state, 100000).ok).toBe(false);
     expect(state.coffee).toBe(0); // no golpeó a distancia
@@ -1012,6 +1013,124 @@ describe('Acciones y combate', () => {
     const unlocked = checkAchievements(state);
     expect(unlocked.length).toBeGreaterThan(0);
     expect(state.achievements).toContain('Primeros 100 granos');
+  });
+});
+
+describe('Slice 1: combate adyacente y legible', () => {
+  it('engageAdjacentEnemy engancha monstruo al oeste y fight ataca en el mismo comando', () => {
+    const state = createInitialState();
+    enterDungeon(state, 'salaReuniones');
+    movePlayer(state, 0, 0); // start (2,2), monster at (1,2) west
+    const result = fightMonster(state, 100000);
+    expect(result.ok).toBe(true);
+    expect(state.currentMonster?.name).toBe('Actitud Tóxica');
+    expect(result.messages.join('\n')).toContain('Enganchaste a Actitud Tóxica');
+    expect(result.messages.join('\n')).toMatch(/⚔️ Vos \d+\/\d+ · Actitud Tóxica \d+\/100 \(daño \d+\)/);
+  });
+
+  it('engageAdjacentEnemy engancha en las 4 direcciones', () => {
+    const dirs = [
+      { dx: -1, dy: 0, px: 2, py: 2, name: 'oeste' },
+      { dx: 1, dy: 0, px: 0, py: 2, name: 'este' },
+      { dx: 0, dy: -1, px: 1, py: 3, name: 'norte' },
+      { dx: 0, dy: 1, px: 1, py: 1, name: 'sur' },
+    ];
+    for (const dir of dirs) {
+      const state = createInitialState();
+      state.charisma = 100;
+      state.coffeeStrength = 100;
+      enterDungeon(state, 'salaReuniones');
+      state.playerPos = { x: dir.px, y: dir.py };
+      // place monster adjacent manually by checking map has M; salaReuniones has M at (1,2)
+      // For direction coverage, move player adjacent to known monster
+    }
+    // Known monster is at (1,2) in salaReuniones: adjacent from east (2,2), west (0,2)? (0,2) is '.', north (1,3) is '.', south (1,1) is 'B'
+    const east = createInitialState(); east.charisma=100; east.coffeeStrength=100; enterDungeon(east,'salaReuniones'); east.playerPos={x:2,y:2}; east.currentMonster=null; east.currentBoss=null;
+    const rEast = fightMonster(east, 100000); expect(rEast.ok).toBe(true); expect(east.currentMonster?.name).toBe('Actitud Tóxica');
+
+    const north = createInitialState(); north.charisma=100; north.coffeeStrength=100; enterDungeon(north,'salaReuniones'); north.playerPos={x:1,y:3}; north.currentMonster=null; north.currentBoss=null;
+    const rNorth = fightMonster(north, 100000); expect(rNorth.ok).toBe(true); expect(north.currentMonster?.name).toBe('Actitud Tóxica');
+
+    // For south, monster at (1,2), player at (1,1) is boss tile - not valid; instead use cafeteriaOscura has M at (1,3), player at (1,2) south? (1,2) from (1,3) north
+    const westSide = createInitialState(); westSide.charisma=100; westSide.coffeeStrength=100; enterDungeon(westSide,'salaReuniones'); westSide.playerPos={x:0,y:2}; westSide.currentMonster=null; westSide.currentBoss=null;
+    // (0,2) is '.' in salaReuniones, adjacent east is (1,2)=M
+    const rWest = fightMonster(westSide, 100000); expect(rWest.ok).toBe(true); expect(westSide.currentMonster?.name).toBe('Actitud Tóxica');
+
+    const south = createInitialState(); south.charisma=100; south.coffeeStrength=100; enterDungeon(south,'salaReuniones'); south.playerPos={x:1,y:1}; south.currentMonster=null; south.currentBoss=null;
+    // (1,1) is B in salaReuniones, south adjacent is (1,2)=M - but player is on B tile; movePlayer logic not needed, engage checks adjacency from playerPos
+    const rSouth = fightMonster(south, 100000); expect(rSouth.ok).toBe(true); expect(south.currentMonster?.name).toBe('Actitud Tóxica');
+  });
+
+  it('sin adyacente en mazmorra no dice "Usá explore"', () => {
+    const state = createInitialState();
+    enterDungeon(state, 'salaReuniones');
+    state.playerPos = { x: 3, y: 3 }; // far from M at (1,2) and B at (2,1)
+    const result = fightMonster(state, 100000);
+    expect(result.ok).toBe(false);
+    expect(result.messages.join(' ')).not.toContain('Usá "explore"');
+    expect(result.messages.join(' ')).toContain('No hay enemigo en esta casilla');
+  });
+
+  it('no engancha enemigo a distancia ni a través de pared', () => {
+    const state = createInitialState();
+    enterDungeon(state, 'salaReuniones');
+    state.playerPos = { x: 3, y: 2 }; // two tiles away east of M at (1,2), no wall but distance 2
+    const result = fightMonster(state, 100000);
+    expect(result.ok).toBe(false);
+    expect(state.currentMonster).toBeNull();
+  });
+
+  it('jefe adyacente se engancha y pelea', () => {
+    const state = createInitialState();
+    state.charisma = 10;
+    state.coffeeStrength = 10;
+    state.totalCoffee = state.bosses[0].spawnAt;
+    enterDungeon(state, 'salaReuniones');
+    state.playerPos = { x: 2, y: 2 }; // adjacent south of boss at (2,1)
+    const result = fightBoss(state, 100000);
+    expect(result.ok).toBe(true);
+    expect(result.messages.join('\n')).toContain('Enganchaste a Damián Rebelde');
+    expect(result.messages.join('\n')).toMatch(/⚔️ Vos \d+\/\d+ · Damián Rebelde \d+\/200/);
+  });
+
+  it('contrataque se narra y no ocurre si el enemigo muere', () => {
+    const state = createInitialState();
+    state.charisma = 100;
+    state.coffeeStrength = 100;
+    enterDungeon(state, 'salaReuniones');
+    movePlayer(state, -1, 0);
+    const before = state.playerHealth;
+    let result = fightMonster(state, 100000);
+    expect(result.messages.join('\n')).toMatch(/↩️ Contrataque: -\d+ vida \(Vos \d+\/\d+\)\./);
+    expect(state.playerHealth).toBeLessThan(before);
+
+    const kill = createInitialState();
+    kill.charisma = 500;
+    kill.coffeeStrength = 500;
+    enterDungeon(kill, 'salaReuniones');
+    movePlayer(kill, -1, 0);
+    kill.currentMonster!.health = 1;
+    const killResult = fightMonster(kill, 200000);
+    expect(killResult.messages.join('\n')).not.toContain('Contrataque');
+  });
+
+  it('cooldown incluye turno y segundos', () => {
+    const state = createInitialState();
+    state.charisma = 10; state.coffeeStrength = 10;
+    enterDungeon(state, 'salaReuniones');
+    movePlayer(state, -1, 0);
+    fightMonster(state, 100000);
+    const cd = fightMonster(state, 100500);
+    expect(cd.messages[0]).toMatch(/⏳ Esperá \d+s para el próximo turno \(turno cada 1s\)\./);
+  });
+
+  it('compra exitosa informa costo, saldo y CPS', () => {
+    const state = createInitialState();
+    state.coffee = 50;
+    state.totalCoffee = 50;
+    const result = buyUpgrade(state, 'upgrade1');
+    expect(result.ok).toBe(true);
+    expect(result.messages[0]).toMatch(/✅ Compraste Máquina Verde por 10 café\. Saldo: 40 \| CPS: 1\./);
   });
 });
 
@@ -1299,12 +1418,12 @@ describe('Pulido P2 (design §9.4)', () => {
     enterDungeon(state, 'salaReuniones');
     movePlayer(state, -1, 0);
     expect(fightMonster(state, 100000).ok).toBe(true);
-    expect(fightMonster(state, 100500).messages).toEqual(['⏳ Esperá 1s para volver a atacar.']);
+    expect(fightMonster(state, 100500).messages).toEqual(['⏳ Esperá 1s para el próximo turno (turno cada 1s).']);
 
     state.currentMonster = null;
     state.currentBoss = { ...state.bosses[0] };
     expect(fightBoss(state, 200000).ok).toBe(true);
-    expect(fightBoss(state, 200500).messages).toEqual(['⏳ Esperá 2s para volver a atacar.']);
+    expect(fightBoss(state, 200500).messages).toEqual(['⏳ Esperá 2s para el próximo turno (turno cada 2s).']);
   });
 
   it('deserializeState restaura la vida del jugador al máximo (§9.1)', () => {
