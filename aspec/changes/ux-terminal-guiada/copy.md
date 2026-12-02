@@ -278,7 +278,7 @@ Notas:
 | CD-10 | Roguelike en cooldown | `⏳ La próxima partida está disponible en {seconds}s.` |
 
 Notas:
-- `CD-02`/`CD-07` se muestran junto al prompt y se actualizan cada segundo; desaparecen al llegar a 0 (`UX-06`).
+- `CD-02`/`CD-07` se muestran junto al prompt y se actualizan cada segundo. Al llegar a 0 se reemplazan por `CD-03`/`CD-08` (`✅ … listo`), que permanece mientras la acción esté disponible; en pelea, solo con enemigo activo.
 - La línea de rechazo (`CD-01`, `CD-04`, `CD-05`, `CD-06`) también dice los segundos que faltan: el jugador sabe cuándo reintentar.
 
 ---
@@ -459,7 +459,7 @@ Notas:
 | MOB-04 | `Tocá para completar` (mobile/touch, solo si las sugerencias son clickeables) |
 
 Notas:
-- `MOB-02` es el placeholder corto; no se corta (`A11Y-02`).
+- `MOB-02` es el placeholder corto; no se corta (`A11Y-02`). En <640 px el label `ancleto@coffee:~$` se oculta visualmente (sigue en el DOM para lectores) y el `::placeholder` usa 14 px con input de 16 px para entrar completo; en desktop el label se mantiene.
 - El input usa 16 px en mobile para que el teclado no haga zoom.
 - Un mensaje se anuncia una sola vez en `aria-live` (`A11Y-01`): el scrollback no es una región viva y el anunciador no repite la última línea.
 - El objetivo persistente no se anuncia en cada tick; solo cambia visualmente.
