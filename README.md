@@ -8,11 +8,11 @@ Juego incremental basado en la idea de [Candy Box 2](https://github.com/candybox
 
 Escribí `trabajar` (o `work`) **una vez**, comprá tu primera máquina con `comprar maquina` (o `buy machine`) y mirá el estado con `estado` (o `status`). El **objetivo persistente** sobre el prompt te marca el paso siguiente y el progreso; `ayuda` (o `help`) abre la ayuda por capas y `ayuda comprar` explica un comando puntual. Mientras escribís, las sugerencias muestran comandos válidos y `Tab` completa.
 
-El primer jefe aparece a los **3.600 de café total**. La historia se imprime sola al cruzar cada umbral; `historia` (o `story`) y `historia N` permiten releer los diálogos desbloqueados.
+El primer jefe aparece a los **2.400 de café total**. La historia se imprime sola al cruzar cada umbral; `historia` (o `story`) y `historia N` permiten releer los diálogos desbloqueados.
 
 ## Experiencia de terminal
 
-- **Objetivo persistente:** sobre el prompt, con el paso actual, los completados y el progreso exacto (`21/3.600`), el próximo jefe y su mazmorra. Se actualiza solo y no inunda el scrollback.
+- **Objetivo persistente:** sobre el prompt, con el paso actual, los completados y el progreso exacto (`21/2.400`), el próximo jefe y su mazmorra. Se actualiza solo y no inunda el scrollback.
 - **Sugerencias contextuales:** al escribir aparecen solo los comandos válidos para el acto/estado, con una descripción. `Tab` completa, las flechas recorren y el clic **solo rellena el input**, nunca ejecuta. En mobile el hint dice `Tocá para completar`.
 - **Ayuda por capas:** `ayuda` separa `Empezar acá`, `Disponible ahora`, `Próximamente` y un `Glosario` (CPS, Café disponible, Total juntado, carisma, fuerza, acto, café/punto y ★).
 - **HUD en vivo:** café, CPS, vida y acto; en mobile ocupa dos líneas y el label del prompt se oculta visualmente (sigue disponible para lectores de pantalla).
@@ -62,7 +62,7 @@ La historia está bloqueada por jefes: el acto actual es **jefes derrotados + 1*
 | 5 | 27.500 – 47.500 | Niebla Azul | Posada de los Perros |
 | 6 | 47.500 – 100.000 | Lucía Final | Oficina Central |
 
-Los umbrales de aparición son **3.600 / 8.100 / 17.100 / 27.100 / 47.100 / 47.500**. Al superar el rango de café de un acto sin haber derrotado a su jefe, solo se pueden comprar mejoras de combate (carisma o fuerza) hasta cerrarlo.
+Los umbrales de aparición son **2.400 / 8.100 / 17.100 / 27.100 / 47.100 / 47.500**. Al superar el rango de café de un acto sin haber derrotado a su jefe, solo se pueden comprar mejoras de combate (carisma o fuerza) hasta cerrarlo.
 
 ### Combate
 
@@ -79,6 +79,7 @@ Los umbrales de aparición son **3.600 / 8.100 / 17.100 / 27.100 / 47.100 / 47.5
 - `correo` / `mail`: `50 + floor(CPS × 30)` café cada 120 s.
 - `donar` / `donate`: cuesta 100 café y da +25% de CPS durante 90 s.
 - Hay **10 mejoras** de CPS, carisma y fuerza. `lista mejoras` muestra efecto, cantidad, costo y **café por punto**, con ★ en la mejor relación.
+- **Hitos de CPS:** al juntar **100 / 400 / 750 / 1.000** de café total se acreditan **+1 / +1 / +2 / +2 CPS** (**+6** en total). Se aplican una sola vez; un save cargado por encima los recibe al entrar.
 
 ### Progreso offline
 

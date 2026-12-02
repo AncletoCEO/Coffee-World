@@ -8,7 +8,7 @@ Fuente de verdad de los textos visibles. Ningún texto de este deck se cambia si
 
 - **Voseo rioplatense, consistente:** `vos`, `tenés`, `podés`, `sabés`; imperativos `escribí`, `probá`, `comprá`, `elegí`, `mirá`, `caminá`, `volvé`, `apretá`, `tocá`. Nunca `tú`, `puedes`, `escribe`, `prueba`.
 - **Un solo idioma visible: español.** Los alias en inglés siguen funcionando, pero las instrucciones y los nombres visibles van en español. El inglés aparece solo entre paréntesis en la ayuda (`trabajar (work)`).
-- **Números:** los umbrales y el progreso usan el entero exacto con punto de miles (`2.400`, `8.100`, `(40/2.400)`). No usar la abreviatura `k`/`M` de `formatNumber` para umbrales ni progreso: `3,6 k` no sirve como objetivo. El HUD puede abreviar el café acumulado.
+- **Números:** los umbrales y el progreso usan el entero exacto con punto de miles (`2.400`, `8.100`, `(40/2.400)`). No usar la abreviatura `k`/`M` de `formatNumber` para umbrales ni progreso: `2,4 k` no sirve como objetivo. El HUD puede abreviar el café acumulado.
 - **Placeholders:** `{...}` los interpola Dev. No dejar llaves visibles.
 - **Puntuación:** las oraciones terminan en punto; el objetivo, el HUD y las filas de tabla no llevan punto final.
 - **Emoji:** se mantiene el set actual (`🥅 🛒 ⚔️ ❤️ 💾 🗺️ 🧭 🧱 🔒 ❓ ✍️ ⏳ ✅ ✔ ✖ ★ 🎬 🏆 💀 💥 📧 ☕ 👑`). No agregar emoji nuevos sin actualizar este deck.
@@ -71,14 +71,14 @@ Se muestra **un** objetivo, siempre sobre el prompt, fuera del scrollback. Prece
 |---|---|---|
 | 1 | `totalCoffee === 0` (nada ganado todavía) | O1 |
 | 2 | `upgrade1.owned === 0` (ya ganó café, no compró la máquina) | O2 |
-| 3 | `upgrade1.owned > 0` y `totalCoffee < 3600` (dentro o fuera de la mazmorra) | O3 |
-| 4 | `totalCoffee >= 3600`, `acto === 1`, fuera de la mazmorra | O4 |
-| 5 | `totalCoffee >= 3600`, `acto === 1`, dentro de la mazmorra | O5 |
+| 3 | `upgrade1.owned > 0` y `totalCoffee < 2400` (dentro o fuera de la mazmorra) | O3 |
+| 4 | `totalCoffee >= 2400`, `acto === 1`, fuera de la mazmorra | O4 |
+| 5 | `totalCoffee >= 2400`, `acto === 1`, dentro de la mazmorra | O5 |
 | 6 | Acto `N ≥ 2`, `totalCoffee < spawnAt` del jefe (dentro o fuera) | O6 |
 | 7 | Acto `N ≥ 2`, `totalCoffee >= spawnAt`, fuera de la mazmorra | O7 |
 | 8 | Acto `N ≥ 2` dentro de la mazmorra | O8 |
 
-`{total}` es `totalCoffee` exacto, sin abreviar. `{target}` es `spawnAt` del jefe del acto (`3600`, `8100`, `17100`, `27100`, `47100`, `47500`). `{alias}` es el alias de `explore` que ya usa `getDungeonAlias()`.
+`{total}` es `totalCoffee` exacto, sin abreviar. `{target}` es `spawnAt` del jefe del acto (`2400`, `8100`, `17100`, `27100`, `47100`, `47500`). `{alias}` es el alias de `explore` que ya usa `getDungeonAlias()`.
 
 ### 3.2 Textos
 
@@ -605,7 +605,7 @@ Notas:
 - [ ] `comprar` sin argumento lista mejoras con costo y si alcanza; nunca `No existe ""`.
 - [ ] Toda compra informa costo, saldo y CPS nuevo.
 - [ ] Toda línea de combate etiqueta vida propia y del enemigo; todo contraataque se narra.
-- [ ] El objetivo muestra progreso exacto (`40/2.400`, no `3,6 k`) y no repite líneas en reposo.
+- [ ] El objetivo muestra progreso exacto (`40/2.400`, no `2,4 k`) y no repite líneas en reposo.
 - [ ] El HUD muestra vida siempre, también en mobile.
 - [ ] La ayuda separa “Disponible ahora” de “Próximamente” y explica CPS, Total, ★ y café/punto.
 - [ ] `guardar`/`cargar` explican el autoguardado y no prometen un punto de restauración separado.
