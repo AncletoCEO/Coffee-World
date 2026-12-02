@@ -170,7 +170,7 @@ Reglas:
 | `mapa` | `Mirá el mapa de la mazmorra.` |
 | `ir` | `Movete por la mazmorra.` |
 | `pelear` | `Atacá al enemigo que tenés al lado.` |
-| `salir` | `Salí de la mazmorra.` |
+| `salir` | `Salí de la mazmorra (solo en la E).` |
 | `jefe` | `Mirá el jefe actual o el próximo.` |
 | `correo` | `Mandá un correo por café (cada 2 min).` |
 | `donar` | `Doná 100 café por +25% de CPS durante 90 s.` |
@@ -226,6 +226,10 @@ Bloqueados (solo si el estado todavía no los habilitó; en sugerencias no se mu
 | MAP-02 | Dirección inválida | `🧭 Movete con "ir norte", "ir sur", "ir este" o "ir oeste".` |
 | MAP-03 | `mapa` fuera de mazmorra | `🗺️ No estás en una mazmorra. Escribí "mazmorras" para ver las disponibles.` |
 | MAP-04 | `salir` fuera de mazmorra | `🗺️ No estás en una mazmorra. Escribí "mazmorras" para ver las disponibles.` |
+| SAL-01 | `salir` dentro, fuera de la E | `No estás en la salida. La E está en el mapa; usá "mapa" para ubicarla.` |
+| SAL-02 | Pisar la E (sin auto-salir) | `Estás en la salida. Escribí "salir" para irte.` |
+| SAL-03 | `salir` en la E / ayuda | `Salir reinicia el combate: los enemigos vuelven a su vida máxima.` |
+| SAL-04 | `salir` exitoso | `Saliendo de la mazmorra. Vida al máximo.` |
 | EXP-01 | Mazmorra desconocida | `🗺️ No conozco la mazmorra "{target}". Escribí "mazmorras" para ver las disponibles.` |
 | EXP-02 | Mazmorra bloqueada | `🔒 {dungeon} se abre en el Acto {act}.` |
 | STORY-01 | Número de historia inválido | `Número inválido: "{target}". Escribí "historia" para ver la lista.` |
@@ -257,13 +261,13 @@ Notas:
 | FGT-09 | `pelear` dentro, sin enemigo al lado | `⚔️ No tenés ningún enemigo al lado. Caminá hacia un M o un B disponible y volvé a escribir "pelear".` |
 | FGT-10 | Primer `pelear` con enemigo adyacente (engancha y ataca en el mismo comando) | `⚔️ Enganchaste a {enemy} ({hp}/{max} HP).` |
 | FGT-11 | Derrota del jugador | `💀 Te quedaste sin fuerzas. {enemy} te saca de {dungeon}.` |
-| FGT-12 | Derrota del jugador, segunda línea | `No perdés café ni progreso. Vida al máximo; {enemy} conserva el daño que le hiciste.` |
+| FGT-12 | Derrota del jugador, segunda línea | `No perdés café ni progreso. Vida al máximo; la mazmorra se reinicia.` |
 | FGT-13 | Daño al moverse en combate (si aplica) | `💥 {monster} te golpea al moverte: -{counter} HP. Vos {hp}/{max}.` |
 | FGT-14 | Estado de combate en el mapa | `⚔️ En combate: {monster} · {hp}/{max} HP` |
 | FGT-15 | Estado del jefe en el mapa | `👑 Jefe: {boss} · {hp}/{max} HP` |
 | FGT-16 | Jefe todavía no disponible | `👑 {boss} todavía no está disponible. Aparece a los {spawnAt} de café total.` |
 | FGT-17 | Encuentro con jefe disponible | `⚔️ Encontraste a {boss}. Escribí "pelear" para atacar.` |
-| FGT-18 | Jefe dañado que conserva vida | `⚠️ {boss} conserva {hp}/{max} HP.` |
+| FGT-18 | Jefe dañado en el combate actual | `⚠️ {boss} ya tiene {hp}/{max} HP.` |
 | FGT-19 | Leyenda del mapa | `@ = Vos · M = Monstruo · B = Jefe · E = Salida · P = Entrada · # = Pared` |
 
 Notas:
@@ -274,6 +278,7 @@ Notas:
 - `P` deja de ser un símbolo sin explicar: es la entrada de la mazmorra.
 - `E` y `B` son símbolos de mapa, no abreviaturas en inglés: la leyenda los explica en español (`Salida`, `Jefe`). Si Dev los renombra, actualiza mapas y tests en el mismo PR.
 - La vida propia también vive en el HUD (`CONTRACT` CBT-03), no solo en el mapa.
+- Salir o ser derrotado **reinicia la mazmorra**: jefe y monstruos vuelven a su vida máxima; no se conserva daño entre salidas/derrotas (`SAL-03`, `FGT-12`, `VID-06`).
 
 ---
 
@@ -424,7 +429,7 @@ café/punto: cuánto café cuesta cada punto de mejora (más bajo, mejor).
 |---|---|
 | EST-01 | `Café disponible: {coffee} · Total juntado: {total} · CPS: {cps}` |
 | EST-02 | `Carisma: {charisma} · Fuerza Cafetera: {strength}` |
-| EST-03 | `❤️ Vida: {hp}/{max} — te curás al entrar a una mazmorra.` |
+| EST-03 | `❤️ Vida: {hp}/{max} — te curás al entrar o salir.` |
 | EST-04 | `❤️ Vida: {hp}/{max}` (si está al máximo) |
 | EST-05 | `Acto {act}: {actName} ({progress}%) · Jefes derrotados: {defeated}/{total}` |
 | EST-06 | `Logros: {n}` |
@@ -443,7 +448,7 @@ Notas:
 | ID | Texto literal |
 |---|---|
 | SHOP-01 | `🛒 Compraste {name} por {cost} café. Te quedan {saldo}. CPS: {cps}.` |
-| SHOP-02 | `❤️ Vida máxima: {max}. Te curás al entrar a una mazmorra.` (solo si la mejora sube Carisma o Fuerza Cafetera) |
+| SHOP-02 | `❤️ Vida máxima: {max}. Te curás al entrar o salir.` (solo si la mejora sube Carisma o Fuerza Cafetera) |
 | SHOP-03 | `Mejoras (★ = mejor relación café/punto):` |
 | SHOP-04 | `{name} — {effects} — tenés {owned} — {cost} café — {ratio} café/punto{ ★}` |
 | SHOP-05 | `★ = mejor relación café/punto. "café/punto" = cuánto café cuesta cada punto de mejora.` |
@@ -490,12 +495,12 @@ Notas:
 
 | ID | Texto literal |
 |---|---|
-| VID-01 | `❤️ Vida: {hp}/{max} — te curás al entrar a una mazmorra.` |
+| VID-01 | `❤️ Vida: {hp}/{max} — te curás al entrar o salir.` |
 | VID-02 | `❤️ Vida: {hp}/{max}` (al máximo) |
-| VID-03 | `❤️ Vida máxima: {max}. Te curás al entrar a una mazmorra.` |
+| VID-03 | `❤️ Vida máxima: {max}. Te curás al entrar o salir.` |
 | VID-04 | `Entrando a {dungeon}... Vida al máximo.` |
 | VID-05 | `💀 Te quedaste sin fuerzas. {enemy} te saca de {dungeon}.` |
-| VID-06 | `No perdés café ni progreso. Vida al máximo; {enemy} conserva el daño que le hiciste.` |
+| VID-06 | `No perdés café ni progreso. Vida al máximo; la mazmorra se reinicia.` |
 
 Notas:
 - `VID-03` se agrega al mensaje de compra cuando la mejora sube Carisma o Fuerza Cafetera (ambos suben la vida máxima).
