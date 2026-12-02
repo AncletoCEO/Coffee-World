@@ -1,0 +1,156 @@
+import { describe, expect, it } from 'vitest';
+import { createInitialState, type GameState } from '../game-engine/game-engine';
+import { buildObjective, formatGoal } from './objective';
+
+function initialState(): GameState {
+  return createInitialState();
+}
+
+function defeat(state: GameState, ...names: string[]): void {
+  state.defeatedBosses.push(...names);
+}
+
+function withMachine(state: GameState): GameState {
+  state.upgrades.upgrade1.owned = 1;
+  return state;
+}
+
+describe('buildObjective', () => {
+  it('O1: arranca con trabajar, comprar la máquina y juntar 3.600', () => {
+    const view = buildObjective(initialState());
+
+    expect(view.desktop).toBe(
+      '🥅 Objetivo: 1) Trabajar (0/1) · 2) Comprar la Máquina Verde (10 café) · 3) Juntar 3.600 de café total → Damián'
+    );
+    expect(view.mobile).toBe('🥅 1/5 Trabajar (0/1) → "work"');
+    expect(view.label).toBe(view.desktop);
+  });
+
+  it('O2: ya trabajó pero todavía no compró la máquina', () => {
+    const state = initialState();
+    state.totalCoffee = 40;
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toBe(
+      '🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la Máquina Verde (10 café) · 3) Juntar 3.600 de café total → Damián'
+    );
+    expect(view.mobile).toBe('🥅 2/5 Comprar la Máquina Verde → "buy machine"');
+  });
+
+  it('O3: muestra el total exacto, sin abreviar', () => {
+    const state = withMachine(initialState());
+    state.totalCoffee = 40;
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toBe(
+      '🥅 Objetivo: 1) Trabajar ✔ · 2) Comprar la Máquina Verde ✔ · 3) Juntar 3.600 de café total (40/3.600) → Damián'
+    );
+    expect(view.mobile).toBe('🥅 3/5 Juntar 3.600 de café total (40/3.600)');
+  });
+
+  it('O4: con el jefe disponible y fuera de la mazmorra', () => {
+    const state = withMachine(initialState());
+    state.totalCoffee = 3600;
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toBe(
+      '🥅 Objetivo: 3) Juntar 3.600 de café total ✔ · 4) Explorar la Sala de Reuniones → "explorar sala de reuniones"'
+    );
+    expect(view.mobile).toBe(
+      '🥅 4/5 Explorar la Sala de Reuniones → "explorar sala de reuniones"'
+    );
+  });
+
+  it('O5: dentro de la mazmorra del acto 1', () => {
+    const state = withMachine(initialState());
+    state.totalCoffee = 3600;
+    state.inDungeon = true;
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toBe(
+      '🥅 Objetivo: 4) Explorar la Sala de Reuniones ✔ · 5) Derrotar a Damián → "pelear"'
+    );
+    expect(view.mobile).toBe('🥅 5/5 Derrotar a Damián → "pelear"');
+  });
+
+  it('O6: acto 2 juntando café para el próximo jefe', () => {
+    const state = withMachine(initialState());
+    state.totalCoffee = 4500;
+    defeat(state, 'Damián Rebelde');
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toBe(
+      '🥅 Acto 2: juntar 8.100 de café (4.500/8.100) → Crisis de Arganaraz en Cafetería Oscura'
+    );
+    expect(view.mobile).toBe('🥅 Acto 2: juntar 8.100 café (4.500/8.100)');
+  });
+
+  it('O7: acto 2 con el jefe disponible y fuera de la mazmorra', () => {
+    const state = withMachine(initialState());
+    state.totalCoffee = 8100;
+    defeat(state, 'Damián Rebelde');
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toBe(
+      '🥅 Acto 2: explorar Cafetería Oscura → "explorar cafetería oscura"'
+    );
+    expect(view.mobile).toBe(
+      '🥅 Acto 2: explorar Cafetería Oscura → "explorar cafetería oscura"'
+    );
+  });
+
+  it('O8: acto 2 dentro de la mazmorra', () => {
+    const state = withMachine(initialState());
+    state.totalCoffee = 8100;
+    state.inDungeon = true;
+    state.currentDungeonKey = 'cafeteriaOscura';
+    defeat(state, 'Damián Rebelde');
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toBe('🥅 Acto 2: derrotar a Crisis de Arganaraz → "pelear"');
+    expect(view.mobile).toBe('🥅 Acto 2: derrotar a Crisis de Arganaraz → "pelear"');
+  });
+
+  it('al completar la campaña muestra el cierre sin volver a O7', () => {
+    const state = withMachine(initialState());
+    state.totalCoffee = 100_000;
+    defeat(state, ...state.bosses.map(boss => boss.name));
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toContain('Campaña completa');
+    expect(view.desktop).toContain('Acto 6');
+    expect(view.desktop).toContain('(100%)');
+    expect(view.mobile).toBe(view.desktop);
+  });
+});
+
+describe('acto ≥2 en otra mazmorra', () => {
+  it('no dice derrotar si estás en una mazmorra distinta a la del jefe', () => {
+    const state = initialState();
+    defeat(state, 'Damián Rebelde');
+    state.totalCoffee = 8200;
+    state.inDungeon = true;
+    state.currentDungeonKey = 'salaReuniones';
+
+    const view = buildObjective(state);
+
+    expect(view.label).toContain('explorar');
+    expect(view.label).not.toContain('derrotar a Crisis');
+  });
+});
+
+describe('formatGoal', () => {
+  it('usa punto como separador de miles y no abrevia', () => {
+    expect(formatGoal(3600)).toBe('3.600');
+    expect(formatGoal(17_100)).toBe('17.100');
+    expect(formatGoal(40)).toBe('40');
+  });
+});
