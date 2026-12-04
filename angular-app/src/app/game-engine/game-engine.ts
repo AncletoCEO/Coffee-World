@@ -431,6 +431,12 @@ export function getActRange(act: number): { start: number; end: number } {
   return { start: def.start, end: def.end };
 }
 
+// Campaña completa = todos los jefes derrotados (post-game). En ese estado el
+// acto 6 ya no tiene un jefe pendiente que justifique cerrar las compras.
+export function isCampaignComplete(state: GameState): boolean {
+  return state.defeatedBosses.length >= state.bosses.length;
+}
+
 export function getActProgress(state: GameState): number {
   const act = getCurrentAct(state);
   const boss = state.bosses.find(candidate => candidate.act === act);
@@ -463,8 +469,11 @@ export function getUpgradeCost(upgrade: Upgrade): number {
 }
 
 // Una mejora queda bloqueada cuando el acto cerró y no es una mejora de combate
-// con jefe pendiente. Único lugar de la regla: lo usan buy y las recomendaciones.
+// con jefe pendiente. En post-game (campaña completa) ya no hay acto que cerrar:
+// todas las mejoras vuelven a comprarse. Único lugar de la regla: lo usan buy y
+// las recomendaciones.
 export function isUpgradeLockedByAct(state: GameState, upgrade: Upgrade): boolean {
+  if (isCampaignComplete(state)) return false;
   const act = getCurrentAct(state);
   const { end } = getActRange(act);
   const pending = getPendingBoss(state);
@@ -484,7 +493,9 @@ export function buyUpgrade(state: GameState, upgradeKey: string): ActionResult {
 
   if (isUpgradeLockedByAct(state, upgrade)) {
     const act = getCurrentAct(state);
-    return { ok: false, messages: [`🔒 El Acto ${act} está cerrado: derrotá a ${actBossDisplayName(act)} para desbloquear esta mejora.`] };
+    const pending = getPendingBoss(state);
+    const bossName = pending ? bossDisplayName(pending) : actBossDisplayName(act);
+    return { ok: false, messages: [`🔒 El Acto ${act} está cerrado: derrotá a ${bossName} para desbloquear esta mejora.`] };
   }
 
   state.coffee -= cost;
