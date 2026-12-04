@@ -348,7 +348,7 @@ export const DIALOGUES: Dialogue[] = [
   { act: 5, threshold: 27500, title: 'Respuesta Automática', narrator: 'Sistema', message: 'Ancleto no está disponible. Se encuentra en misión crítica: contener la infiltración de Lucía.' },
   { act: 5, threshold: 31000, title: 'Mensaje desde las Sombras', narrator: 'Ancleto', message: 'Me escondo en la bodega, aferrado a mi taza rota. Pero sepan que Ancleto está vivo.' },
   { act: 5, threshold: 36000, title: 'Volveré con Ristretto Doble', narrator: 'Ancleto', message: 'Volveré para vengar cada grano robado y honrar la memoria de mi hámster.' },
-  { act: 5, threshold: 42000, title: 'Fondos para la Victoria', narrator: 'Ancleto', message: 'Con el 900% de Damián, reforzamos defensas: tamper de acero, café colombiano y 19 perros entrenados.' },
+  { act: 5, threshold: 41900, title: 'Fondos para la Victoria', narrator: 'Ancleto', message: 'Con el 900% de Damián, reforzamos defensas: tamper de acero, café colombiano y 19 perros entrenados.' },
   { act: 5, threshold: 42000, title: 'Boss del Acto 5: Niebla Azul', narrator: 'Sistema', message: 'El jefe de este acto te espera: Posada de los Perros. Escribí: explorar posada de los perros' },
 
   { act: 6, threshold: 60000, title: 'Boss del Acto 6: Lucía Final', narrator: 'Sistema', message: 'El jefe de este acto te espera: Oficina Central. Escribí: explorar oficina central' },
