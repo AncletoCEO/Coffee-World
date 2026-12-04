@@ -883,6 +883,22 @@ describe('Iteración 2 quick wins', () => {
     expect(runCommand(closed, 'lista mejoras', ctx()).messages.join('\n')).toContain('Bloqueada por acto:');
   });
 
+  it('en post-game compra mejoras y no reclama a Lucía como pendiente', () => {
+    const state = createInitialState();
+    state.defeatedBosses = state.bosses.map(boss => boss.name);
+    state.totalCoffee = 100000;
+    state.coffee = 1e9;
+
+    const list = runCommand(state, 'lista mejoras', ctx()).messages.join('\n');
+    expect(list).not.toContain('Bloqueada por acto:');
+
+    const buy = runCommand(state, 'comprar filtros', ctx());
+    const text = buy.messages.join('\n');
+    expect(text).toContain('Compraste Filtros SQL');
+    expect(text).not.toContain('derrotá a Lucía');
+    expect(state.upgrades.upgrade9.owned).toBe(1);
+  });
+
   it('la recomendación suma la mejor mejora de combate, no la máquina', () => {
     const state = createInitialState();
     state.totalCoffee = 3000;

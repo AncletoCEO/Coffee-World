@@ -1783,6 +1783,45 @@ describe('isUpgradeLockedByAct', () => {
     state.totalCoffee = nextEnd;
     expect(isUpgradeLockedByAct(state, cpsUpgrade)).toBe(true);
   });
+
+  it('en post-game (Lucía derrotada) ninguna mejora queda bloqueada por acto', () => {
+    const state = createInitialState();
+    state.defeatedBosses = INITIAL_BOSSES.map(boss => boss.name);
+    state.totalCoffee = 100000; // acto 6 cerrado por café, pero la campaña terminó
+    for (const upgrade of Object.values(state.upgrades)) {
+      expect(isUpgradeLockedByAct(state, upgrade)).toBe(false);
+    }
+  });
+});
+
+describe('Post-game: compras y +30 del Jueves', () => {
+  function postGameThursday(): GameState {
+    const state = createInitialState();
+    state.defeatedBosses = INITIAL_BOSSES.map(boss => boss.name);
+    state.totalCoffee = 100000;
+    state.coffee = 1e9;
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = THURSDAY_START;
+    return state;
+  }
+
+  it('compra mejoras y suma +30 por compra durante el Jueves', () => {
+    const state = postGameThursday();
+    const result = buyUpgrade(state, 'upgrade6');
+    expect(result.ok).toBe(true);
+    expect(state.upgrades.upgrade6.owned).toBe(1);
+    expect(state.thursdayUpgradesScored).toBe(1);
+    expect(state.buenFindePoints).toBe(THURSDAY_UPGRADE_POINTS);
+  });
+
+  it('respeta el tope de 10 compras puntuadas en post-game', () => {
+    const state = postGameThursday();
+    for (let purchase = 0; purchase < 12; purchase++) {
+      expect(buyUpgrade(state, 'upgrade1').ok).toBe(true);
+    }
+    expect(state.thursdayUpgradesScored).toBe(THURSDAY_UPGRADE_POINTS_CAP);
+    expect(state.buenFindePoints).toBe(THURSDAY_UPGRADE_POINTS_CAP * THURSDAY_UPGRADE_POINTS);
+  });
 });
 
 describe('Iteración 1: post-jefe, jefe bloqueado y acto', () => {
