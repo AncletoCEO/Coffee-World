@@ -428,9 +428,13 @@ export const THURSDAY_POINT_RETENTION_RATIO = 0.3;
 export const FRIDAY_THRESHOLDS = [1000, 1800, 2600, 3400, 4200];
 export const FRIDAY_DURATION_MS = 600000;         // 10 min
 export const POST_GAME_COMPLETION_FRIDAY_LEVEL = 5;
+// POS-2: el roguelike se abre al nivel 3 de Finde, desacoplado de la completitud (nivel 5).
+export const ROGUELIKE_UNLOCK_FRIDAY_LEVEL = 3;
 
 // ── Favor de Oficina (design §2.5) ────────────────────────────────────
 export const FO_MAX = 200;
+// POS-3/POS-4: saldo inicial del primer Jueves (0→20), una sola vez.
+export const INITIAL_FAVOR_OFICINA = 20;
 export const FO_PER_CURSE = 10;
 export const FO_PER_THURSDAY = 15;
 export const FO_PER_FRIDAY = 25;
@@ -548,9 +552,10 @@ export const ROGUE_EVENT_DEFS: RogueEventDef[] = [
 ];
 
 // Copy de §3.2 y §4.5. Los placeholders `{...}` los interpola el motor.
-// `victory[1]`: `{bonus}` es 2 o 4 según `runScore >= 70`; `{total}` es el acumulado con tope 40%.
+// `victory[1]`: `{bonus}` es el % realmente aplicado tras el tope (0 si ya está en +40%);
+// `{total}` es el acumulado con tope 40%.
 export const ROGUE_MESSAGES = {
-  locked: '🎮 El roguelike se abre al completar el Feliz Jueves (nivel 5 de Finde).',
+  locked: '🎮 El roguelike se abre al llegar al nivel 3 de Finde (3 Jueves completados).',
   active: '🎮 Ya hay una partida en curso. Terminála o retirate con "endrun".',
   noRun: '🎮 No hay partida roguelike activa. Escribí "rogue" para empezar.',
   cooldown: '⏳ La próxima partida está disponible en {segundos}s.',
@@ -563,8 +568,9 @@ export const ROGUE_MESSAGES = {
     '🏁 PARTIDA GANADA: sobreviviste los 5 eventos con {rr} de Reserva y {pts} puntos.',
     'Bonus permanente: +{bonus}% CPS. Bonus acumulado: +{total}%.'
   ],
+  capReached: 'Tope de +40% alcanzado: esta victoria ya no suma CPS.',
   defeat: [
-    '💀 PARTIDA PERDIDA en "{evento}": la Reserva llegó a 0.',
+    '💀 PARTIDA PERDIDA en "{evento}": se te acabó la Reserva.',
     'Sin bonus esta vez. Próximo intento en 5 minutos.'
   ],
   retire: [

@@ -3,6 +3,7 @@ import {
   DIALOGUES,
   INITIAL_UPGRADES,
   POST_GAME_COMPLETION_FRIDAY_LEVEL,
+  ROGUELIKE_UNLOCK_FRIDAY_LEVEL,
   UPGRADE_ALIASES,
   DEV_SECRET,
   actByNumber,
@@ -42,6 +43,7 @@ import {
   getUpgradeCost,
   isBossAvailable,
   isBossDefeated,
+  isCampaignComplete,
   isDungeonUnlocked,
   isUpgradeLockedByAct,
   movePlayer,
@@ -349,13 +351,13 @@ function creditsUnlocked(state: GameState): boolean {
 
 function groupBlocked(group: HelpGroup, state: GameState): boolean {
   if (group === 'thursday') return !state.thursdayModeUnlocked;
-  if (group === 'roguelike') return !state.postGameCompleted;
+  if (group === 'roguelike') return state.fridayLevel < ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
   return !creditsUnlocked(state);
 }
 
 function blockedCondition(group: HelpGroup): string {
   if (group === 'thursday') return '🔒 Feliz Jueves — al derrotar a los 6 jefes y juntar 100.000 café.';
-  if (group === 'roguelike') return '🔒 Roguelike — al completar el Feliz Jueves (nivel 5).';
+  if (group === 'roguelike') return '🔒 Roguelike — al llegar al nivel 3 de Finde (3 Jueves completados).';
   return '🔒 Créditos — al derrotar a los 6 jefes y llegar a 100.000 café.';
 }
 
@@ -433,7 +435,7 @@ function status(state: GameState, now = Date.now()): CommandResult {
   const progress = Math.floor(getActProgress(state) * 100);
   const maxHealth = getPlayerMaxHealth(state);
   const health = `❤️ Vida: ${state.playerHealth}/${maxHealth}`;
-  const campaignComplete = state.defeatedBosses.length >= state.bosses.length;
+  const campaignComplete = isCampaignComplete(state);
   const actLine = campaignComplete
     ? `🏆 Campaña completa (100%) · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`
     : `Acto ${act}: ${actByNumber(act).name} · Jefe ${progress}% · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`;

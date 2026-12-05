@@ -25,6 +25,7 @@ import {
   FRIDAY_DURATION_MS,
   FRIDAY_THRESHOLDS,
   INITIAL_BOSSES,
+  INITIAL_FAVOR_OFICINA,
   INITIAL_UPGRADES,
   MAIL_COOLDOWN_MS,
   MONSTER_COUNTER_BASE,
@@ -46,6 +47,7 @@ import {
   ROGUE_RETIRE_COOLDOWN_MS,
   ROGUE_START_RESERVE,
   ROGUE_WIN_BONUS,
+  ROGUELIKE_UNLOCK_FRIDAY_LEVEL,
   SAVE_VERSION,
   THURSDAY_END,
   THURSDAY_EVENT_CHECK_INTERVAL,
@@ -69,6 +71,7 @@ import {
   type DungeonMonster,
   type RogueOptionDef,
   type RogueOutcomeDef,
+  type ThursdayEventDef,
   type Upgrade
 } from './content';
 
@@ -1084,21 +1087,26 @@ export function getThursdayLockedMessage(state: GameState): string[] {
   ];
 }
 
+// POS-3/POS-4: cada Jueves arranca con el evento fijo Mail del Jefe (180 ticks = 3 min).
+const INITIAL_THURSDAY_EVENT = 'Mail del Jefe';
+
 export function toggleThursday(state: GameState): ActionResult {
   if (!state.thursdayModeUnlocked) {
     return { ok: false, messages: getThursdayLockedMessage(state) };
   }
   if (state.thursdayTime === 0) {
     state.thursdayTime = THURSDAY_START;
-    return {
-      ok: true,
-      messages: [
-        '⏰ FELIZ JUEVES MODE — 09:00',
-        'Ancleto te mira desde su taza rota: "Excelente trabajo, campeón. Pero… ¿sabías que el jueves nunca termina?"',
-        'Tenés 15 horas de oficina (30 minutos reales) para juntar 1.000 puntos de Buen Finde y llegar al finde.',
-        'Sobreviví las maldiciones, usá tu Favor de Oficina y no dejes eventos colgados.'
-      ]
-    };
+    // POS-3: 20 FO iniciales, una sola vez (la transición 0→09:00 solo ocurre al primer jueves).
+    addFavorOficina(state, INITIAL_FAVOR_OFICINA);
+    const messages = [
+      '⏰ FELIZ JUEVES MODE — 09:00',
+      'Ancleto te mira desde su taza rota: "Excelente trabajo, campeón. Pero… ¿sabías que el jueves nunca termina?"',
+      'Tenés 15 horas de oficina (30 minutos reales) para juntar 1.000 puntos de Buen Finde y llegar al finde.',
+      'Arrancás con 20 de Favor de Oficina y el primer mail del jefe ya está en tu bandeja.',
+      'Sobreviví las maldiciones, usá tu Favor de Oficina y no dejes eventos colgados.'
+    ];
+    messages.push(...triggerThursdayEvent(state, Math.random, INITIAL_THURSDAY_EVENT));
+    return { ok: true, messages };
   }
   // Jueves ya activo: el panel completo de `jueves` muestra el detalle.
   return { ok: true, messages: [] };
@@ -1178,27 +1186,40 @@ export function tickThursday(state: GameState, random: () => number = Math.rando
   return messages;
 }
 
-export function triggerThursdayEvent(state: GameState, random: () => number = Math.random): string[] {
-  const rand = random();
-  let cumulative = 0;
-  for (const template of THURSDAY_EVENTS) {
-    cumulative += template.probability;
-    if (rand <= cumulative) {
-      // Máximo 1 activo por tipo: el chequeo se descarta, no se reemplaza por otro (§2.4).
-      if (state.activeThursdayEvents.some(event => event.name === template.name)) return [];
-      state.activeThursdayEvents.push({
-        name: template.name,
-        type: template.type,
-        duration: template.duration,
-        factor: template.factor,
-        cooldownFactor: template.cooldownFactor,
-        points: template.points
-      });
-      state.thursdayStats.eventsEncountered[template.name] = (state.thursdayStats.eventsEncountered[template.name] || 0) + 1;
-      return [template.onStart];
+// `forcedName` permite disparar un evento fijo (el Mail del Jefe inicial, POS-3/POS-4)
+// reusando el mismo camino y la regla de máximo 1 activo por tipo (§2.4).
+export function triggerThursdayEvent(
+  state: GameState,
+  random: () => number = Math.random,
+  forcedName?: string
+): string[] {
+  let template: ThursdayEventDef | undefined;
+  if (forcedName) {
+    template = THURSDAY_EVENTS.find(candidate => candidate.name === forcedName);
+  } else {
+    const rand = random();
+    let cumulative = 0;
+    for (const candidate of THURSDAY_EVENTS) {
+      cumulative += candidate.probability;
+      if (rand <= cumulative) {
+        template = candidate;
+        break;
+      }
     }
   }
-  return [];
+  if (!template) return [];
+  // Máximo 1 activo por tipo: el chequeo se descarta, no se reemplaza por otro (§2.4).
+  if (state.activeThursdayEvents.some(event => event.name === template!.name)) return [];
+  state.activeThursdayEvents.push({
+    name: template.name,
+    type: template.type,
+    duration: template.duration,
+    factor: template.factor,
+    cooldownFactor: template.cooldownFactor,
+    points: template.points
+  });
+  state.thursdayStats.eventsEncountered[template.name] = (state.thursdayStats.eventsEncountered[template.name] || 0) + 1;
+  return [template.onStart];
 }
 
 export function completeThursday(state: GameState, now = Date.now()): string[] {
@@ -1236,6 +1257,10 @@ export function unlockFriday(state: GameState, now = Date.now()): string[] {
     `Cerraste el jueves con ${points} puntos (umbral ${required}). Nivel ${state.fridayLevel} de Finde.`,
     'Ahora sí: 10 minutos de ×3 CPS. Aprovechá.'
   ];
+  // POS-2: el roguelike se abre al nivel 3 (una vez; el nivel solo sube de a uno).
+  if (state.fridayLevel === ROGUELIKE_UNLOCK_FRIDAY_LEVEL) {
+    messages.push('🎮 ¡ROGUELIKE DESBLOQUEADO! Escribí "rogue" para arrancar una partida de 5 eventos.');
+  }
   messages.push(...checkPostGameCompletion(state));
   return messages;
 }
@@ -1243,7 +1268,7 @@ export function unlockFriday(state: GameState, now = Date.now()): string[] {
 function checkPostGameCompletion(state: GameState): string[] {
   if (!state.postGameCompleted && state.fridayLevel >= POST_GAME_COMPLETION_FRIDAY_LEVEL) {
     state.postGameCompleted = true;
-    return ['🏆 ¡HAS COMPLETADO EL POST-GAME! Escribí "rogue" para el modo roguelike.'];
+    return ['🏆 ¡FELIZ JUEVES COMPLETADO! Nivel 5 de Finde. Desde acá, cada jueves extra es un Finde de exhibición.'];
   }
   return [];
 }
@@ -1265,10 +1290,13 @@ export function resetThursday(state: GameState): string[] {
   state.buenFindePoints = 0;
   state.fridayEndTime = 0;
   resetThursdayClock(state);
-  return [
+  const messages = [
     `🔄 Nuevo jueves, 09:00. Arrastre: ${state.buenFindePoints} puntos.`,
     'Eventos limpios. A darle otra vez.'
   ];
+  // POS-3/POS-4: cada nuevo Jueves (primer arranque o tras el Finde) trae el Mail del Jefe.
+  messages.push(...triggerThursdayEvent(state, Math.random, INITIAL_THURSDAY_EVENT));
+  return messages;
 }
 
 // Vuelve el reloj a las 09:00 sin tocar puntos ni nivel de Finde.
@@ -1433,7 +1461,8 @@ export function describeRogueEvent(state: GameState): string[] {
 }
 
 export function enterRoguelikeMode(state: GameState, now = Date.now()): ActionResult {
-  if (!state.postGameCompleted) {
+  // POS-2: gate al nivel 3 de Finde, desacoplado de `postGameCompleted` (nivel 5).
+  if (state.fridayLevel < ROGUELIKE_UNLOCK_FRIDAY_LEVEL) {
     return { ok: false, messages: [ROGUE_MESSAGES.locked] };
   }
   if (state.roguelikeModeActive) {
@@ -1511,26 +1540,27 @@ export function retireRoguelikeRun(state: GameState, now = Date.now()): ActionRe
 }
 
 // Cierra la run con victoria: es el único punto donde se paga el bonus permanente (§3.3).
+// `{bonus}` es el % realmente aplicado tras el tope (puede ser 0); `{total}` el acumulado.
 function closeRoguelikeVictory(state: GameState): string[] {
   closeRoguelikeRun(state);
   state.roguelikeWins += 1;
   const runBonus = state.roguelikeScore >= ROGUE_HIGH_SCORE
     ? ROGUE_WIN_BONUS + ROGUE_HIGH_SCORE_BONUS
     : ROGUE_WIN_BONUS;
-  const total = grantRoguelikeBonus(state, runBonus);
-  return ROGUE_MESSAGES.victory.map(line => formatRogueText(line, {
+  const before = Math.max(0, state.persistentBonuses.cps - 1);
+  const total = Math.min(ROGUE_BONUS_CAP, before + runBonus);
+  const applied = Math.max(0, total - before);
+  state.persistentBonuses.cps = 1 + total;
+  const bonusPercent = formatBonusPercent(applied);
+  const messages = ROGUE_MESSAGES.victory.map(line => formatRogueText(line, {
     rr: state.roguelikeResource,
     pts: state.roguelikeScore,
-    bonus: formatBonusPercent(runBonus),
+    bonus: bonusPercent,
     total: formatBonusPercent(total)
   }));
-}
-
-function grantRoguelikeBonus(state: GameState, delta: number): number {
-  const accumulated = Math.max(0, state.persistentBonuses.cps - 1) + delta;
-  const total = Math.min(ROGUE_BONUS_CAP, accumulated);
-  state.persistentBonuses.cps = 1 + total;
-  return total;
+  // D-P0-2: si el tope de +40% dejó esta victoria sin CPS (redondeado), se avisa explícitamente.
+  if (bonusPercent === '0') messages.push(ROGUE_MESSAGES.capReached);
+  return messages;
 }
 
 export function applyPermanentBonuses(state: GameState): void {

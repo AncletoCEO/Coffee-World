@@ -1,6 +1,7 @@
 // Candidatos de autocompletado y sugerencias contextuales de la terminal,
 // derivados del índice de `commands.ts` y del contenido ya exportado.
 import {
+  ROGUELIKE_UNLOCK_FRIDAY_LEVEL,
   UPGRADE_ALIASES,
   getDungeonAlias,
   getDungeonByKey,
@@ -252,7 +253,7 @@ function thursdayAvailable(state: GameState): boolean {
 }
 
 function roguelikeAvailable(state: GameState): boolean {
-  return state.postGameCompleted || state.roguelikeModeActive;
+  return state.fridayLevel >= ROGUELIKE_UNLOCK_FRIDAY_LEVEL || state.roguelikeModeActive;
 }
 
 function creditsAvailable(state: GameState): boolean {

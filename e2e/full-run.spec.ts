@@ -12,7 +12,7 @@
  *   npx.cmd vitest run --config e2e/vitest.config.ts
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ACTS, DIALOGUES, FRIDAY_THRESHOLDS, INITIAL_BOSSES, MONSTER_DAMAGE_FACTOR, MONSTER_DAMAGE_MIN, OFFLINE_MAX_MS, POST_GAME_COMPLETION_FRIDAY_LEVEL, SAVE_VERSION, THURSDAY_HOUR_POINTS, THURSDAY_POINT_RETENTION_RATIO, THURSDAY_TICK_SECONDS, createDungeons } from '../angular-app/src/app/game-engine/content';
+import { ACTS, DIALOGUES, FRIDAY_THRESHOLDS, INITIAL_BOSSES, MONSTER_DAMAGE_FACTOR, MONSTER_DAMAGE_MIN, OFFLINE_MAX_MS, POST_GAME_COMPLETION_FRIDAY_LEVEL, SAVE_VERSION, THURSDAY_EVENTS, THURSDAY_HOUR_POINTS, THURSDAY_POINT_RETENTION_RATIO, THURSDAY_TICK_SECONDS, createDungeons } from '../angular-app/src/app/game-engine/content';
 import { applyOfflineProgress, deserializeState, getPlayerMaxHealth, getRequiredFridayPoints, getThursdayClock, serializeState } from '../angular-app/src/app/game-engine/game-engine';
 import { CoffeeWorldSim, FullRunReport, runFullGame } from './sim';
 
@@ -317,8 +317,9 @@ describe('Motor — fixes de la iteración 1 (G-P1-8, G-P0-4, G-P0-2/G-P1-11)', 
       sim.dispose();
     }
 
-    // Escenario de fallo real: nivel 4 (umbral 4.200), sin eventos ni compras.
-    // 3.750 < 4.200 → no desbloquea y retiene el 30 %.
+    // Escenario de fallo real: nivel 4 (umbral 4.200), sin eventos aleatorios ni compras.
+    // 3.750 base + 90 del Mail del Jefe inicial (POS-3/POS-4, siempre presente) < 4.200 → no
+    // desbloquea y retiene el 30 %.
     const failing = new CoffeeWorldSim(31);
     try {
       failing.disableThursdayEvents = true;
@@ -337,10 +338,14 @@ describe('Motor — fixes de la iteración 1 (G-P1-8, G-P0-4, G-P0-2/G-P1-11)', 
       expect(failing.state.fridayUnlocked).toBe(false);
       expect(failing.state.fridayLevel).toBe(4);
       expect(failing.state.thursdayTime).toBe(32400);
+      const initialMail = THURSDAY_EVENTS.find(event => event.name === 'Mail del Jefe');
+      expect(initialMail).toBeDefined();
       expect(failedCycle.pointsAtEnd).toBe(
-        Math.floor(15 * THURSDAY_HOUR_POINTS * THURSDAY_POINT_RETENTION_RATIO),
+        Math.floor(
+          (15 * THURSDAY_HOUR_POINTS + (initialMail?.points ?? 0)) * THURSDAY_POINT_RETENTION_RATIO,
+        ),
       );
-      expect(failedCycle.pointsAtEnd).toBe(1125);
+      expect(failedCycle.pointsAtEnd).toBe(1152);
     } finally {
       failing.dispose();
     }

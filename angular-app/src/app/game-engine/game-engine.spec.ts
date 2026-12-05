@@ -26,6 +26,7 @@ import {
   getPlayerMaxHealth,
   getRequiredFridayPoints,
   getThursdayClock,
+  getThursdayLockedMessage,
   getThursdayReport,
   getUpgradeCost,
   isBossAvailable,
@@ -37,6 +38,7 @@ import {
   processRoguelikeEvent,
   retireRoguelikeRun,
   renderMap,
+  resetThursday,
   sendMail,
   serializeState,
   applyOfflineProgress,
@@ -66,6 +68,7 @@ import {
   FO_PER_FRIDAY,
   FO_PER_THURSDAY,
   INITIAL_BOSSES,
+  INITIAL_FAVOR_OFICINA,
   MONSTER_COUNTER_BASE,
   MONSTER_COUNTER_PER_ACT,
   MONSTER_DAMAGE_FACTOR,
@@ -81,6 +84,7 @@ import {
   ROGUE_HIGH_SCORE,
   ROGUE_RETIRE_COOLDOWN_MS,
   ROGUE_START_RESERVE,
+  ROGUELIKE_UNLOCK_FRIDAY_LEVEL,
   SAVE_VERSION,
   THURSDAY_END,
   THURSDAY_EVENT_CHECK_INTERVAL,
@@ -505,29 +509,97 @@ describe('Feliz Jueves (Fase 2)', () => {
     expect(state.buenFindePoints).toBe(0);
   });
 
-  it('§2.6 test 6: FO 160 sin clamp, bendición única y emergencia con 300 s', () => {
+  it('POS-2: nivel 3 desbloquea el roguelike y nivel 5 cierra el post-game', () => {
     const state = activeThursday();
+    state.fridayLevel = 2;
+    state.buenFindePoints = getRequiredFridayPoints(state);
+    const level3 = closeThursday(state).join('\n');
+    expect(state.fridayLevel).toBe(3);
+    expect(level3).toContain('🎮 ¡ROGUELIKE DESBLOQUEADO! Escribí "rogue" para arrancar una partida de 5 eventos.');
+    expect(state.postGameCompleted).toBe(false);
+
+    state.fridayUnlocked = false;
+    state.fridayLevel = 4;
+    state.buenFindePoints = getRequiredFridayPoints(state);
+    const level5 = closeThursday(state).join('\n');
+    expect(state.fridayLevel).toBe(5);
+    expect(state.postGameCompleted).toBe(true);
+    expect(level5).toContain(
+      '🏆 ¡FELIZ JUEVES COMPLETADO! Nivel 5 de Finde. Desde acá, cada jueves extra es un Finde de exhibición.'
+    );
+    expect(level5).not.toContain('¡HAS COMPLETADO EL POST-GAME!');
+  });
+
+  it('POS-3: arranque con 20 FO y Mail del Jefe inicial al empezar cada Jueves', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    const start = toggleThursday(state);
+    const intro = start.messages.join('\n');
+    expect(state.favorOficina).toBe(INITIAL_FAVOR_OFICINA);
+    expect(intro).toContain('Arrancás con 20 de Favor de Oficina y el primer mail del jefe ya está en tu bandeja.');
+    expect(intro).toContain('📧 Mail del Jefe: cooldown de correo ×2 por 3 min.');
+    expect(state.activeThursdayEvents.map(event => event.name)).toEqual(['Mail del Jefe']);
+
+    // Segundo toggle: el jueves ya está activo, no re-inicia ni vuelve a otorgar FO.
+    expect(toggleThursday(state).messages).toEqual([]);
+    expect(state.favorOficina).toBe(INITIAL_FAVOR_OFICINA);
+
+    // Tras el Finde, el nuevo Jueves vuelve a traer el Mail del Jefe y conserva el FO.
+    state.favorOficina = 60;
+    const reset = resetThursday(state).join('\n');
+    expect(reset).toContain('📧 Mail del Jefe');
+    expect(state.activeThursdayEvents.map(event => event.name)).toEqual(['Mail del Jefe']);
+    expect(state.favorOficina).toBe(60);
+  });
+
+  it('no desbloquea el Jueves con 5 jefes aunque el café llegue al fin del Acto 6', () => {
+    const state = createInitialState();
+    state.defeatedBosses = INITIAL_BOSSES.slice(0, 5).map(boss => boss.name);
+    state.totalCoffee = content.ACTS[content.ACTS.length - 1].end;
+    expect(checkThursdayUnlock(state)).toEqual([]);
+    expect(state.thursdayModeUnlocked).toBe(false);
+    expect(getThursdayLockedMessage(state)).toEqual([
+      '⏰ El Feliz Jueves se abre al derrotar a los 6 jefes y llegar a 100.000 de café total.',
+      'Te faltan 1 jefes y 0 café.'
+    ]);
+  });
+
+  it('§2.6 test 6: FO 190 con arranque 20 + inicial, bendición única y emergencia con 300 s', () => {
+    // POS-3/POS-4: primer jueves real (toggle) → 20 FO y el Mail del Jefe inicial ya activo.
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    toggleThursday(state);
+    expect(state.favorOficina).toBe(INITIAL_FAVOR_OFICINA);
+    expect(state.activeThursdayEvents.map(event => event.name)).toEqual(['Mail del Jefe']);
+
+    // 12 maldiciones aleatorias (Café Agotado) que expiran al tick siguiente.
     for (let curse = 0; curse < 12; curse++) {
       seedEvent(state, 'Café Agotado', 1);
       tickThursday(state, () => 1);
     }
-    expect(state.favorOficina).toBe(12 * FO_PER_CURSE);
+    // Dejá expirar el Mail del Jefe inicial (180 ticks): suman sus +10 FO.
+    for (let tick = 0; state.activeThursdayEvents.length > 0 && tick < 180; tick++) {
+      tickThursday(state, () => 1);
+    }
+    expect(state.favorOficina).toBe(INITIAL_FAVOR_OFICINA + 12 * FO_PER_CURSE + FO_PER_CURSE);
 
     state.buenFindePoints = 4200;
     closeThursday(state);
-    // 120 de maldiciones + 15 del cierre + 25 del Finde = 160 < 200.
-    expect(state.favorOficina).toBe(12 * FO_PER_CURSE + FO_PER_THURSDAY + FO_PER_FRIDAY);
-    expect(state.favorOficina).toBe(160);
+    // 20 de arranque + 130 de las 13 maldiciones + 15 del cierre + 25 del Finde = 190 < 200.
+    expect(state.favorOficina).toBe(
+      INITIAL_FAVOR_OFICINA + 13 * FO_PER_CURSE + FO_PER_THURSDAY + FO_PER_FRIDAY
+    );
+    expect(state.favorOficina).toBe(190);
     expect(state.favorOficina).toBeLessThan(FO_MAX);
 
     state.fridayUnlocked = false;
     state.thursdayTime = THURSDAY_START;
     expect(useBlessing(state).ok).toBe(true);
-    expect(state.favorOficina).toBe(160 - BLESSING_COST_FO);
+    expect(state.favorOficina).toBe(190 - BLESSING_COST_FO);
     const secondBlessing = useBlessing(state);
     expect(secondBlessing.ok).toBe(false);
     expect(secondBlessing.messages).toEqual(['🙏 Ya hay una bendición activa. Esperá a que termine.']);
-    expect(state.favorOficina).toBe(160 - BLESSING_COST_FO);
+    expect(state.favorOficina).toBe(190 - BLESSING_COST_FO);
 
     state.favorOficina = FO_MAX;
     const now = 5000000;
@@ -715,17 +787,27 @@ describe('Roguelike (design §3)', () => {
     return messages;
   }
 
-  it('bloquea la entrada sin completar el post-game', () => {
-    const state = createInitialState();
-    const result = enterRoguelikeMode(state, 0);
+  it('bloquea la entrada antes del nivel 3 de Finde y la abre en el nivel 3', () => {
+    const locked = createInitialState();
+    locked.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL - 1;
+    const result = enterRoguelikeMode(locked, 0);
     expect(result.ok).toBe(false);
-    expect(result.messages).toEqual(['🎮 El roguelike se abre al completar el Feliz Jueves (nivel 5 de Finde).']);
-    expect(state.roguelikeModeActive).toBe(false);
+    expect(result.messages).toEqual([
+      '🎮 El roguelike se abre al llegar al nivel 3 de Finde (3 Jueves completados).'
+    ]);
+    expect(locked.roguelikeModeActive).toBe(false);
+
+    // POS-2: nivel 3 abre el roguelike aunque `postGameCompleted` (nivel 5) siga en false.
+    const unlocked = createInitialState();
+    unlocked.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
+    expect(unlocked.postGameCompleted).toBe(false);
+    expect(enterRoguelikeMode(unlocked, 0).ok).toBe(true);
+    expect(unlocked.roguelikeModeActive).toBe(true);
   });
 
   it('camino seguro completo: victoria con Reserva 20 y +2% CPS', () => {
     const state = createInitialState();
-    state.postGameCompleted = true;
+    state.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
     const opening = enterRoguelikeMode(state, 0);
     expect(opening.ok).toBe(true);
     expect(opening.messages[0]).toBe('🎮 PARTIDA ROGUELIKE #1 — 5 eventos, 80 de Reserva.');
@@ -747,7 +829,7 @@ describe('Roguelike (design §3)', () => {
 
   it('la victoria imprime el cierre con Reserva, puntos y bonus acumulado', () => {
     const state = createInitialState();
-    state.postGameCompleted = true;
+    state.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
     enterRoguelikeMode(state, 0);
     const messages = playRun(state, false, () => 0);
     expect(messages.join('\n')).toContain('🏁 PARTIDA GANADA: sobreviviste los 5 eventos con 20 de Reserva y 55 puntos.');
@@ -756,7 +838,7 @@ describe('Roguelike (design §3)', () => {
 
   it('el bonus de victoria se aplica en calculateEffectiveCPS', () => {
     const state = createInitialState();
-    state.postGameCompleted = true;
+    state.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
     state.cps = 100;
     enterRoguelikeMode(state, 0);
     playRun(state, false, () => 0);
@@ -765,7 +847,7 @@ describe('Roguelike (design §3)', () => {
 
   it('derrota en los eventos 1-2-3-4: corta la run, no paga bonus y marca cooldown de 5 min', () => {
     const state = createInitialState();
-    state.postGameCompleted = true;
+    state.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
     enterRoguelikeMode(state, 0);
     const messages: string[] = [];
     for (let i = 0; i < 4; i++) {
@@ -779,7 +861,7 @@ describe('Roguelike (design §3)', () => {
     expect(state.roguelikeWins).toBe(0);
     expect(state.roguelikeDefeats).toBe(1);
     expect(state.persistentBonuses.cps).toBe(1);
-    expect(messages.join('\n')).toContain('💀 PARTIDA PERDIDA en "Oportunidad de Boost": la Reserva llegó a 0.');
+    expect(messages.join('\n')).toContain('💀 PARTIDA PERDIDA en "Oportunidad de Boost": se te acabó la Reserva.');
     expect(messages.join('\n')).not.toContain('PARTIDA GANADA');
     expect(state.roguelikeCooldownUntil).toBe(1000 + ROGUE_DEFEAT_COOLDOWN_MS);
     expect(processRoguelikeEvent(state, true, () => 0.99, 1000).ok).toBe(false);
@@ -787,7 +869,7 @@ describe('Roguelike (design §3)', () => {
 
   it('el retiro no paga bonus y deja cooldown de 10 min (anti-farm)', () => {
     const state = createInitialState();
-    state.postGameCompleted = true;
+    state.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
     const now = 500000;
     for (let i = 0; i < 10; i++) {
       enterRoguelikeMode(state, now);
@@ -809,7 +891,7 @@ describe('Roguelike (design §3)', () => {
 
   it('rechaza entrar con una run activa', () => {
     const state = createInitialState();
-    state.postGameCompleted = true;
+    state.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
     enterRoguelikeMode(state, 0);
     const again = enterRoguelikeMode(state, 0);
     expect(again.ok).toBe(false);
@@ -826,7 +908,7 @@ describe('Roguelike (design §3)', () => {
 
   it('cierra la run automáticamente al resolver el quinto evento', () => {
     const state = createInitialState();
-    state.postGameCompleted = true;
+    state.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
     enterRoguelikeMode(state, 0);
     for (let i = 0; i < ROGUE_EVENTS - 1; i++) {
       processRoguelikeEvent(state, false, () => 0, 0);
@@ -839,7 +921,7 @@ describe('Roguelike (design §3)', () => {
 
   it('el bonus acumulado se topa en +40%', () => {
     const state = createInitialState();
-    state.postGameCompleted = true;
+    state.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
     for (let run = 0; run < 25; run++) {
       enterRoguelikeMode(state, run * 1000);
       playRun(state, false, () => 0);
@@ -847,6 +929,24 @@ describe('Roguelike (design §3)', () => {
     expect(state.roguelikeWins).toBe(25);
     expect(state.persistentBonuses.cps).toBeCloseTo(1 + ROGUE_BONUS_CAP, 10);
     expect(state.persistentBonuses.cps).toBeLessThanOrEqual(1.4);
+  });
+
+  it('al tocar el tope +40% la victoria avisa y no suma CPS', () => {
+    const state = createInitialState();
+    state.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
+    // 20 victorias seguras × +2% = tope +40%.
+    for (let run = 0; run < 20; run++) {
+      enterRoguelikeMode(state, run * 1000);
+      playRun(state, false, () => 0);
+    }
+    expect(state.persistentBonuses.cps).toBeCloseTo(1 + ROGUE_BONUS_CAP, 10);
+
+    enterRoguelikeMode(state, 20000);
+    const victory = playRun(state, false, () => 0).join('\n');
+    expect(victory).toContain('Bonus permanente: +0% CPS. Bonus acumulado: +40%.');
+    expect(victory).toContain('Tope de +40% alcanzado: esta victoria ya no suma CPS.');
+    expect(state.roguelikeWins).toBe(21);
+    expect(state.persistentBonuses.cps).toBeCloseTo(1 + ROGUE_BONUS_CAP, 10);
   });
 
   it('camino de riesgo esperado: Reserva 42,25 y score 78,75 → +4%', () => {
@@ -863,7 +963,7 @@ describe('Roguelike (design §3)', () => {
 
     // Los 5 `risk` acertados son el máximo teórico (145 puntos) y pagan +4%.
     const state = createInitialState();
-    state.postGameCompleted = true;
+    state.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
     enterRoguelikeMode(state, 0);
     playRun(state, true, () => 0);
     expect(state.roguelikeResource).toBe(110);
