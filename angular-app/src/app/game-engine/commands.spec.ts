@@ -239,14 +239,19 @@ describe('CLI commands (Fase 5)', () => {
     const out = runCommand(state, 'jueves', ctx());
     const text = out.messages.join('\n');
     expect(state.thursdayTime).toBe(32400);
+    expect(state.favorOficina).toBe(20);
     expect(text).toContain('⏰ FELIZ JUEVES MODE — 09:00');
     expect(text).toContain('Ancleto te mira desde su taza rota');
     expect(text).toContain('30 minutos reales');
+    expect(text).toContain('Arrancás con 20 de Favor de Oficina y el primer mail del jefe ya está en tu bandeja.');
     expect(text).toContain('Sobreviví las maldiciones');
     expect(text).toContain('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m)');
     expect(text).toContain('Buen Finde: 0/1000 puntos | Nivel 0');
+    expect(text).toContain('Favor de Oficina: 20/200');
     expect(text).toContain('Eventos activos:');
-    expect(text).toContain('Ninguno. Aprovechá para producir.');
+    expect(text).toContain('• Mail del Jefe (×2 cooldown de correo) — quedan 3 min 0 s');
+    expect(text).not.toContain('Ninguno. Aprovechá para producir.');
+    expect(text).toContain('📧 Mail del Jefe: cooldown de correo ×2 por 3 min.');
     expect(text).toContain('Próximo hito: nivel 1 con 1000 puntos.');
 
     const again = runCommand(state, 'jueves', ctx());
@@ -377,9 +382,9 @@ describe('CLI commands (Fase 5)', () => {
     expect(state.inDungeon).toBe(true);
   });
 
-  it('roguelike bloqueado sin post-game', () => {
+  it('roguelike bloqueado antes del nivel 3 de Finde', () => {
     const out = runCommand(createInitialState(), 'rogue', ctx());
-    expect(out.messages.join(' ')).toContain('El roguelike se abre al completar el Feliz Jueves');
+    expect(out.messages.join(' ')).toContain('El roguelike se abre al llegar al nivel 3 de Finde');
   });
 
   it('devhelp lista tickthursday y setpostgame', () => {
