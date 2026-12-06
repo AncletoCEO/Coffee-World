@@ -220,6 +220,53 @@ describe('Iteración 5 Fase 3: objetivo real por modo (O7/O8)', () => {
     expect(view.desktop).not.toContain('Campaña completa');
   });
 
+  it('O7/fase3: nivel 6 se muestra topeado en 5 y apunta a roguelike/créditos', () => {
+    const state = campaignComplete(withMachine(initialState()));
+    state.totalCoffee = 100_000;
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.fridayLevel = 6;
+    state.postGameCompleted = true;
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toContain('Nivel máximo (5) · Finde de exhibición');
+    expect(view.desktop).toContain('rogue');
+    expect(view.desktop).toContain('creditos');
+    expect(view.desktop).not.toContain('nivel 6');
+    expect(view.desktop).not.toContain('Nivel 6');
+  });
+
+  it('O7/fase3: en nivel 5 con Jueves activo prioriza créditos/roguelike, no el reloj', () => {
+    const state = campaignComplete(withMachine(initialState()));
+    state.totalCoffee = 100_000;
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.fridayLevel = 5;
+    state.postGameCompleted = true;
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toContain('Nivel máximo (5) · Finde de exhibición');
+    expect(view.desktop).toMatch(/rogue|creditos/);
+    expect(view.desktop).not.toContain('sobreviví y juntá');
+  });
+
+  it('O7/fase3: una run de roguelike abierta manda sobre la guía del Jueves', () => {
+    const state = campaignComplete(withMachine(initialState()));
+    state.totalCoffee = 100_000;
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.fridayLevel = 3;
+    state.roguelikeModeActive = true;
+    state.roguelikeEventIndex = 1;
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toContain('Roguelike: resolvé el evento 2/5');
+    expect(view.desktop).not.toContain('sobreviví y juntá');
+  });
+
   it('O7: post-game con roguelike desbloqueado apunta al roguelike', () => {
     const state = campaignComplete(withMachine(initialState()));
     state.totalCoffee = 100_000;

@@ -908,6 +908,20 @@ describe('Iteración 2 quick wins', () => {
     expect(text).not.toContain('Campaña completa');
   });
 
+  it('status capea el nivel de Finde en 5 cuando el valor interno es 6', () => {
+    const state = createInitialState();
+    state.defeatedBosses = state.bosses.map(boss => boss.name);
+    state.totalCoffee = 100000;
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.fridayLevel = 6;
+    state.postGameCompleted = true;
+    const text = runCommand(state, 'status', ctx()).messages.join('\n');
+    expect(text).toContain('Nivel máximo (5) · Finde de exhibición');
+    expect(text).not.toContain('Nivel 6');
+    expect(text).not.toContain('Finde nivel 6');
+  });
+
   it('status en Finde activo usa el objetivo por modo, no Campaña completa', () => {
     const state = createInitialState();
     state.defeatedBosses = state.bosses.map(boss => boss.name);

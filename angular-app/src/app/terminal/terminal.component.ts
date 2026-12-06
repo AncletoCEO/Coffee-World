@@ -13,7 +13,7 @@ import { FormsModule } from '@angular/forms';
 import { GameEngineService } from '../game-engine/game-engine.service';
 import {
   calculateEffectiveCPS,
-  describeFridayLevel,
+  formatFridayLevel,
   getActProgress,
   getCpsMultiplier,
   getCurrentAct,
@@ -90,7 +90,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     const progress = Math.floor(getActProgress(state) * 100);
     const campaignComplete = state.defeatedBosses.length >= state.bosses.length;
     const actLabel = campaignComplete
-      ? `🏆 Post-game · Nivel ${state.fridayLevel} de Finde (${describeFridayLevel(state.fridayLevel)})`
+      ? `🏆 Post-game · ${formatFridayLevel(state.fridayLevel)}`
       : `Acto ${act}: ${actByNumber(act).name} · Jefe ${progress}%`;
     const donating = now < state.donateEndTime;
     const effectiveCps = calculateEffectiveCPS(state, now);
@@ -257,9 +257,9 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   private thursdayHudAnnouncement(state: GameState, now: number): string {
     const favorOficina = `Favor de Oficina: ${state.favorOficina}/${FO_MAX}`;
     if (isFridayActive(state, now)) {
-      return `Buen Finde · CPS ×3 · Nivel ${state.fridayLevel} de Finde (${describeFridayLevel(state.fridayLevel)}) · ${favorOficina}`;
+      return `Buen Finde · CPS ×3 · ${formatFridayLevel(state.fridayLevel)} · ${favorOficina}`;
     }
-    return `Jueves · Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} · Nivel ${state.fridayLevel} (${describeFridayLevel(state.fridayLevel)}) · ${favorOficina}`;
+    return `Jueves · Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} · ${formatFridayLevel(state.fridayLevel)} · ${favorOficina}`;
   }
 
   private refreshThursdayHud(): void {

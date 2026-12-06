@@ -9,6 +9,7 @@ import {
   createInitialState,
   describeFridayLevel,
   deserializeState,
+  formatFridayLevel,
   donate,
   emergencyCoffee,
   endFriday,
@@ -18,6 +19,7 @@ import {
   fightBoss,
   fightMonster,
   formatRealMinutes,
+  getFridayLevelDisplay,
   getActProgress,
   getActRange,
   getCpsMultiplier,
@@ -538,7 +540,7 @@ describe('Feliz Jueves (Fase 2)', () => {
     expect(state.fridayLevel).toBe(5);
     expect(state.postGameCompleted).toBe(true);
     expect(level5).toContain(
-      '🏆 ¡FELIZ JUEVES COMPLETADO! Nivel 5 de Finde. Desde acá, cada jueves extra es un Finde de exhibición.'
+      '🏆 ¡FELIZ JUEVES COMPLETADO! Nivel máximo (5) · Finde de exhibición.'
     );
     expect(level5).not.toContain('¡HAS COMPLETADO EL POST-GAME!');
   });
@@ -650,7 +652,7 @@ describe('Feliz Jueves (Fase 2)', () => {
     expect(state.buenFindePoints).toBe(0);
     expect(state.thursdayTime).toBe(THURSDAY_START);
     expect(state.fridayLevel).toBe(2);
-    expect(messages.join('\n')).toContain('Nivel 2 conservado');
+    expect(messages.join('\n')).toContain('El nivel 2 se conserva.');
   });
 
   it('el café de emergencia no suma a totalCoffee', () => {
@@ -813,7 +815,7 @@ describe('Panel del jueves', () => {
     state.thursdayTime = 32400;
     state.fridayLevel = 5;
     const report = getThursdayReport(state, 0);
-    expect(report[report.length - 1]).toBe('Nivel máximo (5). Cada jueves extra es un Finde de exhibición.');
+    expect(report[report.length - 1]).toBe('Nivel máximo (5) · Finde de exhibición.');
   });
 
   it('explica cómo se desbloquea cuando todavía está bloqueado', () => {
@@ -838,6 +840,33 @@ describe('Panel del jueves', () => {
     expect(describeFridayLevel(0)).toBe('0 Jueves exitosos');
     expect(describeFridayLevel(1)).toBe('1 Jueves exitoso');
     expect(describeFridayLevel(3)).toBe('3 Jueves exitosos');
+  });
+
+  it('capea la visualización del nivel por encima de 5 sin tocar el valor interno', () => {
+    expect(getFridayLevelDisplay(6)).toBe(5);
+    expect(formatFridayLevel(6)).toBe('Nivel máximo (5) · Finde de exhibición');
+
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.fridayLevel = 6;
+    const report = getThursdayReport(state, 0);
+    expect(report[1]).toBe('Buen Finde: 0/4200 puntos | Nivel máximo (5) · Finde de exhibición');
+    expect(report[report.length - 1]).toBe('Nivel máximo (5) · Finde de exhibición.');
+    expect(report.join('\n')).not.toContain('Nivel 6');
+    expect(report.join('\n')).not.toContain('6 Jueves');
+  });
+
+  it('el cierre de un Jueves extra en nivel 5 muestra el tope visual', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = THURSDAY_START;
+    state.fridayLevel = 5;
+    state.buenFindePoints = getRequiredFridayPoints(state);
+    const messages = completeThursday(state).join('\n');
+    expect(state.fridayLevel).toBe(6);
+    expect(messages).toContain('Nivel máximo (5) · Finde de exhibición');
+    expect(messages).not.toContain('Nivel 6');
   });
 });
 

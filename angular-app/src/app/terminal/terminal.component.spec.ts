@@ -369,6 +369,21 @@ describe('TerminalComponent', () => {
       expect(text).not.toContain('Campaña completa');
     });
 
+    it('el HUD capea la visualización del nivel de Finde en 5', () => {
+      const stateService = TestBed.inject(GameStateService);
+      const state = engine.state;
+      stateService.setState({
+        ...state,
+        defeatedBosses: state.bosses.map(boss => boss.name),
+        fridayLevel: 6
+      });
+      fixture.detectChanges();
+
+      const text = (fixture.nativeElement as HTMLElement).querySelector('.status-bar')?.textContent ?? '';
+      expect(text).toContain('Post-game · Nivel máximo (5) · Finde de exhibición');
+      expect(text).not.toContain('Nivel 6');
+    });
+
     it('el HUD mobile muestra "❤️ Vida: x/y"', () => {
       const component = fixture.componentInstance as unknown as {
         isCompact: { set(value: boolean): void };
@@ -815,6 +830,21 @@ describe('TerminalComponent', () => {
       expect(text).toContain('Buen Finde · CPS ×3 · Nivel 2 de Finde (2 Jueves exitosos)');
       expect(text).toContain('Favor de Oficina: 30/200');
       expect(text).not.toMatch(/\d{2}:\d{2}/);
+    });
+
+    it('anuncia el nivel de Finde topeado en 5', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        thursdayModeUnlocked: true,
+        thursdayTime: 36000,
+        fridayLevel: 6
+      });
+      fixture.detectChanges();
+
+      const text = thursdayAnnouncement();
+      expect(text).toContain('Nivel máximo (5) · Finde de exhibición');
+      expect(text).not.toContain('Nivel 6');
     });
 
     it('no anuncia nada mientras el Jueves está bloqueado', () => {

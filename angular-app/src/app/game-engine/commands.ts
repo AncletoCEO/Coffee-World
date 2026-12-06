@@ -25,7 +25,6 @@ import {
   calculateEffectiveCPS,
   checkAchievements,
   checkThursdayUnlock,
-  describeFridayLevel,
   describeRogueEvent,
   donate,
   emergencyCoffee,
@@ -34,6 +33,7 @@ import {
   exitDungeon,
   fightBoss,
   fightMonster,
+  formatFridayLevel,
   getActProgress,
   getCpsMultiplier,
   getCurrentAct,
@@ -528,7 +528,7 @@ function status(state: GameState, now = Date.now()): CommandResult {
     lines.push(`☕ Donación activa: +25% CPS (${seconds}s restantes)`);
   }
   if (state.thursdayModeUnlocked) {
-    lines.push(`⏰ Jueves ${getThursdayClock(state)} | Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} | Finde nivel ${state.fridayLevel} (${describeFridayLevel(state.fridayLevel)})`);
+    lines.push(`⏰ Jueves ${getThursdayClock(state)} | Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} | ${formatFridayLevel(state.fridayLevel)}`);
   }
   return { messages: lines };
 }

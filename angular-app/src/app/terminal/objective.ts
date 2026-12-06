@@ -1,7 +1,9 @@
 // Objetivo persistente derivado del estado. Solo presentación: no duplica
 // reglas del motor ni escribe en el scrollback.
 import {
+  formatFridayLevel,
   getCurrentAct,
+  getFridayLevelDisplay,
   getPlayerMaxHealth,
   getRequiredFridayPoints,
   isCampaignComplete,
@@ -59,11 +61,20 @@ export function buildObjective(state: GameState, now = Date.now()): ObjectiveVie
     return objective(fridayObjective(state, now));
   }
 
+  // Post-game: el 100.000 pendiente y las metas que ya superan la guía del
+  // Jueves (roguelike activo, nivel máximo) tienen prioridad sobre el reloj.
+  if (isCampaignComplete(state)) {
+    if (state.totalCoffee < 100000) {
+      return objective(postGameObjective(state));
+    }
+    const special = postGameSpecialObjective(state);
+    if (special) return objective(special);
+  }
+
   if (isThursdayActive(state)) {
     return objective(thursdayObjective(state));
   }
 
-  // Post-game: por encima de los actos, pero debajo de Jueves/Finde activos.
   if (isCampaignComplete(state)) {
     return objective(postGameObjective(state));
   }
@@ -117,9 +128,22 @@ function thursdayObjective(state: GameState): string {
   const level = state.fridayLevel;
   const required = getRequiredFridayPoints(state);
   if (level >= POST_GAME_COMPLETION_FRIDAY_LEVEL) {
-    return `🥅 Jueves: sobreviví y juntá ${state.buenFindePoints}/${required} pts · Nivel máximo (5) · Finde de exhibición`;
+    return `🥅 Jueves: sobreviví y juntá ${state.buenFindePoints}/${required} pts · ${formatFridayLevel(level)}`;
   }
   return `🥅 Jueves: sobreviví y juntá ${state.buenFindePoints}/${required} pts para el Finde (nivel ${level} → ${level + 1})`;
+}
+
+// (a) Meta de post-game que ya supera la guía del Jueves: una run abierta o el
+// nivel máximo (créditos/roguelike). Devuelve null si el Jueves sigue guiando.
+function postGameSpecialObjective(state: GameState): string | null {
+  if (state.roguelikeModeActive) {
+    const event = Math.min(state.roguelikeEventIndex + 1, ROGUE_EVENTS);
+    return `🎮 Roguelike: resolvé el evento ${event}/${ROGUE_EVENTS} → "risk" o "safe"`;
+  }
+  if (state.fridayLevel >= POST_GAME_COMPLETION_FRIDAY_LEVEL) {
+    return `🏆 Post-game: ${formatFridayLevel(state.fridayLevel)} · "rogue" para el roguelike o "creditos" para el cierre`;
+  }
+  return null;
 }
 
 function fridayObjective(state: GameState, now: number): string {
@@ -137,25 +161,18 @@ function postGameObjective(state: GameState): string {
   }
 
   const level = state.fridayLevel;
+  const display = getFridayLevelDisplay(level);
 
   // Todavía no arrancó el Jueves Eterno: el siguiente paso es entrar.
   if (state.thursdayTime === 0) {
-    return `⏰ Post-game: escribí "jueves" para entrar al Jueves Eterno (nivel ${level} de Finde)`;
-  }
-
-  if (state.roguelikeModeActive) {
-    const event = Math.min(state.roguelikeEventIndex + 1, ROGUE_EVENTS);
-    return `🎮 Roguelike: resolvé el evento ${event}/${ROGUE_EVENTS} → "risk" o "safe"`;
+    return `⏰ Post-game: escribí "jueves" para entrar al Jueves Eterno (nivel ${display} de Finde)`;
   }
 
   if (level >= ROGUELIKE_UNLOCK_FRIDAY_LEVEL) {
-    if (level >= POST_GAME_COMPLETION_FRIDAY_LEVEL) {
-      return `🏆 Post-game: nivel ${level} de Finde · "rogue" para el roguelike o "creditos" para el cierre`;
-    }
-    return `🎮 Post-game: escribí "rogue" para jugar el roguelike (nivel ${level} de Finde)`;
+    return `🎮 Post-game: escribí "rogue" para jugar el roguelike (nivel ${display} de Finde)`;
   }
 
-  return `🥅 Post-game: subí al nivel ${ROGUELIKE_UNLOCK_FRIDAY_LEVEL} de Finde para abrir el roguelike (${level}/${ROGUELIKE_UNLOCK_FRIDAY_LEVEL})`;
+  return `🥅 Post-game: subí al nivel ${ROGUELIKE_UNLOCK_FRIDAY_LEVEL} de Finde para abrir el roguelike (${display}/${ROGUELIKE_UNLOCK_FRIDAY_LEVEL})`;
 }
 
 function objective(text: string): ObjectiveView {
