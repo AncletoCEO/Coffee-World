@@ -380,7 +380,7 @@ describe('Iteración 2 — combate, offline y alias ES', () => {
     }
   });
 
-  it('progreso offline: CPS × tiempo, tope de 8 h y mínimo 60 s', () => {
+  it('progreso offline: 50% del CPS, tope por jefe, tope de 8 h y mínimo 60 s', () => {
     const sim = new CoffeeWorldSim(47);
     try {
       sim.state.cps = 10;
@@ -388,13 +388,15 @@ describe('Iteración 2 — combate, offline y alias ES', () => {
       sim.state.totalCoffee = 0;
       sim.state.lastSeen = sim.now - 2 * 3600 * 1000;
       const messages = applyOfflineProgress(sim.state, sim.now);
-      expect(sim.state.coffee).toBe(10 * 7200);
-      expect(messages.length).toBeGreaterThan(0);
+      // O2: el crédito no puede saltear el gate del primer jefe (3.000).
+      expect(sim.state.coffee).toBe(3000);
+      expect(messages.join('\n')).toContain('50% del CPS');
 
       const beforeCap = sim.state.coffee;
+      sim.state.totalCoffee = 3000; // jefe ya disponible: aplica 50% × CPS × horas
       sim.state.lastSeen = sim.now - 20 * 3600 * 1000;
       applyOfflineProgress(sim.state, sim.now);
-      expect(sim.state.coffee - beforeCap).toBe(10 * (OFFLINE_MAX_MS / 1000));
+      expect(sim.state.coffee - beforeCap).toBe(10 * 0.5 * (OFFLINE_MAX_MS / 1000));
 
       const beforeShort = sim.state.coffee;
       sim.state.lastSeen = sim.now - 30 * 1000;

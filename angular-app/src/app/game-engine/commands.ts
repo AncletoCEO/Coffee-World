@@ -226,7 +226,9 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     case 'buy': return buy(state, target);
     case 'list': return list(state, target);
     case 'boss': return boss(state);
-    case 'save': return { messages: ['💾 Checkpoint guardado. El autoguardado sigue activo.'], checkpoint: true };
+    // `save` se mantiene por compatibilidad de la API del comando; el servicio
+    // prioriza `checkpoint` para escribir el slot dedicado (O9).
+    case 'save': return { messages: ['💾 Checkpoint guardado. El autoguardado sigue activo.'], save: true, checkpoint: true };
     case 'load':
       if (ctx.hasSave && !ctx.hasSave()) {
         return { messages: ['💾 Todavía no hay ningún guardado. El juego guarda solo cada 15 segundos.'] };
