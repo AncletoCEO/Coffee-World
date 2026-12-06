@@ -1125,6 +1125,12 @@ export function isThursdayActive(state: GameState): boolean {
     && state.thursdayTime < THURSDAY_END;
 }
 
+// Finde activo: mismo predicado para el panel y el HUD (incluye el borde de expiración,
+// para que ambos coincidan mientras el tick no haya cerrado el Finde todavía).
+export function isFridayActive(state: GameState, now = Date.now()): boolean {
+  return state.fridayUnlocked && state.fridayEndTime > now;
+}
+
 function addThursdayPoints(state: GameState, points: number): void {
   if (points <= 0) return;
   state.buenFindePoints = Math.max(0, state.buenFindePoints + points);
@@ -1328,7 +1334,7 @@ export function getThursdayReport(state: GameState, now = Date.now()): string[] 
     return getThursdayLockedMessage(state);
   }
 
-  const fridayActive = state.fridayUnlocked && state.fridayEndTime > now;
+  const fridayActive = isFridayActive(state, now);
   if (fridayActive) {
     // Design §4.1 (Finde activo): reloj pausado y sin eventos, panel de tres líneas.
     const remainingFriday = Math.max(0, Math.ceil((state.fridayEndTime - now) / 1000));

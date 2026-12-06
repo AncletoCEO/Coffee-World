@@ -19,6 +19,7 @@ import {
   getPlayerMaxHealth,
   getRequiredFridayPoints,
   getThursdayClock,
+  isFridayActive,
   type GameState
 } from '../game-engine/game-engine';
 import {
@@ -117,7 +118,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   // D-P0-3: durante el Finde la línea del Jueves se REEMPLAZA por el temporizador
   // del Finde (no se suma). Al terminar vuelve al reloj/puntos del Jueves.
   private thursdayHudLine(state: GameState, now: number): string {
-    if (state.fridayUnlocked) {
+    if (isFridayActive(state, now)) {
       const remaining = Math.max(0, Math.ceil((state.fridayEndTime - now) / 1000));
       const minutes = String(Math.floor(remaining / 60)).padStart(2, '0');
       const seconds = String(remaining % 60).padStart(2, '0');
@@ -238,8 +239,17 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.liveMessage.set(`${this.stableObjective()}${low}`);
   }
 
-  // B2: anuncia el HUD del Jueves solo cuando el texto cambia. Incluye el FO
-  // aunque viva en el panel, porque forma parte del estado del Jueves.
+  // B2: anuncia solo cambios significativos del Jueves/Finde (puntos, umbral, nivel,
+  // FO y estado Finde/Jueves). El countdown queda solo en el HUD visual para no
+  // saturar al lector de pantalla con un anuncio por tick.
+  private thursdayHudAnnouncement(state: GameState, now: number): string {
+    const favorOficina = `Favor de Oficina: ${state.favorOficina}/${FO_MAX}`;
+    if (isFridayActive(state, now)) {
+      return `Buen Finde · CPS ×3 · Nivel ${state.fridayLevel} de Finde · ${favorOficina}`;
+    }
+    return `Jueves · Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} · Nivel ${state.fridayLevel} · ${favorOficina}`;
+  }
+
   private refreshThursdayHud(): void {
     const state = this.engine.state;
     if (!state.thursdayModeUnlocked) {
@@ -249,7 +259,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
       }
       return;
     }
-    const message = `${this.thursdayHudLine(state, Date.now())} · Favor de Oficina: ${state.favorOficina}/${FO_MAX}`;
+    const message = this.thursdayHudAnnouncement(state, Date.now());
     if (message === this.lastThursdayHud) return;
     this.lastThursdayHud = message;
     this.thursdayHudMessage.set(message);

@@ -673,6 +673,24 @@ describe('TerminalComponent', () => {
       expect(text).toContain('⏰ 09:00 · 0/1800');
       expect(text).not.toContain('🍹');
     });
+
+    it('usa el mismo predicado que el panel cuando el Finde ya expiró pero el tick no lo cerró', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        thursdayModeUnlocked: true,
+        fridayUnlocked: true,
+        fridayLevel: 1,
+        thursdayTime: 32400,
+        buenFindePoints: 0,
+        fridayEndTime: Date.now() - 1
+      });
+      fixture.detectChanges();
+
+      const text = ((fixture.nativeElement as HTMLElement).querySelector('.status-bar') as HTMLElement).textContent ?? '';
+      expect(text).toContain('⏰ Jueves 09:00 · Puntos: 0/1800');
+      expect(text).not.toContain('🍹');
+    });
   });
 
   describe('accesibilidad de salidas multilínea (B1)', () => {
@@ -719,10 +737,10 @@ describe('TerminalComponent', () => {
       const texts = Array.from(
         (fixture.nativeElement as HTMLElement).querySelectorAll('.visually-hidden[aria-live="polite"]')
       ).map(node => node.textContent ?? '');
-      return texts.find(text => text.includes('⏰ Jueves')) ?? '';
+      return texts.find(text => text.includes('Jueves · Puntos:') || text.includes('Buen Finde · CPS ×3 · Nivel')) ?? '';
     }
 
-    it('se anuncia y se actualiza cuando cambian reloj, puntos o FO', () => {
+    it('solo anuncia cambios significativos y no el countdown del reloj', () => {
       const stateService = TestBed.inject(GameStateService);
       stateService.setState({
         ...engine.state,
@@ -734,14 +752,51 @@ describe('TerminalComponent', () => {
       });
       fixture.detectChanges();
 
-      expect(thursdayAnnouncement()).toContain('⏰ Jueves 09:00 · Puntos: 0/1000');
-      expect(thursdayAnnouncement()).toContain('Favor de Oficina: 5/200');
+      const initial = thursdayAnnouncement();
+      expect(initial).toContain('Jueves · Puntos: 0/1000');
+      expect(initial).toContain('Nivel 0');
+      expect(initial).toContain('Favor de Oficina: 5/200');
+      expect(initial).not.toContain('09:00');
 
-      stateService.setState({ ...engine.state, thursdayTime: 36000, favorOficina: 20 });
+      // Solo avanza el reloj: el anuncio no cambia ni se repite.
+      stateService.setState({ ...engine.state, thursdayTime: 36000 });
+      fixture.detectChanges();
+      expect(thursdayAnnouncement()).toBe(initial);
+
+      // Cambian los puntos: se anuncia.
+      stateService.setState({ ...engine.state, buenFindePoints: 250 });
+      fixture.detectChanges();
+      expect(thursdayAnnouncement()).toContain('Jueves · Puntos: 250/1000');
+      expect(thursdayAnnouncement()).not.toBe(initial);
+
+      // Cambia el FO: se anuncia.
+      stateService.setState({ ...engine.state, favorOficina: 20 });
+      fixture.detectChanges();
+      expect(thursdayAnnouncement()).toContain('Favor de Oficina: 20/200');
+
+      // Cambia el nivel (y con él el umbral): se anuncia.
+      stateService.setState({ ...engine.state, fridayLevel: 1 });
+      fixture.detectChanges();
+      expect(thursdayAnnouncement()).toContain('Nivel 1');
+      expect(thursdayAnnouncement()).toContain('Jueves · Puntos: 250/1800');
+    });
+
+    it('durante el Finde anuncia el estado sin el countdown', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        thursdayModeUnlocked: true,
+        fridayUnlocked: true,
+        fridayLevel: 2,
+        favorOficina: 30,
+        fridayEndTime: Date.now() + 90_000
+      });
       fixture.detectChanges();
 
-      expect(thursdayAnnouncement()).toContain('⏰ Jueves 10:00 · Puntos: 0/1000');
-      expect(thursdayAnnouncement()).toContain('Favor de Oficina: 20/200');
+      const text = thursdayAnnouncement();
+      expect(text).toContain('Buen Finde · CPS ×3 · Nivel 2 de Finde');
+      expect(text).toContain('Favor de Oficina: 30/200');
+      expect(text).not.toMatch(/\d{2}:\d{2}/);
     });
 
     it('no anuncia nada mientras el Jueves está bloqueado', () => {

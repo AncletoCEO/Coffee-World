@@ -32,6 +32,7 @@ import {
   isBossAvailable,
   isBossDefeated,
   isDungeonUnlocked,
+  isFridayActive,
   isThursdayActive,
   isUpgradeLockedByAct,
   movePlayer,
@@ -777,6 +778,21 @@ describe('Panel del jueves', () => {
     ]);
     expect(report.join('\n')).not.toContain('Eventos activos:');
     expect(report.join('\n')).not.toContain('/120');
+  });
+
+  it('panel y HUD comparten el predicado Finde: al expirar vuelve al panel del Jueves', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.fridayUnlocked = true;
+    state.fridayLevel = 1;
+    state.fridayEndTime = 1000;
+    // Borde exacto: sigue activo solo mientras `fridayEndTime > now`.
+    expect(isFridayActive(state, 999)).toBe(true);
+    expect(isFridayActive(state, 1000)).toBe(false);
+    const report = getThursdayReport(state, 1000);
+    expect(report[0]).toBe('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m)');
+    expect(report.join('\n')).not.toContain('BUEN FINDE ACTIVO');
   });
 
   it('usa el hito de nivel máximo después del nivel 5', () => {
