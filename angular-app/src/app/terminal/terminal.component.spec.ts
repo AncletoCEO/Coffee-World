@@ -310,9 +310,12 @@ describe('TerminalComponent', () => {
   describe('comandos locales', () => {
     it('M2: clear vacía el scrollback y deja una confirmación visible', async () => {
       await submitCommand('clear');
-      expect(engine.log()).toEqual(['🧹 Pantalla limpia. La partida sigue guardada.']);
+      expect(engine.log()).toEqual([
+        '🧹 Pantalla limpia. Limpiar no borra ni guarda la partida; el autoguardado sigue.'
+      ]);
       const live = (fixture.nativeElement as HTMLElement).querySelector('.visually-hidden[aria-live="polite"]') as HTMLElement;
       expect(live.textContent).toContain('Pantalla limpia');
+      expect(live.textContent).toContain('autoguardado sigue');
     });
 
     it('history imprime el historial numerado sin listarse a sí mismo', async () => {
@@ -925,7 +928,7 @@ describe('TerminalComponent — a11y fase 2', () => {
     fixture.detectChanges();
   }
 
-  it('A1: anuncia el banner de partida recargada una sola vez al montar', async () => {
+  it('A1: anuncia un resumen breve de partida recargada una sola vez al montar', async () => {
     await mountWithSavedGame(state => {
       state.coffee = 1234;
       state.cps = 10;
@@ -935,15 +938,16 @@ describe('TerminalComponent — a11y fase 2', () => {
     });
 
     const announced = mainText();
-    expect(announced).toContain('Autoguardado recargado');
-    expect(announced).toContain('Café: 1234');
-    expect(announced.split('Autoguardado recargado').length - 1).toBe(1);
+    expect(announced).toContain('Partida recargada');
+    expect(announced).not.toContain('Café: 1234');
+    expect(announced).not.toContain('Autoguardado recargado');
+    expect(announced.split('Partida recargada').length - 1).toBe(1);
 
     fixture.detectChanges();
-    expect(mainText().split('Autoguardado recargado').length - 1).toBe(1);
+    expect(mainText().split('Partida recargada').length - 1).toBe(1);
   });
 
-  it('A1: anuncia offline e hitos iniciales al montar', async () => {
+  it('A1: anuncia offline e hitos iniciales en fragmentos cortos', async () => {
     await mountWithSavedGame(state => {
       state.cps = 10;
       state.totalCoffee = 1200;
@@ -952,8 +956,10 @@ describe('TerminalComponent — a11y fase 2', () => {
     });
 
     const announced = mainText();
-    expect(announced).toContain('Producción offline');
-    expect(announced).toContain('Hito');
+    expect(announced).toContain('Volviste');
+    expect(announced).toContain('Hitos iniciales');
+    expect(announced).not.toContain('CPS offline');
+    expect(announced.split('\n').length).toBeLessThanOrEqual(3);
   });
 
   it('M1: reanuncia cuando el mismo mensaje se repite', async () => {
@@ -983,6 +989,41 @@ describe('TerminalComponent — a11y fase 2', () => {
     fixture.detectChanges();
 
     expect(mainText()).toContain('Trabajo listo');
+  });
+
+  it('M3: en 5 s de combate anuncia "Pelear listo" una sola vez', () => {
+    const stateService = TestBed.inject(GameStateService);
+    const component = fixture.componentInstance as unknown as {
+      announcer: { announceMain(text: string): void };
+      refreshCooldownAnnouncements(): void;
+    };
+    const calls: string[] = [];
+    const original = component.announcer.announceMain.bind(component.announcer);
+    component.announcer.announceMain = (text: string) => {
+      calls.push(text);
+      original(text);
+    };
+
+    const monster = { name: 'Actitud Tóxica', health: 100, maxHealth: 100, reward: 0, x: 1, y: 2 };
+    stateService.setState({
+      ...engine.state,
+      inDungeon: true,
+      currentDungeonKey: 'sala',
+      currentMonster: monster,
+      currentBoss: null,
+      lastFightTime: Date.now()
+    });
+    component.refreshCooldownAnnouncements();
+
+    for (let i = 0; i < 5; i += 1) {
+      // Ataca (vuelve a no-listo) y espera 1,5 s: antes se reanunciaba cada ciclo.
+      stateService.setState({ ...engine.state, lastFightTime: Date.now() });
+      component.refreshCooldownAnnouncements();
+      stateService.setState({ ...engine.state, lastFightTime: Date.now() - 1500 });
+      component.refreshCooldownAnnouncements();
+    }
+
+    expect(calls.filter(text => text.includes('Pelear listo'))).toHaveLength(1);
   });
 
   it('B2: expone encabezados y landmarks sin cambiar el layout', () => {

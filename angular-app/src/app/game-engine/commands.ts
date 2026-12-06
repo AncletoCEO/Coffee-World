@@ -283,7 +283,7 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     case 'risk': return merge(processRoguelikeEvent(state, true, ctx.random, ctx.now), { save: true });
     case 'safe': return merge(processRoguelikeEvent(state, false, ctx.random, ctx.now), { save: true });
     case 'endrun': return merge(retireRoguelikeRun(state, ctx.now), { save: true });
-    case 'clear': return { messages: ['🧹 Pantalla limpia. La partida sigue guardada.'], clearLog: true };
+    case 'clear': return { messages: ['🧹 Pantalla limpia. Limpiar no borra ni guarda la partida; el autoguardado sigue.'], clearLog: true };
     case 'history': return history(ctx.history ?? []);
     case 'fixnan': {
       const fixed = validateGameValues(state);
@@ -363,7 +363,7 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['save'], label: 'guardar', usage: 'guardar (save)', text: 'Guardá un checkpoint del punto actual.', helpText: '💾 "guardar" escribe un checkpoint aparte del autoguardado. "cargar" carga ese checkpoint si existe; si no, el autoguardado. "cargar auto" y "cargar checkpoint" fuerzan un slot. El juego también guarda solo cada 15 s, al ocultar la pestaña y al cerrarla.' },
   { keys: ['load'], label: 'cargar', usage: 'cargar [auto|checkpoint] (load)', text: 'Recargá el checkpoint o el autoguardado.', helpText: '💾 "cargar" recupera el checkpoint de "guardar" si existe; si no hay, el autoguardado. "cargar auto" o "cargar checkpoint" fuerzan uno. El autoguardado corre cada 15 s, al ocultar la pestaña y al cerrarla.' },
   { keys: ['reset'], label: 'reiniciar', usage: 'reiniciar (reset)', text: 'Borrá la partida y empezar de cero. Pide confirmación.' },
-  { keys: ['clear'], label: 'limpiar', usage: 'limpiar (clear)', text: 'Limpiá la pantalla. No borra la partida.' },
+  { keys: ['clear'], label: 'limpiar', usage: 'limpiar (clear)', text: 'Limpiá solo la pantalla: no borra ni guarda la partida; el autoguardado sigue.' },
   { keys: ['history'], label: 'historial', usage: 'historial (history)', text: 'Comandos usados, numerados.' },
   { keys: ['explore'], label: 'explorar', usage: 'explorar <mazmorra>', text: 'Entrá a una mazmorra. Ejemplo: "explorar sala de reuniones".' },
   { keys: ['go'], label: 'ir', usage: 'ir norte / sur / este / oeste', text: 'Movete dentro de la mazmorra. Moverte no te hace daño.' },

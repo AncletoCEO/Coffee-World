@@ -850,7 +850,7 @@ describe('GameEngineService — anuncios (A1/M1)', () => {
     return TestBed.inject(GameEngineService);
   }
 
-  it('A1: expone banner, offline e hitos iniciales para anunciar al montar', () => {
+  it('A1: expone un anuncio inicial breve con offline e hitos', () => {
     localStorage.clear();
     const saved = createInitialState();
     saved.cps = 10;
@@ -862,9 +862,12 @@ describe('GameEngineService — anuncios (A1/M1)', () => {
     const engine = injectEngine();
     const initial = engine.initialAnnouncement().join('\n');
 
-    expect(initial).toContain('Autoguardado recargado');
-    expect(initial).toContain('Producción offline');
-    expect(initial).toContain('Hito');
+    expect(initial).toContain('Volviste');
+    expect(initial).toContain('Hitos iniciales');
+    expect(initial).toContain('Partida recargada');
+    // El detalle técnico queda solo en el scrollback visual.
+    expect(initial).not.toContain('CPS offline');
+    expect(engine.initialAnnouncement().length).toBeLessThanOrEqual(3);
     engine.stop();
     localStorage.clear();
   });

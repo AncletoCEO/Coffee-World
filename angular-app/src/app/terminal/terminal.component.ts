@@ -229,6 +229,10 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   private lastAnnouncedId = 0;
   private lastWorkAvailable: boolean | null = null;
   private lastFightAvailable: boolean | null = null;
+  // M3: en combate el cooldown de 1 s vuelve a marcar "listo" tras cada ataque.
+  // Se anuncia una sola vez por enemigo, no en cada ciclo.
+  private fightEngagementKey: string | null = null;
+  private fightReadyAnnounced = false;
 
   private stableObjective(): string {
     return this.objectiveLabel().replace(/\s*\([\d.,]+\/[\d.,]+\)/g, '');
@@ -382,7 +386,19 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     const state = this.engine.state;
     const now = Date.now();
     this.lastWorkAvailable = now - state.lastWorkTime >= WORK_COOLDOWN_MS;
+    this.fightEngagementKey = this.fightEnemyKey(state);
     this.lastFightAvailable = this.fightAvailable(state, now);
+    this.fightReadyAnnounced = false;
+  }
+
+  private fightEnemyKey(state: GameState): string | null {
+    if (state.currentBoss) return `boss:${state.currentBoss.name}`;
+    if (state.currentMonster) {
+      const dungeon = state.currentDungeonKey ?? '';
+      const { x, y, name } = state.currentMonster;
+      return `monster:${dungeon}:${x},${y}:${name}`;
+    }
+    return null;
   }
 
   private fightAvailable(state: GameState, now: number): boolean | null {
@@ -400,9 +416,28 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     }
     this.lastWorkAvailable = workAvailable;
 
-    const fightAvailable = this.fightAvailable(state, now);
-    if (fightAvailable !== null && this.lastFightAvailable !== null && fightAvailable && !this.lastFightAvailable) {
+    const key = this.fightEnemyKey(state);
+    if (key === null) {
+      // Fuera de combate se olvida el enemigo: el próximo encuentro sí avisa.
+      this.fightEngagementKey = null;
+      this.lastFightAvailable = null;
+      this.fightReadyAnnounced = false;
+      return;
+    }
+
+    const fightAvailable = this.fightAvailable(state, now) ?? false;
+    if (key !== this.fightEngagementKey) {
+      // Nuevo enemigo: se registra el estado sin anunciar; solo la transición
+      // posterior a listo se anuncia.
+      this.fightEngagementKey = key;
+      this.lastFightAvailable = fightAvailable;
+      this.fightReadyAnnounced = false;
+      return;
+    }
+
+    if (fightAvailable && !this.lastFightAvailable && !this.fightReadyAnnounced) {
       this.announcer.announceMain('✅ Pelear listo');
+      this.fightReadyAnnounced = true;
     }
     this.lastFightAvailable = fightAvailable;
   }

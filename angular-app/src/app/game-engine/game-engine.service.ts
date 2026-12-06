@@ -117,7 +117,8 @@ export class GameEngineService implements OnDestroy {
     private readonly gameStateService: GameStateService
   ) {
     const loadStatus = this.loadState('newest', false);
-    const initialAnnouncement: string[] = [];
+    const coffeeBefore = this.state.coffee;
+    const cpsBefore = this.state.cps;
     this.lastTickAt = Date.now();
     this.ensureTabLock(this.lastTickAt);
     const milestoneMessages = checkCpsMilestones(this.state);
@@ -126,23 +127,34 @@ export class GameEngineService implements OnDestroy {
       this.gameStateService.setState({ ...this.state });
       this.milestone.set(milestoneMessages[milestoneMessages.length - 1]);
       this.pushLog(milestoneMessages);
-      initialAnnouncement.push(...milestoneMessages);
     }
-    initialAnnouncement.push(...this.catchUpOffline());
-    if (this.pendingLoadMessages.length) {
-      this.pushLog(this.pendingLoadMessages);
-      initialAnnouncement.push(...this.pendingLoadMessages);
+    const offlineMessages = this.catchUpOffline();
+    const coffeeGain = Math.max(0, Math.round(this.state.coffee - coffeeBefore));
+    const cpsGain = Math.max(0, Math.round(this.state.cps - cpsBefore));
+    const loadWarnings = this.pendingLoadMessages;
+    if (loadWarnings.length) {
+      this.pushLog(loadWarnings);
       this.pendingLoadMessages = [];
     }
     this.syncNarrationTrackers();
     if (loadStatus === 'loaded') {
-      initialAnnouncement.push(...this.narrateLoadedGame());
+      this.narrateLoadedGame();
     } else {
       this.narrateOpening();
     }
-    // A1: solo se anuncia el camino de carga (banner, offline, hitos y avisos).
-    // La apertura de partida nueva queda cubierta por el objetivo persistente.
-    this.initialAnnouncement.set(initialAnnouncement.filter(line => !line.startsWith('>')));
+    // A1: el anuncio inicial es breve; el detalle técnico (CPS offline, café,
+    // acto) queda solo en el scrollback visual. Los avisos de save dañado sí
+    // se anuncian porque requieren acción del jugador.
+    const initialAnnouncement: string[] = [];
+    if (loadWarnings.length) initialAnnouncement.push(...loadWarnings);
+    if (offlineMessages.length && coffeeGain > 0) {
+      initialAnnouncement.push(`💾 Volviste: +${formatAnnouncementNumber(coffeeGain)} café.`);
+    }
+    if (milestoneMessages.length && cpsGain > 0) {
+      initialAnnouncement.push(`🎁 Hitos iniciales: +${cpsGain} CPS.`);
+    }
+    if (loadStatus === 'loaded') initialAnnouncement.push('💾 Partida recargada.');
+    this.initialAnnouncement.set(initialAnnouncement);
   }
 
   get state(): GameState {
@@ -374,10 +386,8 @@ export class GameEngineService implements OnDestroy {
   }
 
   // §4.6: partida existente, sin repetir "Bienvenido…" ni el objetivo inicial.
-  private narrateLoadedGame(): string[] {
-    const lines = describeLoadedGame(this.state, this.lastLoadSource ?? 'auto');
-    this.pushLog(lines);
-    return lines;
+  private narrateLoadedGame(): void {
+    this.pushLog(describeLoadedGame(this.state, this.lastLoadSource ?? 'auto'));
   }
 
   reset(): void {
@@ -674,4 +684,9 @@ export class GameEngineService implements OnDestroy {
       '⚠️ Otra pestaña de Coffee World está jugando y tiene el guardado. Esta pestaña no va a autoguardar para no pisar la partida. Cerrá la otra pestaña; si querés seguir guardando desde acá, recargá esta.'
     ]);
   }
+}
+
+// Separador de miles estable, sin depender del locale del navegador.
+function formatAnnouncementNumber(value: number): string {
+  return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
