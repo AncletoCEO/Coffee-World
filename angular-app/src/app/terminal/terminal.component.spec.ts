@@ -189,7 +189,7 @@ describe('TerminalComponent', () => {
       expect(hint.textContent).toBe('Tab completa');
     });
 
-    it('en mobile (<=639px) cambia el hint a "Tocá para completar"', () => {
+    it('en mobile (<=639px) cambia el hint a "Tocá para ejecutar"', () => {
       const component = fixture.componentInstance as unknown as {
         isCompact: { set(value: boolean): void };
       };
@@ -197,7 +197,7 @@ describe('TerminalComponent', () => {
       fixture.detectChanges();
 
       const hint = (fixture.nativeElement as HTMLElement).querySelector('.completion-hint') as HTMLElement;
-      expect(hint.textContent).toBe('Tocá para completar');
+      expect(hint.textContent).toBe('Tocá para ejecutar');
     });
 
     it('navega la lista con las flechas cuando está abierta', async () => {

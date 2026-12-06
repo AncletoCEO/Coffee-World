@@ -802,7 +802,7 @@ export function applyOfflineProgress(state: GameState, now: number): string[] {
   // Finde activo, no se acredita café offline y el temporizador del Finde no se
   // extiende (sigue siendo `fridayEndTime` absoluto, igual que el panel/HUD).
   if (isFridayActive(state, lastSeen)) {
-    return ['🍹 Estabas en el Buen Finde: no hay crédito offline mientras dura (el temporizador no se extiende).'];
+    return ['🍹 La ausencia empezó durante el Buen Finde: no se acredita café offline en esta vuelta (el temporizador no se extiende).'];
   }
 
   const credit = computeOfflineCredit(state, rawElapsed);
@@ -825,10 +825,12 @@ export function applySuspendedCredit(state: GameState, absentMs: number, now: nu
   if (!Number.isFinite(absentMs) || absentMs <= 0 || !Number.isFinite(now)) return [];
   // O13: una ausencia que arrancó con el Finde activo no acredita café offline.
   // `lastSeen` igual se actualiza para no reacreditar más tarde y el reloj del
-  // Finde no se toca.
+  // Finde no se toca. Las derivas sub-segundo del tick se ignoran en silencio:
+  // si no, el aviso se repetiría en cada intervalo y llenaría el log/aria-live.
   if (isFridayActive(state, now - absentMs)) {
     state.lastSeen = now;
-    return ['🍹 Estabas en el Buen Finde: no hay crédito offline mientras dura (el temporizador no se extiende).'];
+    if (absentMs < 1000) return [];
+    return ['🍹 La ausencia empezó durante el Buen Finde: no se acredita café offline en esta vuelta (el temporizador no se extiende).'];
   }
   const credit = computeOfflineCredit(state, absentMs, true);
   state.coffee += credit.coffee;
@@ -904,8 +906,8 @@ export function sendMail(state: GameState, now = Date.now()): ActionResult {
   const cooldown = getMailCooldown(state);
   const remaining = cooldown - (now - state.lastMailTime);
   if (remaining > 0) {
-    // §4.5 `cooldown`.
-    return { ok: false, messages: [`⏳ Correo disponible en ${Math.ceil(remaining / 1000)}s.`] };
+    // §4.5 `cooldown`: mm:ss, no segundos crudos.
+    return { ok: false, messages: [`⏳ Correo disponible en ${formatCooldownClock(remaining)}.`] };
   }
   const reward = 50 + Math.floor(state.cps * 30);
   state.coffee += reward;
@@ -938,7 +940,7 @@ export function work(state: GameState, now = Date.now()): ActionResult {
 // (sin buffs) y se avisa cuando el neto es negativo.
 export function donate(state: GameState, now = Date.now()): ActionResult {
   if (now - state.lastDonateTime < DONATE_COOLDOWN_MS) {
-    return { ok: false, messages: [`⏳ Donación disponible en ${Math.ceil((DONATE_COOLDOWN_MS - (now - state.lastDonateTime)) / 1000)}s.`] };
+    return { ok: false, messages: [`⏳ Donación disponible en ${formatCooldownClock(DONATE_COOLDOWN_MS - (now - state.lastDonateTime))}.`] };
   }
   if (state.coffee < DONATE_COST) {
     const faltan = Math.max(0, Math.ceil(DONATE_COST - state.coffee));
@@ -1710,18 +1712,14 @@ export function useBlessing(state: GameState): ActionResult {
   };
 }
 
-// O19: tope de la emergencia. Es un rescate, no un atajo: nunca supera ni el
-// café que falta para el próximo jefe pendiente ni una fracción fija del umbral
-// actual. Si el jefe ya apareció o no queda ninguno (post-game), manda la
-// fracción del umbral.
+// O19: tope de la emergencia. Es un rescate, no un atajo: nunca supera una
+// fracción fija del umbral actual. No se usa el café faltante para el jefe
+// porque la emergencia suma a `coffee`, no a `totalCoffee`, y cerca del jefe
+// dejaría migajas (p. ej. 1 café por 20 FO).
 function emergencyCreditCap(state: GameState): number {
   const nextBoss = getNextUndefeatedBoss(state);
   const threshold = nextBoss ? nextBoss.spawnAt : getActRange(getCurrentAct(state)).end;
-  const fractionCap = Math.max(0, Math.floor(threshold * EMERGENCY_MAX_THRESHOLD_RATIO));
-  if (nextBoss && state.totalCoffee < nextBoss.spawnAt) {
-    return Math.min(fractionCap, nextBoss.spawnAt - state.totalCoffee);
-  }
-  return fractionCap;
+  return Math.max(0, Math.floor(threshold * EMERGENCY_MAX_THRESHOLD_RATIO));
 }
 
 export function emergencyCoffee(state: GameState, now = Date.now()): ActionResult {

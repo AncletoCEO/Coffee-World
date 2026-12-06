@@ -156,7 +156,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.isCompact() ? MOBILE_PLACEHOLDER : DESKTOP_PLACEHOLDER
   );
   protected readonly completionHint = computed(() =>
-    this.isTouch() || this.isCompact() ? 'Tocá para completar' : 'Tab completa'
+    this.isTouch() || this.isCompact() ? 'Tocá para ejecutar' : 'Tab completa'
   );
 
   protected readonly visibleLines = computed(() =>

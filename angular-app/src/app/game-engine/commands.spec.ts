@@ -1170,3 +1170,31 @@ describe('Fase 4: pulido O21 (roguelike, cooldowns y créditos)', () => {
     expect(after.messages.join('\n')).toContain('Café disponible');
   });
 });
+
+describe('Fase 4 ronda 2: cooldowns y ayuda de safe', () => {
+  const fixed = () => ({ devMode: false, now: 1000000, random: () => 1 });
+
+  it('O21: el cooldown del correo se muestra en mm:ss', () => {
+    const state = createInitialState();
+    state.lastMailTime = 1000000 - 55000; // quedan 65 s
+    const out = runCommand(state, 'mail', fixed()).messages.join('\n');
+    expect(out).toContain('Correo disponible en 01:05');
+    expect(out).not.toContain('65s');
+  });
+
+  it('O21: el cooldown de la donación se muestra en mm:ss', () => {
+    const state = createInitialState();
+    state.lastDonateTime = 1000000 - 235000; // quedan 65 s
+    const out = runCommand(state, 'donate', fixed()).messages.join('\n');
+    expect(out).toContain('Donación disponible en 01:05');
+    expect(out).not.toContain('65s');
+  });
+
+  it('O21: la ayuda de safe refleja la excepción +10 de Reserva', () => {
+    const state = createInitialState();
+    state.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
+    const text = runCommand(state, 'ayuda safe', fixed()).messages.join('\n');
+    expect(text).toContain('Cobrar el favor');
+    expect(text).toContain('+10 de Reserva');
+  });
+});

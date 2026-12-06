@@ -681,15 +681,17 @@ describe('Feliz Jueves (Fase 2)', () => {
     expect(state.totalCoffee).toBe(0);
   });
 
-  it('O19: nunca entrega más que el café que falta para el próximo jefe', () => {
+  it('O19: cerca del jefe no da migajas; conserva la fracción del umbral', () => {
     const state = activeThursday();
     state.favorOficina = EMERGENCY_COST_FO;
-    state.totalCoffee = 2900; // faltan 100 para Damián (spawnAt 3000)
-    state.cps = 1000;         // la base daría 60.100
+    state.totalCoffee = INITIAL_BOSSES[0].spawnAt - 1; // a un café del jefe
+    state.cps = 1000;                                   // la base daría 60.100
+    const cap = Math.floor(INITIAL_BOSSES[0].spawnAt * EMERGENCY_MAX_THRESHOLD_RATIO);
     const result = emergencyCoffee(state, 1000);
-    expect(state.coffee).toBe(100);
-    expect(state.totalCoffee).toBe(2900);
-    expect(result.messages.join(' ')).toContain('+100 café (tope de rescate)');
+    expect(state.coffee).toBe(cap);
+    expect(state.coffee).toBeGreaterThanOrEqual(50); // sigue sirviendo de rescate
+    expect(state.totalCoffee).toBe(INITIAL_BOSSES[0].spawnAt - 1);
+    expect(result.messages.join(' ')).toContain(`+${cap} café (tope de rescate)`);
   });
 
   it('O19: con el jefe todavía lejos el tope es la fracción del umbral', () => {
@@ -1723,8 +1725,8 @@ describe('Progreso offline (O2 final)', () => {
     expect(state.totalCoffee).toBe(100000);
     expect(state.fridayEndTime).toBe(endBefore); // el Finde no gana tiempo por la ausencia
     expect(state.lastSeen).toBe(lastSeen + 10 * 3600 * 1000);
-    expect(messages.join(' ')).toContain('Estabas en el Buen Finde');
-    expect(messages.join(' ')).toContain('no hay crédito offline');
+    expect(messages.join(' ')).toContain('La ausencia empezó durante el Buen Finde');
+    expect(messages.join(' ')).toContain('no se acredita café offline');
   });
 
   it('O13: sin Finde la misma ausencia sí acredita café (control)', () => {
@@ -1781,7 +1783,20 @@ describe('Catch-up por suspensión (O1)', () => {
     expect(state.totalCoffee).toBe(3000);
     expect(state.lastSeen).toBe(now);
     expect(state.fridayEndTime).toBe(endBefore);
-    expect(messages.join(' ')).toContain('no hay crédito offline');
+    expect(messages.join(' ')).toContain('no se acredita café offline');
+  });
+
+  it('O13: las derivas sub-segundo con Finde activo no emiten aviso ni acreditan', () => {
+    const state = createInitialState();
+    state.cps = 10;
+    state.totalCoffee = 3000;
+    state.fridayUnlocked = true;
+    state.fridayEndTime = now + 5 * 60 * 1000;
+    for (let i = 0; i < 5; i++) {
+      expect(applySuspendedCredit(state, 1, now + i * 1001)).toEqual([]);
+    }
+    expect(state.coffee).toBe(0);
+    expect(state.totalCoffee).toBe(3000);
   });
 });
 

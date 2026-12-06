@@ -713,6 +713,35 @@ describe('GameEngineService — O1 gaps chicos de tick', () => {
     engine.stop();
     localStorage.clear();
   });
+
+  it('O13: con Finde activo, las derivas de 1 ms del tick no llenan el log', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({
+      ...engine.state,
+      cps: 10,
+      totalCoffee: 3000,
+      cpsMilestones: 4,
+      thursdayModeUnlocked: true,
+      thursdayTime: 32400,
+      fridayUnlocked: true,
+      fridayEndTime: Date.now() + 600_000
+    });
+
+    const t0 = Date.now();
+    engine.tick(t0);
+    const before = engine.log().filter(line => line.includes('Buen Finde')).length;
+    for (let i = 1; i <= 5; i++) {
+      engine.tick(t0 + i * 1001); // deriva de 1 ms por tick
+    }
+
+    expect(engine.log().filter(line => line.includes('Buen Finde'))).toHaveLength(before);
+    engine.stop();
+    localStorage.clear();
+  });
 });
 
 describe('GameEngineService — O9/3 cargar el más reciente', () => {

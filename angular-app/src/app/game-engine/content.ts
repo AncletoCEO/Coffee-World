@@ -468,9 +468,9 @@ export const BLESSING_DURATION_S = 600;           // 600 ticks de 1 s real = 10 
 export const BLESSING_MAX_ACTIVE = 1;
 export const EMERGENCY_COOLDOWN_MS = 300000;      // 5 min
 // O19: la emergencia es un rescate, no un atajo. Base = 100 café + 1 min de CPS,
-// pero nunca más que el café que falta para el próximo jefe pendiente (mismo
-// espíritu que el offline). Si el jefe ya está disponible o no queda ninguno
-// (post-game), el tope es esta fracción del umbral actual.
+// pero nunca más que una fracción fija del umbral actual (10%). Como la
+// emergencia suma a `coffee` y no a `totalCoffee`, no se topa con el faltante
+// del jefe: cerca de un jefe dejaría una ayuda insignificante.
 export const EMERGENCY_BASE_COFFEE = 100;
 export const EMERGENCY_CPS_WINDOW_S = 60;
 export const EMERGENCY_MAX_THRESHOLD_RATIO = 0.1;

@@ -390,7 +390,7 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['emergency'], label: 'emergencia', usage: 'emergencia', text: 'Gastá 20 de Favor de Oficina en café inmediato (cada 5 min).', condition: '🔒 Bendición y emergencia — dentro del Feliz Jueves.', group: 'thursday' },
   { keys: ['rogue'], label: 'roguelike', usage: 'roguelike (rogue)', text: 'Iniciá una partida de 5 eventos.', helpText: '🎮 "rogue" inicia una run de 5 eventos con 80 de Reserva. Acciones clave: "risk" (arriesgar), "safe" (cubrirte gastando Reserva) y "endrun" (retirarte sin recompensa, con espera de 10 min).', group: 'roguelike' },
   { keys: ['risk'], label: 'arriesgar', usage: 'arriesgar (risk)', text: 'Resolvé el evento actual arriesgando Reserva.', group: 'roguelike' },
-  { keys: ['safe'], label: 'cubrir', usage: 'cubrir (safe)', text: 'Resolvé el evento actual gastando Reserva.', group: 'roguelike' },
+  { keys: ['safe'], label: 'cubrir', usage: 'cubrir (safe)', text: 'Resolvé el evento actual con la opción segura. Suele gastar Reserva; la única que recupera es "Cobrar el favor" (+10 de Reserva).', group: 'roguelike' },
   { keys: ['endrun'], label: 'retirarse', usage: 'retirarse (endrun)', text: 'Abandoná la partida sin recompensa (cada 10 min).', group: 'roguelike' },
   { keys: ['credits'], label: 'creditos', usage: 'creditos', text: 'Mirá los créditos al terminar la historia.', group: 'credits' },
   { keys: ['fixnan'], label: 'reparar', usage: 'reparar (fixnan)', text: 'Normalizá valores inválidos.' },
