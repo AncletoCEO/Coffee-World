@@ -27,6 +27,7 @@ import {
   INITIAL_BOSSES,
   INITIAL_FAVOR_OFICINA,
   INITIAL_UPGRADES,
+  LEGACY_BOSS_SPAWN_AT,
   MAIL_COOLDOWN_MS,
   MONSTER_COUNTER_BASE,
   MONSTER_COUNTER_PER_ACT,
@@ -34,6 +35,10 @@ import {
   MONSTER_DAMAGE_MIN,
   OFFLINE_MAX_MS,
   OFFLINE_MIN_SECONDS,
+  OFFLINE_RATE,
+  OFFLINE_RULES,
+  SUSPEND_CATCHUP_THRESHOLD_MS,
+  TICK_INTERVAL_MS,
   PLAYER_BASE_HEALTH,
   PLAYER_HEALTH_PER_STAT,
   POST_GAME_COMPLETION_FRIDAY_LEVEL,
@@ -130,6 +135,8 @@ export interface GameState {
   // Última vez que se guardó/produjo, para el catch-up offline (§9.2).
   lastSeen: number | null;
   thursdayModeUnlocked: boolean;
+  // O25: marca persistida para no re-otorgar los 20 FO iniciales.
+  initialFavorGranted: boolean;
   thursdayTime: number;
   thursdayHoursScored: number;
   thursdayUpgradesScored: number;
@@ -163,14 +170,28 @@ export interface ActionResult {
 }
 
 // ── Normalización / validación ────────────────────────────────────────
+// O27: ningún número persistido puede quedar en Infinity (JSON lo convierte en
+// `null`). Los valores extremos se clavan en este techo seguro.
+export const MAX_SAFE_GAME_VALUE = 1e15;
+
+function clampSafeNumber(value: number, defaultValue: number): number {
+  if (Number.isNaN(value)) return defaultValue;
+  if (value === Number.POSITIVE_INFINITY) return MAX_SAFE_GAME_VALUE;
+  if (value === Number.NEGATIVE_INFINITY || value < 0) return defaultValue;
+  return Math.min(value, MAX_SAFE_GAME_VALUE);
+}
+
 export function normalizeInteger(value: unknown, defaultValue = 0): number {
-  const parsed = parseInt(String(value), 10);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : defaultValue;
+  const parsed = typeof value === 'number' ? value : parseInt(String(value), 10);
+  if (Number.isNaN(parsed)) return defaultValue;
+  const clamped = clampSafeNumber(parsed, defaultValue);
+  return Math.floor(clamped);
 }
 
 export function normalizeFloat(value: unknown, defaultValue = 0): number {
-  const parsed = parseFloat(String(value));
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : defaultValue;
+  const parsed = typeof value === 'number' ? value : parseFloat(String(value));
+  if (Number.isNaN(parsed)) return defaultValue;
+  return clampSafeNumber(parsed, defaultValue);
 }
 
 function emptyThursdayStats(): ThursdayStats {
@@ -212,6 +233,7 @@ export function createInitialState(): GameState {
     playerHealth: PLAYER_BASE_HEALTH,
     lastSeen: null,
     thursdayModeUnlocked: false,
+    initialFavorGranted: false,
     thursdayTime: 0,
     thursdayHoursScored: 0,
     thursdayUpgradesScored: 0,
@@ -243,6 +265,7 @@ export function createInitialState(): GameState {
 
 // Normaliza el estado y devuelve cuántos valores tuvo que corregir.
 export function validateGameValues(state: GameState): number {
+  let fixes = 0;
   const scalarKeys = [
     'saveVersion', 'coffee', 'totalCoffee', 'cps', 'charisma', 'coffeeStrength',
     'lastMailTime', 'lastWorkTime', 'lastFightTime', 'donateEndTime', 'lastDonateTime',
@@ -273,6 +296,18 @@ export function validateGameValues(state: GameState): number {
   );
   state.thursdayUpgradesScored = Math.min(normalizeInteger(state.thursdayUpgradesScored), THURSDAY_UPGRADE_POINTS_CAP);
   state.favorOficina = Math.min(normalizeInteger(state.favorOficina), FO_MAX);
+  // O25: un save viejo ya dentro del Jueves (con reloj avanzado, FO en 0 y sin
+  // marca) recibe los 20 FO iniciales una sola vez. La marca persiste.
+  if (typeof state.initialFavorGranted !== 'boolean') {
+    state.initialFavorGranted = false;
+  }
+  if (!state.initialFavorGranted && state.thursdayModeUnlocked && state.thursdayTime > 0) {
+    if (state.favorOficina === 0) {
+      state.favorOficina = Math.min(FO_MAX, INITIAL_FAVOR_OFICINA);
+    }
+    state.initialFavorGranted = true;
+    fixes += 1;
+  }
   state.emergencyCooldownUntil = normalizeInteger(state.emergencyCooldownUntil);
   state.buenFindePoints = normalizeInteger(state.buenFindePoints);
   state.fridayLevel = normalizeInteger(state.fridayLevel);
@@ -291,15 +326,15 @@ export function validateGameValues(state: GameState): number {
   // Migración v2..v5 → v6 (§9.1): sin `playerHealth` el jugador arranca con la vida máxima.
   const maxHealth = getPlayerMaxHealth(state);
   state.playerHealth = Math.min(Math.max(normalizeInteger(state.playerHealth, maxHealth), 1), maxHealth);
-  // Migración v2..v5 → v6 (§9.2): un save sin `lastSeen` no da catch-up (nunca 0, serían 8 h falsas).
+  // Migración v2..v5 → v6 (§9.2) + O27: un save sin `lastSeen` (o con 0/negativo)
+  // no da catch-up; 0 regalaría 8 h falsas. Solo un timestamp positivo es válido.
   const lastSeen = state.lastSeen;
-  if (typeof lastSeen === 'number' && Number.isFinite(lastSeen) && lastSeen >= 0) {
+  if (typeof lastSeen === 'number' && Number.isFinite(lastSeen) && lastSeen > 0) {
     state.lastSeen = Math.floor(lastSeen);
   } else {
     state.lastSeen = null;
   }
 
-  let fixes = 0;
   // Migración v6 → v7: flag `worked` para el paso Trabajar (correo no lo completa).
   if (typeof state.worked !== 'boolean') {
     state.worked = state.totalCoffee > 0 || (state.upgrades?.upgrade1?.owned ?? 0) > 0;
@@ -318,8 +353,32 @@ export function validateGameValues(state: GameState): number {
     state.defeatedBosses = [];
     fixes += 1;
   }
+  // O27: solo se aceptan jefes conocidos y en el orden de la campaña. Un nombre
+  // desconocido o un salto de acto no debe inflar `getCurrentAct` ni los logros.
+  const knownBosses = INITIAL_BOSSES.map(boss => boss.name);
+  const sanitizedBosses: string[] = [];
+  for (const name of knownBosses) {
+    if (state.defeatedBosses.includes(name)) {
+      sanitizedBosses.push(name);
+    } else {
+      break;
+    }
+  }
+  if (sanitizedBosses.length !== state.defeatedBosses.length ||
+      sanitizedBosses.some((name, index) => name !== state.defeatedBosses[index])) {
+    state.defeatedBosses = sanitizedBosses;
+    fixes += 1;
+  }
   if (!Array.isArray(state.bosses) || state.bosses.length === 0) {
     state.bosses = JSON.parse(JSON.stringify(INITIAL_BOSSES));
+    fixes += 1;
+  }
+  // O26: si el próximo jefe pendiente ya estaba disponible con el umbral viejo,
+  // se re-deriva `spawnAt` para que el save no quede trabado sin jefe.
+  const nextPending = state.bosses.find(boss => !state.defeatedBosses.includes(boss.name));
+  const legacySpawnAt = nextPending ? LEGACY_BOSS_SPAWN_AT[nextPending.name] : undefined;
+  if (nextPending && legacySpawnAt !== undefined && state.totalCoffee >= legacySpawnAt && state.totalCoffee < nextPending.spawnAt) {
+    nextPending.spawnAt = legacySpawnAt;
     fixes += 1;
   }
   if (!Array.isArray(state.activeThursdayEvents)) {
@@ -351,15 +410,36 @@ export function validateGameValues(state: GameState): number {
   state.persistentBonuses.cps = normalizeFloat(state.persistentBonuses.cps, 1.0) || 1.0;
   applyPermanentBonuses(state); // topa el bonus acumulado en +40% (§3.3)
   if (state.persistentBonuses.cps !== previousCpsBonus) fixes += 1;
-  if (!state.thursdayStats || typeof state.thursdayStats !== 'object') {
+  if (!state.thursdayStats || typeof state.thursdayStats !== 'object' || Array.isArray(state.thursdayStats)) {
     state.thursdayStats = emptyThursdayStats();
     fixes += 1;
   }
-  if (!state.playerPos || typeof state.playerPos !== 'object') {
+  // O27: un save viejo puede traer `thursdayStats` incompleto; sin
+  // `eventsEncountered` el próximo evento rompería. Se normaliza sin crashear.
+  const stats = state.thursdayStats;
+  stats.thursdaysSurvived = normalizeInteger(stats.thursdaysSurvived);
+  stats.totalThursdayTime = normalizeInteger(stats.totalThursdayTime);
+  stats.fridaysUnlocked = normalizeInteger(stats.fridaysUnlocked);
+  stats.bestPointsRecord = normalizeInteger(stats.bestPointsRecord);
+  if (!stats.eventsEncountered || typeof stats.eventsEncountered !== 'object' || Array.isArray(stats.eventsEncountered)) {
+    stats.eventsEncountered = {};
+    fixes += 1;
+  } else {
+    for (const key of Object.keys(stats.eventsEncountered)) {
+      stats.eventsEncountered[key] = normalizeInteger(stats.eventsEncountered[key]);
+    }
+  }
+  if (!state.playerPos || typeof state.playerPos !== 'object' || Array.isArray(state.playerPos)) {
     state.playerPos = { x: 0, y: 0 };
     fixes += 1;
+  } else {
+    const previousX = state.playerPos.x;
+    const previousY = state.playerPos.y;
+    state.playerPos.x = normalizeInteger(state.playerPos.x);
+    state.playerPos.y = normalizeInteger(state.playerPos.y);
+    if (state.playerPos.x !== previousX || state.playerPos.y !== previousY) fixes += 1;
   }
-  if (!state.dungeonMaps || typeof state.dungeonMaps !== 'object') {
+  if (!state.dungeonMaps || typeof state.dungeonMaps !== 'object' || Array.isArray(state.dungeonMaps)) {
     state.dungeonMaps = {};
     fixes += 1;
   }
@@ -417,6 +497,8 @@ export function validateGameValues(state: GameState): number {
     upgrade.owned = normalizeInteger(upgrade.owned);
     if (!Number.isFinite(upgrade.cost) || upgrade.cost <= 0) {
       upgrade.cost = INITIAL_UPGRADES[key]?.cost ?? 0;
+    } else {
+      upgrade.cost = Math.min(upgrade.cost, MAX_SAFE_GAME_VALUE);
     }
     if (upgrade.owned !== previousOwned || upgrade.cost !== previousCost) fixes += 1;
   }
@@ -464,6 +546,12 @@ export function isDungeonUnlocked(state: GameState, dungeonKey: string): boolean
 
 export function getPendingBoss(state: GameState): Boss | undefined {
   return state.bosses.find(b => isBossAvailable(state, b));
+}
+
+// Próximo jefe que todavía no cayó, disponible o no. Lo usan O2 (el crédito
+// offline no puede saltear el gate) y O26 (re-derivar el umbral legacy).
+export function getNextUndefeatedBoss(state: GameState): Boss | undefined {
+  return state.bosses.find(boss => !state.defeatedBosses.includes(boss.name));
 }
 
 // ── Costos y compras ──────────────────────────────────────────────────
@@ -569,32 +657,123 @@ export function produceCoffee(state: GameState, now = Date.now()): number {
   return effective;
 }
 
-// ── Progreso offline (design §9.2) ────────────────────────────────────
-// Acredita la producción del tiempo ausente con tope de 8 h. Solo CPS base +
-// bonus permanente: sin donación, Finde, eventos del jueves ni bendición.
+// ── Progreso offline (design §9.2 + integridad O2) ────────────────────
+// Acredita la producción del tiempo ausente a 50% del CPS (base + bonus
+// permanente), tope 8 h y nunca más que lo que falta para el próximo jefe
+// pendiente. Sin donación, Finde, eventos del jueves ni bendición.
+interface OfflineCredit {
+  seconds: number;
+  offlineCps: number;
+  coffee: number;
+  cappedByTime: boolean;
+  cappedByBoss: boolean;
+  missingForBoss: number;
+  nextBoss?: Boss;
+}
+
+function computeOfflineCredit(state: GameState, elapsedMs: number): OfflineCredit {
+  const seconds = Math.floor(elapsedMs / 1000);
+  const offlineCps = state.cps * (state.persistentBonuses?.cps ?? 1) * OFFLINE_RATE;
+  let coffee = Math.floor(offlineCps * seconds);
+  const nextBoss = getNextUndefeatedBoss(state);
+  let cappedByBoss = false;
+  let missingForBoss = 0;
+  if (nextBoss) {
+    missingForBoss = Math.max(0, nextBoss.spawnAt - state.totalCoffee);
+    // Si el jugador ya pasó el umbral del jefe, no hay tope de jefe: se usa la
+    // tasa completa (siempre topada por tiempo).
+    if (missingForBoss > 0 && coffee > missingForBoss) {
+      coffee = Math.floor(missingForBoss);
+      cappedByBoss = true;
+    }
+  }
+  return { seconds, offlineCps, coffee, cappedByTime: false, cappedByBoss, missingForBoss, nextBoss };
+}
+
+function offlineMessage(credit: OfflineCredit, intro: string): string {
+  const caps: string[] = [];
+  if (credit.cappedByTime) caps.push(`tope ${OFFLINE_RULES.maxHours} h`);
+  if (credit.cappedByBoss && credit.nextBoss) {
+    caps.push(`tope: faltaban ${Math.floor(credit.missingForBoss)} café para ${bossDisplayName(credit.nextBoss)}`);
+  }
+  const suffix = caps.length ? ` (${caps.join('; ')})` : '';
+  return `${intro} +${credit.coffee} café (${Math.round(OFFLINE_RATE * 100)}% del CPS)${suffix}.`;
+}
+
+function formatOfflineCps(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100).replace('.', ',');
+}
+
 export function applyOfflineProgress(state: GameState, now: number): string[] {
   const lastSeen = state.lastSeen;
+  // O27: `lastSeen` 0/negativo es inválido; tratarlo como ausente evita regalar
+  // el tope de 8 h. Un save nuevo (null) tampoco acredita.
   if (lastSeen === null) return [];
+  if (!Number.isFinite(lastSeen) || lastSeen <= 0) {
+    state.lastSeen = null;
+    return [];
+  }
   const rawElapsed = now - lastSeen;
-  const capped = rawElapsed > OFFLINE_MAX_MS;
-  const elapsedMs = Math.min(Math.max(rawElapsed, 0), OFFLINE_MAX_MS);
+  if (!Number.isFinite(rawElapsed) || rawElapsed <= 0) {
+    state.lastSeen = now;
+    return [];
+  }
+  const cappedByTime = rawElapsed > OFFLINE_MAX_MS;
+  const elapsedMs = Math.min(rawElapsed, OFFLINE_MAX_MS);
   state.lastSeen = now;
-  const offlineSeconds = Math.floor(elapsedMs / 1000);
-  if (offlineSeconds < OFFLINE_MIN_SECONDS) return [];
+  if (Math.floor(elapsedMs / 1000) < OFFLINE_MIN_SECONDS) return [];
 
-  const offlineCps = state.cps * (state.persistentBonuses?.cps ?? 1);
-  const coffeeGained = Math.floor(offlineCps * offlineSeconds);
-  state.coffee += coffeeGained;
-  state.totalCoffee += coffeeGained;
+  const credit = computeOfflineCredit(state, elapsedMs);
+  credit.cappedByTime = cappedByTime;
+  state.coffee += credit.coffee;
+  state.totalCoffee += credit.coffee;
   const messages = [
-    `💾 Volviste después de ${formatGameDuration(offlineSeconds)}. Producción offline: +${coffeeGained} café.` +
-      (capped ? ' (tope 8 h)' : ''),
-    `CPS offline: ${offlineCps}/s (base + bonus permanente; sin buffs temporales).`
+    offlineMessage(credit, `💾 Volviste después de ${formatGameDuration(credit.seconds)}. Producción offline:`),
+    `CPS offline: ${formatOfflineCps(credit.offlineCps)}/s (${Math.round(OFFLINE_RATE * 100)}% del CPS base + bonus permanente; sin buffs temporales).`
   ];
+  if (credit.cappedByBoss && credit.nextBoss) {
+    messages.push(`🎯 El crédito no saltea al jefe: ${bossDisplayName(credit.nextBoss)} aparece a los ${nextBossSpawn(credit.nextBoss)} de café total.`);
+  }
   if (state.thursdayModeUnlocked) {
     messages.push('El reloj del Jueves quedó en pausa: no hay puntos de Finde offline.');
   }
   return messages;
+}
+
+// O1: catch-up idempotente del tiempo en que la pestaña estuvo suspendida o el
+// reloj saltó. Descuenta el tick normal que el servicio va a producir aparte.
+export function applySuspendedCatchUp(
+  state: GameState,
+  lastAccountedAt: number,
+  now: number,
+  thresholdMs = SUSPEND_CATCHUP_THRESHOLD_MS
+): string[] {
+  if (!Number.isFinite(lastAccountedAt) || lastAccountedAt <= 0 || !Number.isFinite(now)) return [];
+  const elapsed = now - lastAccountedAt;
+  if (elapsed < Math.max(thresholdMs, TICK_INTERVAL_MS)) return [];
+  const absentMs = Math.min(elapsed - TICK_INTERVAL_MS, OFFLINE_MAX_MS);
+  if (Math.floor(absentMs / 1000) < 1) return [];
+
+  const credit = computeOfflineCredit(state, absentMs);
+  credit.cappedByTime = absentMs >= OFFLINE_MAX_MS && elapsed - TICK_INTERVAL_MS > OFFLINE_MAX_MS;
+  state.coffee += credit.coffee;
+  state.totalCoffee += credit.coffee;
+  state.lastSeen = now;
+  const messages = [
+    offlineMessage(credit, `💾 Recuperaste ${formatGameDuration(credit.seconds)} de tiempo suspendido:`),
+    `CPS offline: ${formatOfflineCps(credit.offlineCps)}/s (${Math.round(OFFLINE_RATE * 100)}% del CPS base + bonus permanente; sin buffs temporales).`
+  ];
+  if (credit.cappedByBoss && credit.nextBoss) {
+    messages.push(`🎯 El crédito no saltea al jefe: ${bossDisplayName(credit.nextBoss)} aparece a los ${nextBossSpawn(credit.nextBoss)} de café total.`);
+  }
+  if (state.thursdayModeUnlocked) {
+    messages.push('El reloj del Jueves quedó en pausa: no hay puntos de Finde offline.');
+  }
+  return messages;
+}
+
+function nextBossSpawn(boss: Boss): string {
+  return Math.round(boss.spawnAt).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
 // ── Narrativa / logros ────────────────────────────────────────────────
@@ -1096,8 +1275,12 @@ export function toggleThursday(state: GameState): ActionResult {
   }
   if (state.thursdayTime === 0) {
     state.thursdayTime = THURSDAY_START;
-    // POS-3: 20 FO iniciales, una sola vez (la transición 0→09:00 solo ocurre al primer jueves).
-    addFavorOficina(state, INITIAL_FAVOR_OFICINA);
+    // POS-3 + O25: 20 FO iniciales, una sola vez. La marca persistida evita que
+    // la migración de un save viejo los vuelva a otorgar.
+    if (!state.initialFavorGranted) {
+      addFavorOficina(state, INITIAL_FAVOR_OFICINA);
+      state.initialFavorGranted = true;
+    }
     const messages = [
       '⏰ FELIZ JUEVES MODE — 09:00',
       'Ancleto te mira desde su taza rota: "Excelente trabajo, campeón. Pero… ¿sabías que el jueves nunca termina?"',
@@ -1578,32 +1761,68 @@ export function applyPermanentBonuses(state: GameState): void {
 }
 
 // ── Serialización ─────────────────────────────────────────────────────
+export class InvalidSaveError extends Error {
+  constructor(message = 'El save no tiene un formato válido.') {
+    super(message);
+    this.name = 'InvalidSaveError';
+  }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
+}
+
 export function serializeState(state: GameState): string {
   return JSON.stringify(state);
 }
 
 export function deserializeState(jsonString: string): GameState {
-  const parsed = JSON.parse(jsonString);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonString);
+  } catch {
+    throw new InvalidSaveError('El guardado no es JSON válido.');
+  }
+  // O3: un save con forma inválida (array, número, null) no debe crashear ni
+  // mezclarse con el estado por defecto. El servicio lo trata como corrupto.
+  if (!isPlainObject(parsed)) {
+    throw new InvalidSaveError('El guardado no tiene forma de objeto.');
+  }
+  const saved = parsed as Record<string, unknown>;
   const defaults = createInitialState();
+  const savedUpgrades = isPlainObject(saved.upgrades) ? (saved.upgrades as Record<string, Upgrade>) : null;
+  const savedBosses = Array.isArray(saved.bosses)
+    ? (saved.bosses as unknown[]).filter(isPlainObject) as unknown as Boss[]
+    : [];
   const state: GameState = {
     ...defaults,
-    ...parsed,
-    upgrades: parsed.upgrades ? { ...defaults.upgrades, ...parsed.upgrades } : { ...defaults.upgrades },
-    achievements: Array.isArray(parsed.achievements) ? parsed.achievements : [],
-    defeatedBosses: Array.isArray(parsed.defeatedBosses) ? parsed.defeatedBosses : [],
-    bosses: (Array.isArray(parsed.bosses) && parsed.bosses.length ? parsed.bosses : defaults.bosses).map((saved: Boss) => {
-      const base = INITIAL_BOSSES.find(candidate => candidate.name === saved.name);
-      return base ? { ...base, health: saved.health } : saved;
+    ...(saved as Partial<GameState>),
+    upgrades: savedUpgrades ? { ...defaults.upgrades, ...savedUpgrades } : { ...defaults.upgrades },
+    achievements: stringArray(saved.achievements),
+    defeatedBosses: stringArray(saved.defeatedBosses),
+    // El roster siempre sale de INITIAL_BOSSES: un save con jefes faltantes o
+    // desconocidos no puede acortar la campaña.
+    bosses: defaults.bosses.map(base => {
+      const savedBoss = savedBosses.find(candidate => candidate?.name === base.name);
+      return savedBoss ? { ...base, health: savedBoss.health } : { ...base };
     }),
-    activeThursdayEvents: Array.isArray(parsed.activeThursdayEvents) ? parsed.activeThursdayEvents : [],
-    thursdayStats: parsed.thursdayStats ?? defaults.thursdayStats,
-    dungeonMaps: parsed.dungeonMaps ?? defaults.dungeonMaps,
-    dungeonMonsterHealth: parsed.dungeonMonsterHealth ?? defaults.dungeonMonsterHealth,
-    persistentBonuses: parsed.persistentBonuses ?? defaults.persistentBonuses
+    activeThursdayEvents: Array.isArray(saved.activeThursdayEvents) ? saved.activeThursdayEvents : [],
+    thursdayStats: isPlainObject(saved.thursdayStats) ? (saved.thursdayStats as unknown as ThursdayStats) : defaults.thursdayStats,
+    dungeonMaps: isPlainObject(saved.dungeonMaps) ? (saved.dungeonMaps as Record<string, string[][]>) : defaults.dungeonMaps,
+    dungeonMonsterHealth: isPlainObject(saved.dungeonMonsterHealth) ? (saved.dungeonMonsterHealth as Record<string, number>) : defaults.dungeonMonsterHealth,
+    persistentBonuses: isPlainObject(saved.persistentBonuses) ? (saved.persistentBonuses as { cps: number }) : defaults.persistentBonuses
   };
+  // O27: un `currentBoss`/`currentMonster` con forma inválida se descarta.
+  if (state.currentBoss && !isPlainObject(state.currentBoss)) state.currentBoss = null;
+  if (state.currentMonster && !isPlainObject(state.currentMonster)) state.currentMonster = null;
   if (state.currentBoss) {
     const base = INITIAL_BOSSES.find(candidate => candidate.name === state.currentBoss!.name);
     if (base) state.currentBoss = { ...base, health: state.currentBoss.health };
+    else state.currentBoss = null;
   }
   // Balance: re-derivá los campos estáticos de cada boss desde INITIAL_BOSSES
   // (spawnAt/maxHealth/dungeon/act/displayName), conservando la vida del save.
@@ -1643,7 +1862,7 @@ export function deserializeState(jsonString: string): GameState {
     }
   }
   // Migración v6 → v7: un save sin `worked` lo deriva de café/máquina.
-  if (typeof parsed.worked !== 'boolean') {
+  if (typeof saved.worked !== 'boolean') {
     state.worked = state.totalCoffee > 0 || (state.upgrades?.upgrade1?.owned ?? 0) > 0;
   }
   validateGameValues(state);

@@ -720,12 +720,13 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     expect(emergencia).toContain('🔒 Bendición y emergencia');
   });
 
-  it('ayuda guardar usa SAVE-04 y ayuda todo lista las descripciones cortas', () => {
+  it('ayuda guardar describe el checkpoint real y ayuda todo lista las descripciones cortas', () => {
     const save = runCommand(createInitialState(), 'ayuda guardar', ctx()).messages.join('\n');
-    expect(save).toContain('Autoguardado: el juego guarda solo cada 15 segundos');
+    expect(save).toContain('checkpoint aparte del autoguardado');
+    expect(save).toContain('cada 15 s');
     const full = runCommand(createInitialState(), 'ayuda todo', ctx()).messages.join('\n');
-    expect(full).toContain('guardar (save) — Guardá ahora. El juego también guarda solo.');
-    expect(full).toContain('cargar (load) — Recargá el último guardado.');
+    expect(full).toContain('guardar (save) — Guardá un checkpoint del punto actual.');
+    expect(full).toContain('cargar (load) — Recargá el checkpoint o el autoguardado.');
   });
 
   it('ECO-01 sin mejoras alcanzables elige la más barata y no promete mejor relación', () => {

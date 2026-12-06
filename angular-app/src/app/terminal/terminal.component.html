@@ -35,6 +35,9 @@
     <span class="cooldown-hint">{{ cooldownHints() }}</span>
     <span class="completion-hint">{{ completionHint() }}</span>
   </div>
+  @if (inputLimitNotice()) {
+    <div class="input-limit-notice" role="status">{{ inputLimitNotice() }}</div>
+  }
   <form class="prompt" (ngSubmit)="submit()">
     <label class="prompt-label" for="cli-input">ancleto@coffee:~$</label>
     <input
@@ -52,6 +55,7 @@
       [ngModel]="command()"
       (ngModelChange)="onCommandChange($event)"
       autocomplete="off"
+      [attr.maxlength]="maxInputLength"
       autofocus
       (keydown)="onKeydown($event)"
       (focus)="onFocus()"

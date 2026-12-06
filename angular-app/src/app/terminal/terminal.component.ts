@@ -37,6 +37,8 @@ import { buildObjective } from './objective';
 
 const VISIBLE_LOG_LIMIT = 1000;
 const PINNED_THRESHOLD = 8;
+// O11: un paste gigante no debe congelar la UI ni mandar basura al motor.
+const MAX_INPUT_LENGTH = 2000;
 const EMPTY_INPUT_HINT = '✍️ No escribiste nada. Para empezar, escribí "work". Para ver todo, "ayuda".';
 const DESKTOP_PLACEHOLDER = 'escribí un comando (help)';
 const MOBILE_PLACEHOLDER = 'escribí un comando';
@@ -58,6 +60,8 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   protected readonly engine = inject(GameEngineService);
   protected readonly classifyLine = classifyLine;
   protected readonly command = signal('');
+  protected readonly inputLimitNotice = signal<string | null>(null);
+  protected readonly maxInputLength = MAX_INPUT_LENGTH;
   private readonly compactMedia = compactMediaQuery();
   protected readonly isCompact = signal(this.compactMedia?.matches ?? false);
   private readonly onCompactChange = (event: MediaQueryListEvent): void => {
@@ -363,7 +367,13 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   }
 
   protected onCommandChange(value: string): void {
-    this.command.set(value);
+    if (value.length > MAX_INPUT_LENGTH) {
+      this.inputLimitNotice.set(`⚠️ El comando se recortó a ${MAX_INPUT_LENGTH} caracteres.`);
+      this.command.set(value.slice(0, MAX_INPUT_LENGTH));
+    } else {
+      this.inputLimitNotice.set(null);
+      this.command.set(value);
+    }
     this.suggestionNavigation.set(null);
     this.showSuggestions.set(true);
   }
@@ -393,7 +403,8 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   }
 
   protected submit(): void {
-    const value = this.command().trim();
+    const value = this.command().trim().slice(0, MAX_INPUT_LENGTH);
+    this.inputLimitNotice.set(null);
     if (!value) {
       this.engine.pushLog([EMPTY_INPUT_HINT]);
       this.command.set('');

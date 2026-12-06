@@ -191,6 +191,13 @@
   font-size: 12px;
 }
 
+.input-limit-notice {
+  flex: 0 0 auto;
+  color: #ffcc66;
+  font-size: 12px;
+  padding-top: 2px;
+}
+
 .prompt {
   display: flex;
   align-items: center;

@@ -205,10 +205,12 @@ describe('GameEngineService — progreso offline (§9.2)', () => {
     TestBed.configureTestingModule({ providers: [GameEngineService] });
     const service = TestBed.inject(GameEngineService);
 
-    expect(service.state.coffee).toBeGreaterThanOrEqual(86300);
-    expect(service.state.totalCoffee).toBe(service.state.coffee);
+    // O2: 50% del CPS y tope por el próximo jefe (3.000 para Damián).
+    expect(service.state.coffee).toBe(3000);
+    expect(service.state.totalCoffee).toBe(3000);
     expect(service.state.thursdayTime).toBe(0);
     expect(service.log().join('\n')).toContain('Producción offline');
+    expect(service.log().join('\n')).toContain('50% del CPS');
     expect(service.state.lastSeen).toBeGreaterThan(twoHoursAgo);
 
     localStorage.clear();
@@ -287,5 +289,162 @@ describe('GameEngineService — toast de hitos', () => {
     engine.tick(100000);
     expect(engine.milestone()).toContain('Hito 100');
     engine.stop();
+  });
+});
+
+describe('GameEngineService — O1 catch-up por suspensión', () => {
+  it('acredita un salto de reloj una sola vez y sigue con el tick normal', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({ ...engine.state, cps: 10, totalCoffee: 3000, cpsMilestones: 4 });
+
+    const t0 = Date.now();
+    engine.tick(t0);
+    engine.tick(t0 + 60_000);
+    const afterJump = engine.state.coffee;
+    // Primer tick (10) + 59 s × 5/s (295) + el tick normal de 1 s (10).
+    expect(afterJump).toBe(315);
+    expect(engine.log().join('\n')).toContain('tiempo suspendido');
+
+    engine.tick(t0 + 61_000);
+    expect(engine.state.coffee - afterJump).toBeCloseTo(10, 5);
+    engine.stop();
+  });
+});
+
+describe('GameEngineService — O3 save corrupto', () => {
+  function corruptKeys(): string[] {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('coffee-world-state.corrupt.')) keys.push(key);
+    }
+    return keys;
+  }
+
+  it('conserva el raw, avisa y arranca de cero', () => {
+    localStorage.clear();
+    localStorage.setItem('coffee-world-state', '{esto no es json');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+
+    expect(engine.state.coffee).toBe(0);
+    expect(corruptKeys().length).toBe(1);
+    expect(engine.log().join('\n')).toContain('dañado');
+    expect(engine.log().join('\n')).toContain('coffee-world-state.corrupt.');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('sin save no muestra el aviso de corrupción', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    expect(engine.log().join('\n')).not.toContain('dañado');
+    engine.stop();
+  });
+});
+
+describe('GameEngineService — O4 autosave ante cierre anormal', () => {
+  it('guarda en pagehide y en visibilitychange a hidden', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    engine.start();
+
+    window.dispatchEvent(new Event('pagehide'));
+    expect(localStorage.getItem('coffee-world-state')).not.toBeNull();
+
+    localStorage.removeItem('coffee-world-state');
+    const original = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(localStorage.getItem('coffee-world-state')).not.toBeNull();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+
+    engine.stop();
+    if (original) Object.defineProperty(document, 'visibilityState', original);
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — O9 checkpoint real', () => {
+  it('guardar escribe el slot de checkpoint y cargar lo recupera', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 123, totalCoffee: 123 });
+    const saved = engine.execute('save');
+    expect(saved.join(' ')).toContain('Checkpoint');
+    expect(localStorage.getItem('coffee-world-checkpoint')).not.toBeNull();
+
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    engine.execute('load');
+    expect(engine.state.coffee).toBe(123);
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('reiniciar limpia autosave y checkpoint', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    engine.execute('save');
+    localStorage.setItem('coffee-world-state', serializeState(createInitialState()));
+
+    engine.reset();
+    expect(localStorage.getItem('coffee-world-checkpoint')).toBeNull();
+    expect(localStorage.getItem('coffee-world-state')).toBeNull();
+    engine.stop();
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — O10 multipestaña', () => {
+  it('no autoguarda si otra pestaña tiene el lock y avisa', () => {
+    localStorage.clear();
+    localStorage.setItem('coffee-world-tab-lock', JSON.stringify({ id: 'otra-pestana', ts: Date.now() }));
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({ ...engine.state, coffee: 42, totalCoffee: 42 });
+
+    expect(engine.log().join('\n')).toContain('Otra pestaña');
+
+    const messages = engine.execute('save');
+    expect(messages.join(' ')).toContain('No se guardó el checkpoint');
+    expect(localStorage.getItem('coffee-world-checkpoint')).toBeNull();
+
+    // Si el lock vence, esta pestaña lo retoma y vuelve a guardar.
+    localStorage.setItem('coffee-world-tab-lock', JSON.stringify({ id: 'otra-pestana', ts: Date.now() - 10_000 }));
+    engine.execute('work');
+    expect(localStorage.getItem('coffee-world-state')).not.toBeNull();
+    engine.stop();
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — O27 log interno', () => {
+  it('topa el arreglo de log aunque el DOM ya recorte', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    for (let i = 0; i < 5100; i += 1) engine.pushLog([`linea ${i}`]);
+    expect(engine.log().length).toBe(5000);
+    expect(engine.log()[engine.log().length - 1]).toBe('linea 5099');
+    engine.stop();
+    localStorage.clear();
   });
 });

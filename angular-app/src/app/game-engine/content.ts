@@ -112,6 +112,12 @@ export const INITIAL_BOSSES: Boss[] = [
   { name: 'Lucía Final', health: 3000, maxHealth: 3000, reward: 2000, spawnAt: 60000, dungeon: 'oficinaCentral', act: 6 }
 ];
 
+// O26: umbrales de jefe que cambiaron de balance. Un save que ya había llegado
+// al umbral viejo conserva el jefe disponible tras re-derivar `spawnAt`.
+export const LEGACY_BOSS_SPAWN_AT: Readonly<Record<string, number>> = {
+  'Damián Rebelde': 2400
+};
+
 export function bossDisplayName(boss: Boss): string {
   if (boss.displayName) return boss.displayName;
   return INITIAL_BOSSES.find(candidate => candidate.name === boss.name)?.displayName ?? boss.name;
@@ -388,7 +394,7 @@ export const THURSDAY_EVENTS: ThursdayEventDef[] = [
 ];
 
 // ── Constantes de juego ───────────────────────────────────────────────
-export const SAVE_VERSION = 7;   // v7: flag `worked` del objetivo (v6: vida y lastSeen)
+export const SAVE_VERSION = 8;   // v8: integridad (FO inicial, spawnAt legacy, lastSeen > 0)
 export const MAIL_COOLDOWN_MS = 120000;
 export const WORK_COOLDOWN_MS = 5000;
 export const DONATE_COOLDOWN_MS = 300000;
@@ -408,9 +414,25 @@ export const MONSTER_COUNTER_BASE = 2;
 export const MONSTER_COUNTER_PER_ACT = 2;
 export const BOSS_COUNTER_BASE = 6;
 export const BOSS_COUNTER_PER_ACT = 3;
-// Progreso offline (design §9.2): tope de 8 h y umbral de aviso de 60 s.
+// Progreso offline (design §9.2 + integridad O2):
+// - la tasa offline es 50% del CPS (base + bonus permanente),
+// - el crédito nunca supera lo que falta para el próximo jefe pendiente,
+// - el tiempo se topea en 8 h y no se acredita por debajo de 60 s al cargar.
+// Este objeto es la fuente única para que Design valide la compuerta.
+export const OFFLINE_RATE = 0.5;
 export const OFFLINE_MAX_MS = 8 * 60 * 60 * 1000;
 export const OFFLINE_MIN_SECONDS = 60;
+export const OFFLINE_RULES = {
+  rate: OFFLINE_RATE,
+  maxHours: 8,
+  bossCap: true,
+  minSeconds: OFFLINE_MIN_SECONDS
+} as const;
+
+// O1: un tick normal es de 1 s. Si el reloj salta más que este umbral respecto
+// del último tick acreditado, se hace catch-up del tiempo suspendido.
+export const TICK_INTERVAL_MS = 1000;
+export const SUSPEND_CATCHUP_THRESHOLD_MS = 2000;
 // Reloj del Feliz Jueves (design §2.1 / §6): segundos de juego que avanza el reloj
 // por cada tick real de 1 s. 09:00→24:00 = 54.000 s / 30 = 1.800 ticks = 30 min reales.
 export const THURSDAY_START = 32400;              // 09:00

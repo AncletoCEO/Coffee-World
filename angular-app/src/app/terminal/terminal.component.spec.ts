@@ -808,3 +808,26 @@ describe('TerminalComponent', () => {
     });
   });
 });
+
+describe('TerminalComponent — O11 límite de entrada', () => {
+  it('recorta un pegado gigante, respeta maxlength y muestra aviso', async () => {
+    await TestBed.configureTestingModule({ imports: [TerminalComponent] }).compileComponents();
+    const fixture = TestBed.createComponent(TerminalComponent);
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector('.prompt-input') as HTMLInputElement;
+
+    expect(input.getAttribute('maxlength')).toBe('2000');
+
+    const component = fixture.componentInstance as unknown as {
+      onCommandChange(value: string): void;
+      command(): string;
+    };
+    component.onCommandChange('a'.repeat(500_000));
+    fixture.detectChanges();
+
+    expect(component.command().length).toBe(2000);
+    const notice = (fixture.nativeElement as HTMLElement).querySelector('.input-limit-notice');
+    expect(notice?.textContent).toContain('2000');
+    fixture.destroy();
+  });
+});
