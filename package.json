@@ -1,6 +1,6 @@
 {
   "name": "ancleto-coffee-world",
-  "version": "2.1.319",
+  "version": "2.1.322",
   "type": "module",
   "description": "¡Construye tu imperio cafetero! El juego incremental de Ancleto, el mejor CEO del mundo.",
   "main": "angular-app/src/main.ts",
