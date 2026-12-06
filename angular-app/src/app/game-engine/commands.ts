@@ -78,7 +78,7 @@ export interface CommandResult {
   // O9: `guardar` escribe el slot dedicado de checkpoint, no el autosave.
   checkpoint?: boolean;
   load?: boolean;
-  // O9/2: `cargar auto|checkpoint` fuerza un slot; sin target se usa el más reciente.
+  // O9 final: `cargar auto|checkpoint` fuerza un slot; sin target se usa el checkpoint si existe.
   loadSlot?: 'auto' | 'checkpoint';
   reset?: boolean;
   // `clear`/`limpiar`: la terminal vacía el scrollback cuando llega en true.
@@ -360,8 +360,8 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['list achievements'], label: 'lista logros', usage: 'lista logros', text: 'Logros desbloqueados.' },
   { keys: ['story'], label: 'historia', usage: 'historia [N] (story)', text: 'Diálogos desbloqueados; "historia N" lee uno.' },
   { keys: ['boss'], label: 'jefe', usage: 'jefe (boss)', text: 'Jefe activo o el próximo, con su mazmorra.' },
-  { keys: ['save'], label: 'guardar', usage: 'guardar (save)', text: 'Guardá un checkpoint del punto actual.', helpText: '💾 "guardar" escribe un checkpoint aparte del autoguardado. "cargar" usa el más reciente entre ambos; "cargar auto" y "cargar checkpoint" fuerzan uno. El juego también guarda solo cada 15 s, al ocultar la pestaña y al cerrarla.' },
-  { keys: ['load'], label: 'cargar', usage: 'cargar [auto|checkpoint] (load)', text: 'Recargá el guardado más reciente.', helpText: '💾 "cargar" recupera el guardado más reciente entre autoguardado y checkpoint; "cargar auto" o "cargar checkpoint" fuerzan uno. El autoguardado corre cada 15 s, al ocultar la pestaña y al cerrarla.' },
+  { keys: ['save'], label: 'guardar', usage: 'guardar (save)', text: 'Guardá un checkpoint del punto actual.', helpText: '💾 "guardar" escribe un checkpoint aparte del autoguardado. "cargar" carga ese checkpoint si existe; si no, el autoguardado. "cargar auto" y "cargar checkpoint" fuerzan un slot. El juego también guarda solo cada 15 s, al ocultar la pestaña y al cerrarla.' },
+  { keys: ['load'], label: 'cargar', usage: 'cargar [auto|checkpoint] (load)', text: 'Recargá el checkpoint o el autoguardado.', helpText: '💾 "cargar" recupera el checkpoint de "guardar" si existe; si no hay, el autoguardado. "cargar auto" o "cargar checkpoint" fuerzan uno. El autoguardado corre cada 15 s, al ocultar la pestaña y al cerrarla.' },
   { keys: ['reset'], label: 'reiniciar', usage: 'reiniciar (reset)', text: 'Borrá la partida y empezar de cero. Pide confirmación.' },
   { keys: ['clear'], label: 'limpiar', usage: 'limpiar (clear)', text: 'Limpiá la pantalla. No borra la partida.' },
   { keys: ['history'], label: 'historial', usage: 'historial (history)', text: 'Comandos usados, numerados.' },

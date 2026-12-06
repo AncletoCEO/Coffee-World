@@ -1485,81 +1485,85 @@ describe('Combate con riesgo (design §9.1)', () => {
   });
 });
 
-describe('Progreso offline (O2)', () => {
+describe('Progreso offline (O2 final)', () => {
   const lastSeen = 1_000_000;
 
-  function savedState(): GameState {
+  function savedState(cps = 10, totalCoffee = 0, persistent = 1): GameState {
     const state = createInitialState();
-    state.cps = 10;
-    state.persistentBonuses.cps = 1.2;
-    state.totalCoffee = 3000; // el primer jefe ya está disponible: no aplica tope de jefe
+    state.cps = cps;
+    state.persistentBonuses.cps = persistent;
+    state.totalCoffee = totalCoffee;
     state.lastSeen = lastSeen;
     return state;
   }
 
-  it('paga 50% del CPS (base + bonus) sin mover el reloj del Jueves', () => {
-    const state = savedState();
-    state.thursdayTime = 40000;
-    state.buenFindePoints = 250;
-    const messages = applyOfflineProgress(state, lastSeen + 2 * 3600 * 1000);
+  function defeat(state: GameState, count: number): void {
+    state.defeatedBosses = INITIAL_BOSSES.slice(0, count).map(boss => boss.name);
+  }
 
-    expect(state.coffee).toBe(43200);
-    expect(state.totalCoffee).toBe(3000 + 43200);
-    expect(state.thursdayTime).toBe(40000);
-    expect(state.buenFindePoints).toBe(250);
-    expect(state.lastSeen).toBe(lastSeen + 2 * 3600 * 1000);
-    expect(messages[0]).toBe('💾 Volviste después de 2h 00m. Producción offline: +43.200 café.');
+  it('post-game sin jefes paga 50% del CPS y usa el tope de 8 h', () => {
+    const state = savedState(10, 100000, 1.2);
+    defeat(state, INITIAL_BOSSES.length);
+    const messages = applyOfflineProgress(state, lastSeen + 10 * 3600 * 1000);
+
+    expect(state.coffee).toBe(172800);
+    expect(state.totalCoffee).toBe(100000 + 172800);
+    expect(messages[0]).toContain('Volviste después de 10 h 00 m');
+    expect(messages[0]).toContain('Tope aplicado: 8 h por ser post-game');
     expect(messages[1]).toBe('CPS offline: 6/s (50% del CPS base + bonus permanente; sin buffs temporales).');
   });
 
-  it('agrega la línea del Jueves offline solo si está desbloqueado', () => {
-    const state = savedState();
-    state.thursdayModeUnlocked = true;
-    const messages = applyOfflineProgress(state, lastSeen + 2 * 3600 * 1000);
-    expect(messages.join('\n')).toContain('El reloj del Jueves quedó en pausa');
-  });
-
-  it('nunca supera el café que falta para el próximo jefe pendiente', () => {
-    const state = savedState();
-    state.cps = 4;
-    state.totalCoffee = 0;
+  it('el tope por jefe pendiente se aplica siempre y muestra la ausencia real', () => {
+    const state = savedState(4, 0);
     // 3 días con CPS 4 darían 115.200 a tasa completa: el gate del jefe lo corta.
     const messages = applyOfflineProgress(state, lastSeen + 3 * 24 * 3600 * 1000);
     expect(state.coffee).toBe(3000);
     expect(state.totalCoffee).toBe(3000);
     expect(getPendingBoss(state)?.name).toBe('Damián Rebelde');
+    expect(messages[0]).toContain('Volviste después de 3 días');
     expect(messages[0]).toContain('+3.000 café');
-    expect(messages[0]).not.toContain('50% del CPS)');
-    expect(messages[0]).toContain('El tope es el café que faltaba para el próximo jefe pendiente');
-    // El mismo número no se repite como crédito y como faltante.
-    expect(messages[0].match(/3\.000/g)?.length).toBe(1);
+    expect(messages[0]).toContain('Tope aplicado: el café que faltaba para Damián Rebelde');
+    expect(messages[0]).not.toContain('8 h');
   });
 
-  it('si ya pasó el umbral del jefe usa 50% × CPS × horas', () => {
-    const state = savedState();
-    state.cps = 4;
-    state.persistentBonuses.cps = 1.0;
-    state.totalCoffee = 3000; // jefe disponible, no pendiente por café
-    applyOfflineProgress(state, lastSeen + 3 * 24 * 3600 * 1000);
-    // 8 h tope × 2/s (50% de CPS 4) = 57.600.
-    expect(state.coffee).toBe(57600);
-    expect(state.totalCoffee).toBe(3000 + 57600);
+  it('si el jefe ya está disponible el tope es 30 min, no 8 h', () => {
+    const state = savedState(4, 3000);
+    const messages = applyOfflineProgress(state, lastSeen + 3 * 24 * 3600 * 1000);
+    // 30 min × 2/s (50% de CPS 4).
+    expect(state.coffee).toBe(3600);
+    expect(state.totalCoffee).toBe(6600);
+    expect(messages[0]).toContain('Tope aplicado: 30 min porque el próximo jefe ya está disponible');
+    expect(messages[0]).not.toContain('8 h');
   });
 
-  it('con 10 h aplica el tope de 8 h y lo indica en la primera línea', () => {
-    const state = savedState();
+  it('aplica 2 h de tope con 0–1 jefes derrotados', () => {
+    const state = savedState(0.1, 0);
     const messages = applyOfflineProgress(state, lastSeen + 10 * 3600 * 1000);
-    expect(OFFLINE_MAX_MS).toBe(8 * 3600 * 1000);
-    expect(state.coffee).toBe(172800);
-    expect(state.totalCoffee).toBe(3000 + 172800);
-    expect(messages[0]).toBe('💾 Volviste después de 8h 00m. Producción offline: +172.800 café. Se aplicó el tope de 8 h.');
+    expect(state.coffee).toBeCloseTo(360, 5);
+    expect(messages[0]).toContain('Tope aplicado: 2 h por el tope del acto (0–1 jefes derrotados)');
   });
 
-  it('por debajo de 60 s no acredita nada ni muestra mensaje', () => {
+  it('aplica 4 h de tope con 2–3 jefes derrotados', () => {
+    const state = savedState(0.1, 5000);
+    defeat(state, 2);
+    const messages = applyOfflineProgress(state, lastSeen + 10 * 3600 * 1000);
+    expect(state.coffee).toBeCloseTo(720, 5);
+    expect(messages[0]).toContain('Tope aplicado: 4 h por el tope del acto (2–3 jefes derrotados)');
+  });
+
+  it('aplica 6 h de tope con 4–5 jefes derrotados', () => {
+    const state = savedState(0.1, 5000);
+    defeat(state, 4);
+    const messages = applyOfflineProgress(state, lastSeen + 10 * 3600 * 1000);
+    expect(state.coffee).toBeCloseTo(1080, 5);
+    expect(messages[0]).toContain('Tope aplicado: 6 h por el tope del acto (4–5 jefes derrotados)');
+  });
+
+  it('antes de 60 s no acredita nada ni muestra mensaje', () => {
     const state = savedState();
     expect(applyOfflineProgress(state, lastSeen + 30 * 1000)).toEqual([]);
     expect(state.coffee).toBe(0);
-    expect(state.totalCoffee).toBe(3000);
+    expect(state.totalCoffee).toBe(0);
     expect(state.lastSeen).toBe(lastSeen + 30 * 1000);
   });
 
@@ -1571,7 +1575,7 @@ describe('Progreso offline (O2)', () => {
     expect(state.lastSeen).toBeNull();
   });
 
-  it('lastSeen 0 es inválido y no regala el tope de 8 h (O27)', () => {
+  it('lastSeen 0 es inválido y no regala horas (O27)', () => {
     const state = savedState();
     state.lastSeen = 0;
     expect(applyOfflineProgress(state, lastSeen + 10 * 3600 * 1000)).toEqual([]);
@@ -2364,9 +2368,9 @@ describe('O3: save corrupto y validación de forma', () => {
 });
 
 describe('O25: migración del FO inicial del Jueves', () => {
-  it('otorga 20 FO una sola vez a un save viejo ya dentro del Jueves', () => {
+  it('otorga 20 FO una sola vez a un save previo a v7 dentro del Jueves', () => {
     const legacy = JSON.stringify({
-      saveVersion: 7,
+      saveVersion: 6,
       totalCoffee: 100000,
       defeatedBosses: INITIAL_BOSSES.map(boss => boss.name),
       thursdayModeUnlocked: true,
@@ -2380,6 +2384,24 @@ describe('O25: migración del FO inicial del Jueves', () => {
     const second = deserializeState(serializeState(first));
     expect(second.favorOficina).toBe(INITIAL_FAVOR_OFICINA);
     expect(second.initialFavorGranted).toBe(true);
+  });
+
+  it('un save v7 con FO=0 que ya gastó los 20 no los recibe de nuevo', () => {
+    const legacy = JSON.stringify({
+      saveVersion: 7,
+      totalCoffee: 100000,
+      defeatedBosses: INITIAL_BOSSES.map(boss => boss.name),
+      thursdayModeUnlocked: true,
+      thursdayTime: 40000,
+      favorOficina: 0
+    });
+    const state = deserializeState(legacy);
+    expect(state.favorOficina).toBe(0);
+    expect(state.initialFavorGranted).toBe(true);
+
+    const restored = deserializeState(serializeState(state));
+    expect(restored.favorOficina).toBe(0);
+    expect(restored.initialFavorGranted).toBe(true);
   });
 
   it('no re-otorga si la marca ya existe aunque el FO esté en 0', () => {

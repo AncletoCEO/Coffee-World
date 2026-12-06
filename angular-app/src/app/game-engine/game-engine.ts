@@ -33,6 +33,8 @@ import {
   MONSTER_COUNTER_PER_ACT,
   MONSTER_DAMAGE_FACTOR,
   MONSTER_DAMAGE_MIN,
+  OFFLINE_ACT_MAX_HOURS,
+  OFFLINE_AVAILABLE_BOSS_MAX_MS,
   OFFLINE_MAX_MS,
   OFFLINE_MIN_SECONDS,
   OFFLINE_RATE,
@@ -303,7 +305,9 @@ export function validateGameValues(state: GameState): number {
     state.initialFavorGranted = false;
   }
   if (!state.initialFavorGranted && state.thursdayModeUnlocked && state.thursdayTime > 0) {
-    if (state.favorOficina === 0) {
+    // O25: el FO inicial existe desde v7. Solo los saves anteriores a v7 (que
+    // nunca pudieron recibirlo) lo cobran; un v7+ con FO=0 ya lo gastó.
+    if (incomingSaveVersion < 7 && state.favorOficina === 0) {
       state.favorOficina = Math.min(FO_MAX, INITIAL_FAVOR_OFICINA);
     }
     state.initialFavorGranted = true;
@@ -664,46 +668,109 @@ export function produceCoffee(state: GameState, now = Date.now()): number {
 // pendiente. Sin donación, Finde, eventos del jueves ni bendición.
 interface OfflineCredit {
   seconds: number;
+  realSeconds: number;
   offlineCps: number;
   coffee: number;
-  cappedByTime: boolean;
   cappedByBoss: boolean;
+  bindingCap: 'boss' | 'available-boss' | 'act-hours' | 'post-game' | 'none';
+  maxHours: number;
+  defeatedBosses: number;
   missingForBoss: number;
   nextBoss?: Boss;
 }
 
+// O2 final: horas máximas por tramo de campaña (0–1, 2–3, 4–5, 6/post-game).
+function offlineMaxHours(state: GameState): number {
+  const index = Math.min(state.defeatedBosses.length, OFFLINE_ACT_MAX_HOURS.length - 1);
+  return OFFLINE_ACT_MAX_HOURS[index];
+}
+
 function computeOfflineCredit(state: GameState, elapsedMs: number, precise = false): OfflineCredit {
-  const seconds = precise ? elapsedMs / 1000 : Math.floor(elapsedMs / 1000);
+  const realSeconds = elapsedMs / 1000;
+  const actMaxHours = offlineMaxHours(state);
+  let maxMs = Math.min(OFFLINE_MAX_MS, actMaxHours * 3600 * 1000);
+  const nextBoss = getNextUndefeatedBoss(state);
+  const bossAvailable = nextBoss ? state.totalCoffee >= nextBoss.spawnAt : false;
+  if (nextBoss && bossAvailable) {
+    maxMs = Math.min(maxMs, OFFLINE_AVAILABLE_BOSS_MAX_MS);
+  }
+  const creditedMs = Math.min(elapsedMs, maxMs);
+  const seconds = precise ? creditedMs / 1000 : Math.floor(creditedMs / 1000);
   const offlineCps = state.cps * (state.persistentBonuses?.cps ?? 1) * OFFLINE_RATE;
   let coffee = precise ? offlineCps * seconds : Math.floor(offlineCps * seconds);
-  const nextBoss = getNextUndefeatedBoss(state);
+
   let cappedByBoss = false;
   let missingForBoss = 0;
-  // O2/5: si el próximo jefe ya está disponible (totalCoffee >= umbral), el
-  // tope por jefe no bloquea: se aplica la tasa normal 50% / 8 h. El tope por
-  // jefe solo existe cuando todavía falta café para que aparezca.
-  const bossAlreadyAvailable = nextBoss ? state.totalCoffee >= nextBoss.spawnAt : false;
-  if (nextBoss && !bossAlreadyAvailable) {
+  if (nextBoss && !bossAvailable) {
+    // Tope por jefe SIEMPRE que falte café para que aparezca.
     missingForBoss = Math.max(0, nextBoss.spawnAt - state.totalCoffee);
     if (coffee > missingForBoss) {
       coffee = Math.floor(missingForBoss);
       cappedByBoss = true;
     }
   }
-  return { seconds, offlineCps, coffee, cappedByTime: false, cappedByBoss, missingForBoss, nextBoss };
+
+  let bindingCap: OfflineCredit['bindingCap'] = 'none';
+  if (cappedByBoss) bindingCap = 'boss';
+  else if (elapsedMs > maxMs) {
+    if (nextBoss && bossAvailable) bindingCap = 'available-boss';
+    else if (!nextBoss) bindingCap = 'post-game';
+    else bindingCap = 'act-hours';
+  }
+
+  return {
+    seconds,
+    realSeconds,
+    offlineCps,
+    coffee,
+    cappedByBoss,
+    bindingCap,
+    maxHours: actMaxHours,
+    defeatedBosses: state.defeatedBosses.length,
+    missingForBoss,
+    nextBoss
+  };
 }
 
 function formatThousands(value: number): string {
   return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
-function offlineMessage(credit: OfflineCredit, intro: string): string {
-  if (credit.cappedByBoss) {
-    const timeCap = credit.cappedByTime ? ` También aplicó el tope de tiempo de ${OFFLINE_RULES.maxHours} h.` : '';
-    return `${intro} +${formatThousands(credit.coffee)} café. El tope es el café que faltaba para el próximo jefe pendiente, así que no se acreditó más.${timeCap}`;
+function formatRealAbsence(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (days > 0) {
+    return `${days} día${days === 1 ? '' : 's'}${hours > 0 ? ` ${hours} h` : ''}`;
   }
-  const timeCap = credit.cappedByTime ? ` Se aplicó el tope de ${OFFLINE_RULES.maxHours} h.` : '';
-  return `${intro} +${formatThousands(credit.coffee)} café.${timeCap}`;
+  if (hours > 0) return `${hours} h ${minutes.toString().padStart(2, '0')} m`;
+  if (minutes > 0) return `${minutes} m`;
+  return `${seconds} s`;
+}
+
+function offlineCapLabel(credit: OfflineCredit): string {
+  switch (credit.bindingCap) {
+    case 'boss':
+      return `el café que faltaba para ${bossDisplayName(credit.nextBoss!)}`;
+    case 'available-boss':
+      return `${OFFLINE_RULES.availableBossMinutes} min porque el próximo jefe ya está disponible`;
+    case 'post-game':
+      return `${credit.maxHours} h por ser post-game`;
+    case 'act-hours': {
+      const range = credit.defeatedBosses <= 1 ? '0–1' : credit.defeatedBosses <= 3 ? '2–3' : credit.defeatedBosses <= 5 ? '4–5' : '6';
+      return `${credit.maxHours} h por el tope del acto (${range} jefes derrotados)`;
+    }
+    default:
+      return '';
+  }
+}
+
+function offlineMessage(credit: OfflineCredit, intro: string): string {
+  if (credit.bindingCap === 'none') {
+    return `${intro} +${formatThousands(credit.coffee)} café. Sin tope de tiempo: se acreditó toda la ausencia.`;
+  }
+  return `${intro} +${formatThousands(credit.coffee)} café. Tope aplicado: ${offlineCapLabel(credit)}.`;
 }
 
 function formatOfflineCps(value: number): string {
@@ -724,17 +791,14 @@ export function applyOfflineProgress(state: GameState, now: number): string[] {
     state.lastSeen = now;
     return [];
   }
-  const cappedByTime = rawElapsed > OFFLINE_MAX_MS;
-  const elapsedMs = Math.min(rawElapsed, OFFLINE_MAX_MS);
   state.lastSeen = now;
-  if (Math.floor(elapsedMs / 1000) < OFFLINE_MIN_SECONDS) return [];
+  if (Math.floor(rawElapsed / 1000) < OFFLINE_MIN_SECONDS) return [];
 
-  const credit = computeOfflineCredit(state, elapsedMs);
-  credit.cappedByTime = cappedByTime;
+  const credit = computeOfflineCredit(state, rawElapsed);
   state.coffee += credit.coffee;
   state.totalCoffee += credit.coffee;
   const messages = [
-    offlineMessage(credit, `💾 Volviste después de ${formatGameDuration(credit.seconds)}. Producción offline:`),
+    offlineMessage(credit, `💾 Volviste después de ${formatRealAbsence(credit.realSeconds)}. Producción offline:`),
     `CPS offline: ${formatOfflineCps(credit.offlineCps)}/s (${Math.round(OFFLINE_RATE * 100)}% del CPS base + bonus permanente; sin buffs temporales).`
   ];
   if (state.thursdayModeUnlocked) {
@@ -748,16 +812,13 @@ export function applyOfflineProgress(state: GameState, now: number): string[] {
 // jitter del setInterval) y el tiempo nunca se descarta (O1/QA).
 export function applySuspendedCredit(state: GameState, absentMs: number, now: number): string[] {
   if (!Number.isFinite(absentMs) || absentMs <= 0 || !Number.isFinite(now)) return [];
-  const cappedMs = Math.min(absentMs, OFFLINE_MAX_MS);
-
-  const credit = computeOfflineCredit(state, cappedMs, true);
-  credit.cappedByTime = absentMs > OFFLINE_MAX_MS;
+  const credit = computeOfflineCredit(state, absentMs, true);
   state.coffee += credit.coffee;
   state.totalCoffee += credit.coffee;
   state.lastSeen = now;
   if (credit.seconds < 1) return [];
   const messages = [
-    offlineMessage(credit, `💾 Recuperaste ${formatGameDuration(credit.seconds)} de tiempo suspendido:`),
+    offlineMessage(credit, `💾 Recuperaste ${formatRealAbsence(credit.realSeconds)} de tiempo suspendido:`),
     `CPS offline: ${formatOfflineCps(credit.offlineCps)}/s (${Math.round(OFFLINE_RATE * 100)}% del CPS base + bonus permanente; sin buffs temporales).`
   ];
   if (state.thursdayModeUnlocked) {

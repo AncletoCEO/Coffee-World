@@ -646,23 +646,62 @@ describe('GameEngineService — O9/3 cargar el más reciente', () => {
     return serializeState(state);
   }
 
-  it('cargar usa el autosave si es más nuevo que el checkpoint', () => {
+  it('cargar sin slot usa el checkpoint; cargar auto usa el autosave (reproducción QA)', () => {
     localStorage.clear();
     const now = Date.now();
-    localStorage.setItem('coffee-world-state', savedWith(111, now - 5000));
-    localStorage.setItem('coffee-world-checkpoint', savedWith(222, now - 10_000));
+    // Autosave más nuevo (120) y checkpoint más viejo (100).
+    localStorage.setItem('coffee-world-state', savedWith(120, now - 5000));
+    localStorage.setItem('coffee-world-checkpoint', savedWith(100, now - 10_000));
     const engine = injectEngine();
     const stateService = TestBed.inject(GameStateService);
 
     stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
     const loaded = engine.execute('load');
-    expect(engine.state.coffee).toBe(111);
+    expect(engine.state.coffee).toBe(100);
+    expect(loaded.join('\n')).toContain('Checkpoint recargado');
+
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const auto = engine.execute('cargar auto');
+    expect(engine.state.coffee).toBe(120);
+    expect(auto.join('\n')).toContain('Autoguardado recargado');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('reproducción QA: guardar → trabajar → cargar=100, cargar auto=120', () => {
+    localStorage.clear();
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({ ...engine.state, coffee: 100, totalCoffee: 100 });
+
+    engine.execute('save');       // checkpoint 100
+    engine.execute('work');       // autosave 120
+    expect(JSON.parse(localStorage.getItem('coffee-world-state')!).coffee).toBe(120);
+
+    expect(engine.execute('load').join('\n')).toContain('Checkpoint recargado');
+    expect(engine.state.coffee).toBe(100);
+
+    expect(engine.execute('cargar auto').join('\n')).toContain('Autoguardado recargado');
+    expect(engine.state.coffee).toBe(120);
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('cargar sin checkpoint usa el autosave', () => {
+    localStorage.clear();
+    localStorage.setItem('coffee-world-state', savedWith(120, Date.now() - 5000));
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const loaded = engine.execute('load');
+    expect(engine.state.coffee).toBe(120);
     expect(loaded.join('\n')).toContain('Autoguardado recargado');
     engine.stop();
     localStorage.clear();
   });
 
-  it('cargar usa el checkpoint si es más nuevo que el autosave', () => {
+  it('cargar sin slot usa el checkpoint aunque el autosave sea más nuevo', () => {
     localStorage.clear();
     const now = Date.now();
     localStorage.setItem('coffee-world-state', savedWith(111, now - 10_000));

@@ -740,7 +740,7 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     expect(save).toContain('cada 15 s');
     const full = runCommand(createInitialState(), 'ayuda todo', ctx()).messages.join('\n');
     expect(full).toContain('guardar (save) — Guardá un checkpoint del punto actual.');
-    expect(full).toContain('cargar [auto|checkpoint] (load) — Recargá el guardado más reciente.');
+    expect(full).toContain('cargar [auto|checkpoint] (load) — Recargá el checkpoint o el autoguardado.');
   });
 
   it('ECO-01 sin mejoras alcanzables elige la más barata y no promete mejor relación', () => {

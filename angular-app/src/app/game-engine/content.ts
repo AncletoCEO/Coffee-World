@@ -422,9 +422,16 @@ export const BOSS_COUNTER_PER_ACT = 3;
 export const OFFLINE_RATE = 0.5;
 export const OFFLINE_MAX_MS = 8 * 60 * 60 * 1000;
 export const OFFLINE_MIN_SECONDS = 60;
+// O2 final: el offline es red de seguridad, no atajo.
+// Horas máximas según jefes derrotados (índice = cantidad, se clampea al final).
+export const OFFLINE_ACT_MAX_HOURS = [2, 2, 4, 4, 6, 6, 8] as const;
+// Si el próximo jefe ya está disponible, el crédito se topa a 30 min.
+export const OFFLINE_AVAILABLE_BOSS_MAX_MS = 30 * 60 * 1000;
 export const OFFLINE_RULES = {
   rate: OFFLINE_RATE,
-  maxHours: 8,
+  maxHoursPostGame: 8,
+  actMaxHours: OFFLINE_ACT_MAX_HOURS,
+  availableBossMinutes: 30,
   bossCap: true,
   minSeconds: OFFLINE_MIN_SECONDS
 } as const;

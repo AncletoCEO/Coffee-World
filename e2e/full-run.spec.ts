@@ -12,7 +12,7 @@
  *   npx.cmd vitest run --config e2e/vitest.config.ts
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ACTS, DIALOGUES, FRIDAY_THRESHOLDS, INITIAL_BOSSES, MONSTER_DAMAGE_FACTOR, MONSTER_DAMAGE_MIN, OFFLINE_MAX_MS, POST_GAME_COMPLETION_FRIDAY_LEVEL, SAVE_VERSION, THURSDAY_EVENTS, THURSDAY_HOUR_POINTS, THURSDAY_POINT_RETENTION_RATIO, THURSDAY_TICK_SECONDS, createDungeons } from '../angular-app/src/app/game-engine/content';
+import { ACTS, DIALOGUES, FRIDAY_THRESHOLDS, INITIAL_BOSSES, MONSTER_DAMAGE_FACTOR, MONSTER_DAMAGE_MIN, POST_GAME_COMPLETION_FRIDAY_LEVEL, SAVE_VERSION, THURSDAY_EVENTS, THURSDAY_HOUR_POINTS, THURSDAY_POINT_RETENTION_RATIO, THURSDAY_TICK_SECONDS, createDungeons } from '../angular-app/src/app/game-engine/content';
 import { applyOfflineProgress, deserializeState, getPlayerMaxHealth, getRequiredFridayPoints, getThursdayClock, serializeState } from '../angular-app/src/app/game-engine/game-engine';
 import { CoffeeWorldSim, FullRunReport, runFullGame } from './sim';
 
@@ -380,7 +380,7 @@ describe('Iteración 2 — combate, offline y alias ES', () => {
     }
   });
 
-  it('progreso offline: 50% del CPS, tope por jefe, tope de 8 h y mínimo 60 s', () => {
+  it('progreso offline: 50% del CPS, tope por jefe, 30 min con jefe disponible y mínimo 60 s', () => {
     const sim = new CoffeeWorldSim(47);
     try {
       sim.state.cps = 10;
@@ -393,10 +393,11 @@ describe('Iteración 2 — combate, offline y alias ES', () => {
       expect(messages.join('\n')).toContain('50% del CPS');
 
       const beforeCap = sim.state.coffee;
-      sim.state.totalCoffee = 3000; // jefe ya disponible: aplica 50% × CPS × horas
+      sim.state.totalCoffee = 3000; // jefe ya disponible: tope de 30 min
       sim.state.lastSeen = sim.now - 20 * 3600 * 1000;
-      applyOfflineProgress(sim.state, sim.now);
-      expect(sim.state.coffee - beforeCap).toBe(10 * 0.5 * (OFFLINE_MAX_MS / 1000));
+      const availableMessages = applyOfflineProgress(sim.state, sim.now);
+      expect(sim.state.coffee - beforeCap).toBe(10 * 0.5 * 30 * 60);
+      expect(availableMessages.join('\n')).toContain('30 min porque el próximo jefe ya está disponible');
 
       const beforeShort = sim.state.coffee;
       sim.state.lastSeen = sim.now - 30 * 1000;

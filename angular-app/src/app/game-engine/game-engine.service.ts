@@ -23,7 +23,7 @@ import { SaveLoadService } from '../save-load.service';
 
 type LoadStatus = 'none' | 'loaded' | 'corrupt';
 type SaveSlot = 'auto' | 'checkpoint';
-type LoadMode = 'newest' | SaveSlot;
+type LoadMode = 'newest' | SaveSlot | 'checkpoint-or-auto';
 
 @Injectable({
   providedIn: 'root'
@@ -180,7 +180,7 @@ export class GameEngineService implements OnDestroy {
     if (result.reset) {
       this.reset();
     } else {
-      if (result.load) loadStatus = this.loadState(result.loadSlot ?? 'newest', true);
+      if (result.load) loadStatus = this.loadState(result.loadSlot ?? 'checkpoint-or-auto', true);
       if (result.checkpoint) {
         this.lastSaveSucceeded = this.saveCheckpoint();
       } else if (result.save) {
@@ -457,21 +457,33 @@ export class GameEngineService implements OnDestroy {
     }
 
     if (valid.length) {
-      // O9/3: nunca hacer rollback silencioso. `cargar` sin argumento usa el
-      // más reciente; `cargar auto/checkpoint` fuerza el slot si es válido.
-      let chosen = mode === 'newest' ? undefined : valid.find(candidate => candidate.slot === mode);
-      if (!chosen) {
-        if (mode !== 'newest') {
+      // O9 final: `cargar` sin slot usa el checkpoint si existe y, si no, el
+      // autosave. `cargar auto/checkpoint` fuerzan el slot pedido. El arranque
+      // y el takeover usan `newest` para no hacer rollback al abrir la app.
+      const bySlot = (slot: SaveSlot) => valid.find(candidate => candidate.slot === slot);
+      const newest = () => {
+        let pick = valid[0];
+        for (const candidate of valid.slice(1)) {
+          if (candidate.savedAt > pick.savedAt) pick = candidate;
+          else if (candidate.savedAt === pick.savedAt && candidate.slot === 'auto') pick = candidate;
+        }
+        return pick;
+      };
+      let chosen: (typeof valid)[number] | undefined;
+      if (mode === 'newest') {
+        chosen = newest();
+      } else if (mode === 'checkpoint-or-auto') {
+        chosen = bySlot('checkpoint') ?? bySlot('auto');
+      } else {
+        chosen = bySlot(mode);
+        if (!chosen) {
           this.pendingLoadMessages.push(
             `⚠️ No encontré un ${mode === 'checkpoint' ? 'checkpoint' : 'autoguardado'} válido; cargué el guardado más reciente.`
           );
-        }
-        chosen = valid[0];
-        for (const candidate of valid.slice(1)) {
-          if (candidate.savedAt > chosen.savedAt) chosen = candidate;
-          else if (candidate.savedAt === chosen.savedAt && candidate.slot === 'auto') chosen = candidate;
+          chosen = newest();
         }
       }
+      if (!chosen) chosen = newest();
       this.gameStateService.setState(chosen.state);
       // Una carga explícita no debe volver a cobrar offline si la pestaña se
       // recarga antes del próximo autosave.
