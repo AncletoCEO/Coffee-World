@@ -650,7 +650,7 @@ export function checkCpsMilestones(state: GameState): string[] {
     const bonus = CPS_MILESTONES[count].bonus;
     state.cps += bonus;
     count += 1;
-    messages.push(`🎁 Hito ${CPS_MILESTONES[count - 1].total}: +${bonus} CPS.`);
+    messages.push(`🎁 Hito ${formatExact(CPS_MILESTONES[count - 1].total)}: +${bonus} CPS.`);
   }
   state.cpsMilestones = count;
   return messages;
@@ -1034,7 +1034,7 @@ export function exitDungeon(state: GameState): ActionResult {
   state.currentBoss = null;
   resetDungeonHealth(state);
   state.playerHealth = getPlayerMaxHealth(state);
-  return { ok: true, messages: ['Saliste de la mazmorra. Vida al máximo; los enemigos vuelven a su vida máxima.'] };
+  return { ok: true, messages: ['Saliste de la mazmorra. Vida al máximo; solo los enemigos vivos vuelven a su vida máxima (los derrotados no reaparecen).'] };
 }
 
 export function renderMap(state: GameState): string {
@@ -1871,9 +1871,12 @@ export function deserializeState(jsonString: string): GameState {
     // desconocidos no puede acortar la campaña.
     bosses: defaults.bosses.map(base => {
       const savedBoss = savedBosses.find(candidate => candidate?.name === base.name);
-      return savedBoss
-        ? { ...base, health: savedBoss.health, spawnAt: savedBossSpawnAt(savedBoss, base) }
-        : { ...base };
+      if (!savedBoss) return { ...base };
+      return {
+        ...base,
+        spawnAt: savedBossSpawnAt(savedBoss, base),
+        health: Math.min(Math.max(normalizeInteger(savedBoss.health, base.maxHealth), 0), base.maxHealth)
+      };
     }),
     activeThursdayEvents: Array.isArray(saved.activeThursdayEvents) ? saved.activeThursdayEvents : [],
     thursdayStats: isPlainObject(saved.thursdayStats) ? (saved.thursdayStats as unknown as ThursdayStats) : defaults.thursdayStats,
@@ -1889,17 +1892,9 @@ export function deserializeState(jsonString: string): GameState {
     if (base) state.currentBoss = { ...base, health: state.currentBoss.health };
     else state.currentBoss = null;
   }
-  // Balance: re-derivá los campos estáticos de cada boss desde INITIAL_BOSSES
-  // (spawnAt/maxHealth/dungeon/act/displayName), conservando la vida del save.
-  state.bosses = state.bosses.map(saved => {
-    const base = INITIAL_BOSSES.find(candidate => candidate.name === saved.name);
-    if (!base) return saved;
-    return {
-      ...base,
-      spawnAt: savedBossSpawnAt(saved, base),
-      health: Math.min(Math.max(normalizeInteger(saved.health, base.maxHealth), 0), base.maxHealth)
-    };
-  });
+  // Balance: los campos estáticos de cada boss (spawnAt/maxHealth/dungeon/act/
+  // displayName) ya se derivaron una sola vez desde INITIAL_BOSSES arriba,
+  // conservando y clampeando la vida del save.
   if (state.currentBoss) {
     const base = INITIAL_BOSSES.find(candidate => candidate.name === state.currentBoss!.name);
     if (base) {

@@ -195,6 +195,14 @@ describe('Spawns y guion (design §5.1)', () => {
     expect(expected.map(item => item.threshold)).toEqual(INITIAL_BOSSES.map(boss => boss.spawnAt));
   });
 
+  it('Fondos para la Victoria (41.900) se ordena antes del aviso de la Niebla (42.000)', () => {
+    const funds = DIALOGUES.find(entry => entry.title === 'Fondos para la Victoria');
+    const fog = DIALOGUES.find(entry => entry.title === 'Boss del Acto 5: Niebla Azul');
+    expect(funds?.threshold).toBe(41900);
+    expect(fog?.threshold).toBe(42000);
+    expect(DIALOGUES.indexOf(funds!)).toBeLessThan(DIALOGUES.indexOf(fog!));
+  });
+
   it('renombra el diálogo de 8.500 y la presentación de la Niebla en 90.000', () => {
     const smile = DIALOGUES.find(entry => entry.threshold === 8500);
     expect(smile?.title).toBe('La Sonrisa se Instala');
@@ -2144,7 +2152,7 @@ describe('Iteración 2: hitos de CPS', () => {
     expect(state.cps).toBe(4);
 
     state.totalCoffee = 1000;
-    expect(checkCpsMilestones(state)).toEqual(['🎁 Hito 1000: +2 CPS.']);
+    expect(checkCpsMilestones(state)).toEqual(['🎁 Hito 1.000: +2 CPS.']);
     expect(state.cps).toBe(6);
   });
 
@@ -2166,7 +2174,7 @@ describe('Iteración 2: hitos de CPS', () => {
       '🎁 Hito 100: +1 CPS.',
       '🎁 Hito 400: +1 CPS.',
       '🎁 Hito 750: +2 CPS.',
-      '🎁 Hito 1000: +2 CPS.'
+      '🎁 Hito 1.000: +2 CPS.'
     ]);
     expect(state.cps).toBe(6);
   });
@@ -2254,6 +2262,29 @@ describe('Iteración 2 Design: salir reinicia el combate', () => {
     exitDungeon(state);
 
     expect(state.bosses[0].health).toBe(200);
+    expect(state.dungeonMonsterHealth).toEqual({});
+  });
+
+  it('un monstruo derrotado no reaparece al salir y volver a entrar', () => {
+    const state = createInitialState();
+    state.totalCoffee = 3000;
+    state.charisma = 100;
+    state.coffeeStrength = 100;
+    enterDungeon(state, 'salaReuniones');
+    movePlayer(state, -1, 0);
+    expect(state.currentMonster).not.toBeNull();
+    const { x, y } = state.currentMonster!;
+    state.currentMonster = { ...state.currentMonster!, health: 1 };
+    fightMonster(state, 100000);
+    expect(state.currentMonster).toBeNull();
+    expect(state.dungeonMaps['salaReuniones'][y][x]).toBe('.');
+
+    state.playerPos = { ...content.createDungeons()['salaReuniones'].exit };
+    exitDungeon(state);
+    enterDungeon(state, 'salaReuniones');
+
+    // Solo se curan los enemigos vivos: el derrotado sigue sin estar.
+    expect(state.dungeonMaps['salaReuniones'][y][x]).toBe('.');
     expect(state.dungeonMonsterHealth).toEqual({});
   });
 });

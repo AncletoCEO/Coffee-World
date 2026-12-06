@@ -6,6 +6,8 @@ import {
   ROGUELIKE_UNLOCK_FRIDAY_LEVEL,
   UPGRADE_ALIASES,
   DEV_SECRET,
+  BOSS_COUNTER_BASE,
+  BOSS_COUNTER_PER_ACT,
   actByNumber,
   bossDisplayName,
   findDungeonKey,
@@ -367,7 +369,7 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['history'], label: 'historial', usage: 'historial (history)', text: 'Comandos usados, numerados.' },
   { keys: ['explore'], label: 'explorar', usage: 'explorar <mazmorra>', text: 'Entrá a una mazmorra. Ejemplo: "explorar sala de reuniones".' },
   { keys: ['go'], label: 'ir', usage: 'ir norte / sur / este / oeste', text: 'Movete dentro de la mazmorra. Moverte no te hace daño.' },
-  { keys: ['exit'], label: 'salir', usage: 'salir', text: 'Salí de la mazmorra. Solo en la E; reinicia el combate: los enemigos vuelven a su vida máxima.' },
+  { keys: ['exit'], label: 'salir', usage: 'salir', text: 'Salí de la mazmorra. Solo en la E; reinicia el combate: solo los enemigos vivos vuelven a su vida máxima (los derrotados no reaparecen).' },
   { keys: ['map'], label: 'mapa', usage: 'mapa', text: 'Mirá el mapa de la mazmorra.' },
   { keys: ['dungeons'], label: 'mazmorras', usage: 'mazmorras (dungeons)', text: 'Mazmorras con estado y jefe.' },
   { keys: ['mail'], label: 'correo', usage: 'correo (mail)', text: 'Mandá un correo por café (cada 2 min).' },
@@ -727,7 +729,7 @@ function listAchievements(state: GameState): CommandResult {
 function bossRiskLine(state: GameState, bossRef: Boss, health: number): string {
   const damage = Math.max(1, getPlayerDamage(state, true));
   const hits = Math.ceil(health / damage);
-  const counter = Math.max(1, 6 + 3 * bossRef.act);
+  const counter = Math.max(1, BOSS_COUNTER_BASE + BOSS_COUNTER_PER_ACT * bossRef.act);
   const turnsToDie = Math.ceil(state.playerHealth / counter);
   const level = hits <= turnsToDie ? 'bajo' : hits <= turnsToDie + 2 ? 'medio' : 'alto';
   const golpes = hits === 1 ? 'golpe' : 'golpes';

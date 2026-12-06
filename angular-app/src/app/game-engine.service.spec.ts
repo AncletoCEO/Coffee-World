@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { GameEngineService } from './game-engine/game-engine.service';
 import { GameStateService } from './game-state.service';
 import { SaveLoadService } from './save-load.service';
-import { DEV_SECRET, DIALOGUES } from './game-engine/content';
+import { DEV_SECRET, DIALOGUES, INITIAL_BOSSES } from './game-engine/content';
 import { createInitialState, serializeState } from './game-engine/game-engine';
 
 describe('GameEngineService', () => {
@@ -281,14 +281,47 @@ describe('GameEngineService — tip en save cargado', () => {
 });
 
 describe('GameEngineService — toast de hitos', () => {
-  it('emite el hito al tick', () => {
+  it('emite el hito al tick con separador de miles', () => {
     localStorage.clear();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [GameEngineService] });
     const engine = TestBed.inject(GameEngineService);
-    engine.state.totalCoffee = 100;
+    engine.state.totalCoffee = 1000;
     engine.tick(100000);
-    expect(engine.milestone()).toContain('Hito 100');
+    expect(engine.milestone()).toBe('🎁 Hito 1.000: +2 CPS.');
+    // El mismo texto (con separador) va al log y al toast.
+    expect(engine.log()).toContain('🎁 Hito 1.000: +2 CPS.');
+    engine.stop();
+  });
+});
+
+describe('GameEngineService — varios diálogos en un tick', () => {
+  const freshEngine = (): GameEngineService => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    return TestBed.inject(GameEngineService);
+  };
+
+  it('Fondos se anuncia desde 41.900, antes del aviso de la Niebla en 42.000', () => {
+    const engine = freshEngine();
+    engine.state.totalCoffee = 41900;
+    engine.state.defeatedBosses = INITIAL_BOSSES.slice(0, 4).map(boss => boss.name);
+    engine.tick(100000);
+    const log = engine.log().join('\n');
+    expect(log).toContain('Fondos para la Victoria');
+    expect(log).not.toContain('Boss del Acto 5: Niebla Azul');
+    engine.stop();
+  });
+
+  it('al cruzar 42.000 anuncia ambos diálogos, no sólo el último', () => {
+    const engine = freshEngine();
+    engine.state.totalCoffee = 42000;
+    engine.state.defeatedBosses = INITIAL_BOSSES.slice(0, 4).map(boss => boss.name);
+    engine.tick(100000);
+    const log = engine.log().join('\n');
+    expect(log).toContain('Fondos para la Victoria');
+    expect(log).toContain('Boss del Acto 5: Niebla Azul');
     engine.stop();
   });
 });
