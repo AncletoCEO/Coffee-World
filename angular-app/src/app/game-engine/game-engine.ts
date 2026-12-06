@@ -1125,6 +1125,12 @@ export function isThursdayActive(state: GameState): boolean {
     && state.thursdayTime < THURSDAY_END;
 }
 
+// Finde activo: mismo predicado para el panel y el HUD (incluye el borde de expiración,
+// para que ambos coincidan mientras el tick no haya cerrado el Finde todavía).
+export function isFridayActive(state: GameState, now = Date.now()): boolean {
+  return state.fridayUnlocked && state.fridayEndTime > now;
+}
+
 function addThursdayPoints(state: GameState, points: number): void {
   if (points <= 0) return;
   state.buenFindePoints = Math.max(0, state.buenFindePoints + points);
@@ -1328,7 +1334,7 @@ export function getThursdayReport(state: GameState, now = Date.now()): string[] 
     return getThursdayLockedMessage(state);
   }
 
-  const fridayActive = state.fridayUnlocked && state.fridayEndTime > now;
+  const fridayActive = isFridayActive(state, now);
   if (fridayActive) {
     // Design §4.1 (Finde activo): reloj pausado y sin eventos, panel de tres líneas.
     const remainingFriday = Math.max(0, Math.ceil((state.fridayEndTime - now) / 1000));
@@ -1346,7 +1352,7 @@ export function getThursdayReport(state: GameState, now = Date.now()): string[] 
   const lines: string[] = [
     `⏰ FELIZ JUEVES — ${getThursdayClock(state)} (faltan ${formatGameDuration(remainingThursday)})`,
     `Buen Finde: ${state.buenFindePoints}/${required} puntos | Nivel ${state.fridayLevel}`,
-    `Favor de Oficina: ${state.favorOficina}/${FO_MAX}`
+    `Favor de Oficina: ${state.favorOficina}/${FO_MAX} — se gana +${FO_PER_CURSE} por maldición superada, +${FO_PER_THURSDAY} al cerrar el jueves y +${FO_PER_FRIDAY} extra si llegás al Finde.`
   ];
 
   lines.push('Eventos activos:');
@@ -1354,7 +1360,11 @@ export function getThursdayReport(state: GameState, now = Date.now()): string[] 
     for (const event of state.activeThursdayEvents) {
       const seconds = Math.max(0, event.duration);
       const minutes = Math.floor(seconds / 60);
-      lines.push(`• ${event.name} (${describeEventEffect(event)}) — quedan ${minutes} min ${seconds % 60} s`);
+      // Maldición: premio en puntos + FO al expirar. Bendición: sin premio (§4.1).
+      const reward = event.type === 'curse'
+        ? ` · al terminar: +${event.points ?? 0} pts +${FO_PER_CURSE} FO`
+        : ' · al terminar: sin premio';
+      lines.push(`• ${event.name} (${describeEventEffect(event)}) — quedan ${minutes} min ${seconds % 60} s${reward}`);
     }
   } else {
     lines.push('Ninguno. Aprovechá para producir.');

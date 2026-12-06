@@ -592,5 +592,219 @@ describe('TerminalComponent', () => {
       const bar = (fixture.nativeElement as HTMLElement).querySelector('.status-bar') as HTMLElement;
       expect(bar.textContent).toContain('CPS: 60 (×0,5)');
     });
+
+    it('durante el Finde reemplaza la línea del Jueves por el temporizador (desktop)', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        thursdayModeUnlocked: true,
+        fridayUnlocked: true,
+        fridayLevel: 1,
+        thursdayTime: 36000,
+        buenFindePoints: 350,
+        fridayEndTime: Date.now() + 90_000
+      });
+      fixture.detectChanges();
+
+      const text = ((fixture.nativeElement as HTMLElement).querySelector('.status-bar') as HTMLElement).textContent ?? '';
+      expect(text).toContain('🍹 BUEN FINDE · CPS ×3 · quedan ');
+      expect(text).toMatch(/🍹 BUEN FINDE · CPS ×3 · quedan \d{2}:\d{2}/);
+      expect(text).not.toContain('⏰ Jueves');
+      expect(text).not.toContain('Puntos:');
+    });
+
+    it('durante el Finde usa el temporizador corto en mobile', () => {
+      const component = fixture.componentInstance as unknown as {
+        isCompact: { set(value: boolean): void };
+      };
+      component.isCompact.set(true);
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        thursdayModeUnlocked: true,
+        fridayUnlocked: true,
+        fridayLevel: 1,
+        thursdayTime: 36000,
+        buenFindePoints: 350,
+        fridayEndTime: Date.now() + 90_000
+      });
+      fixture.detectChanges();
+
+      const text = ((fixture.nativeElement as HTMLElement).querySelector('.status-bar') as HTMLElement).textContent ?? '';
+      expect(text).toMatch(/🍹 Finde ×3 · \d{2}:\d{2}/);
+      expect(text).not.toContain('Jueves');
+      expect(text).not.toContain('BUEN FINDE');
+    });
+
+    it('al terminar el Finde vuelve al reloj y puntos del Jueves', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        thursdayModeUnlocked: true,
+        fridayUnlocked: false,
+        fridayLevel: 1,
+        thursdayTime: 32400,
+        buenFindePoints: 0
+      });
+      fixture.detectChanges();
+
+      const text = ((fixture.nativeElement as HTMLElement).querySelector('.status-bar') as HTMLElement).textContent ?? '';
+      expect(text).toContain('⏰ Jueves 09:00 · Puntos: 0/1800');
+      expect(text).not.toContain('🍹');
+    });
+
+    it('en mobile vuelve al reloj corto del Jueves al terminar el Finde', () => {
+      const component = fixture.componentInstance as unknown as {
+        isCompact: { set(value: boolean): void };
+      };
+      component.isCompact.set(true);
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        thursdayModeUnlocked: true,
+        fridayUnlocked: false,
+        fridayLevel: 1,
+        thursdayTime: 32400,
+        buenFindePoints: 0
+      });
+      fixture.detectChanges();
+
+      const text = ((fixture.nativeElement as HTMLElement).querySelector('.status-bar') as HTMLElement).textContent ?? '';
+      expect(text).toContain('⏰ 09:00 · 0/1800');
+      expect(text).not.toContain('🍹');
+    });
+
+    it('usa el mismo predicado que el panel cuando el Finde ya expiró pero el tick no lo cerró', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        thursdayModeUnlocked: true,
+        fridayUnlocked: true,
+        fridayLevel: 1,
+        thursdayTime: 32400,
+        buenFindePoints: 0,
+        fridayEndTime: Date.now() - 1
+      });
+      fixture.detectChanges();
+
+      const text = ((fixture.nativeElement as HTMLElement).querySelector('.status-bar') as HTMLElement).textContent ?? '';
+      expect(text).toContain('⏰ Jueves 09:00 · Puntos: 0/1800');
+      expect(text).not.toContain('🍹');
+    });
+  });
+
+  describe('accesibilidad de salidas multilínea (B1)', () => {
+    function politeTexts(): string[] {
+      return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.visually-hidden[aria-live="polite"]'))
+        .map(node => node.textContent ?? '');
+    }
+
+    it('anuncia el panel completo del Jueves, no solo la última línea', async () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({ ...engine.state, thursdayModeUnlocked: true, thursdayTime: 36000 });
+      fixture.detectChanges();
+
+      await submitCommand('jueves');
+
+      const announced = politeTexts().join('\n');
+      expect(announced).toContain('⏰ FELIZ JUEVES —');
+      expect(announced).toContain('Buen Finde:');
+      expect(announced).toContain('Eventos activos:');
+      expect(announced).toContain('Ninguno. Aprovechá para producir.');
+      expect(announced).toContain('Próximo hito:');
+      expect(announced).not.toContain('> jueves');
+    });
+
+    it('anuncia los créditos completos', async () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        totalCoffee: 100000,
+        defeatedBosses: ['a', 'b', 'c', 'd', 'e', 'f']
+      });
+      fixture.detectChanges();
+
+      await submitCommand('credits');
+
+      const announced = politeTexts().join('\n');
+      expect(announced).toContain("🏆 ANCLETO'S COFFEE WORLD");
+      expect(announced).toContain('El café es un viaje sin fin. Nos vemos el jueves.');
+    });
+  });
+
+  describe('anuncio del HUD del Jueves (B2)', () => {
+    function thursdayAnnouncement(): string {
+      const texts = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll('.visually-hidden[aria-live="polite"]')
+      ).map(node => node.textContent ?? '');
+      return texts.find(text => text.includes('Jueves · Puntos:') || text.includes('Buen Finde · CPS ×3 · Nivel')) ?? '';
+    }
+
+    it('solo anuncia cambios significativos y no el countdown del reloj', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        thursdayModeUnlocked: true,
+        thursdayTime: 32400,
+        buenFindePoints: 0,
+        favorOficina: 5,
+        fridayLevel: 0
+      });
+      fixture.detectChanges();
+
+      const initial = thursdayAnnouncement();
+      expect(initial).toContain('Jueves · Puntos: 0/1000');
+      expect(initial).toContain('Nivel 0');
+      expect(initial).toContain('Favor de Oficina: 5/200');
+      expect(initial).not.toContain('09:00');
+
+      // Solo avanza el reloj: el anuncio no cambia ni se repite.
+      stateService.setState({ ...engine.state, thursdayTime: 36000 });
+      fixture.detectChanges();
+      expect(thursdayAnnouncement()).toBe(initial);
+
+      // Cambian los puntos: se anuncia.
+      stateService.setState({ ...engine.state, buenFindePoints: 250 });
+      fixture.detectChanges();
+      expect(thursdayAnnouncement()).toContain('Jueves · Puntos: 250/1000');
+      expect(thursdayAnnouncement()).not.toBe(initial);
+
+      // Cambia el FO: se anuncia.
+      stateService.setState({ ...engine.state, favorOficina: 20 });
+      fixture.detectChanges();
+      expect(thursdayAnnouncement()).toContain('Favor de Oficina: 20/200');
+
+      // Cambia el nivel (y con él el umbral): se anuncia.
+      stateService.setState({ ...engine.state, fridayLevel: 1 });
+      fixture.detectChanges();
+      expect(thursdayAnnouncement()).toContain('Nivel 1');
+      expect(thursdayAnnouncement()).toContain('Jueves · Puntos: 250/1800');
+    });
+
+    it('durante el Finde anuncia el estado sin el countdown', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        thursdayModeUnlocked: true,
+        fridayUnlocked: true,
+        fridayLevel: 2,
+        favorOficina: 30,
+        fridayEndTime: Date.now() + 90_000
+      });
+      fixture.detectChanges();
+
+      const text = thursdayAnnouncement();
+      expect(text).toContain('Buen Finde · CPS ×3 · Nivel 2 de Finde');
+      expect(text).toContain('Favor de Oficina: 30/200');
+      expect(text).not.toMatch(/\d{2}:\d{2}/);
+    });
+
+    it('no anuncia nada mientras el Jueves está bloqueado', () => {
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({ ...engine.state, thursdayModeUnlocked: false, thursdayTime: 0 });
+      fixture.detectChanges();
+
+      expect(thursdayAnnouncement()).toBe('');
+    });
   });
 });

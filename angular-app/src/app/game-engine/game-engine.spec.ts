@@ -32,6 +32,7 @@ import {
   isBossAvailable,
   isBossDefeated,
   isDungeonUnlocked,
+  isFridayActive,
   isThursdayActive,
   isUpgradeLockedByAct,
   movePlayer,
@@ -723,7 +724,9 @@ describe('Panel del jueves', () => {
     const report = getThursdayReport(state, 0);
     expect(report[0]).toBe('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m)');
     expect(report[1]).toBe('Buen Finde: 250/1000 puntos | Nivel 0');
-    expect(report[2]).toBe('Favor de Oficina: 45/200');
+    expect(report[2]).toBe(
+      `Favor de Oficina: 45/200 — se gana +${FO_PER_CURSE} por maldición superada, +${FO_PER_THURSDAY} al cerrar el jueves y +${FO_PER_FRIDAY} extra si llegás al Finde.`
+    );
     expect(report).toContain('Eventos activos:');
     expect(report).toContain('Ninguno. Aprovechá para producir.');
     expect(report[report.length - 1]).toBe('Próximo hito: nivel 1 con 1000 puntos.');
@@ -738,8 +741,25 @@ describe('Panel del jueves', () => {
       { name: 'Mail del Jefe', type: 'curse', duration: 180, cooldownFactor: 2, points: 90 }
     ];
     const report = getThursdayReport(state, 0).join('\n');
-    expect(report).toContain('• Reunión Improvisada (×0,5 CPS) — quedan 4 min 0 s');
-    expect(report).toContain('• Mail del Jefe (×2 cooldown de correo) — quedan 3 min 0 s');
+    expect(report).toContain(
+      `• Reunión Improvisada (×0,5 CPS) — quedan 4 min 0 s · al terminar: +120 pts +${FO_PER_CURSE} FO`
+    );
+    expect(report).toContain(
+      `• Mail del Jefe (×2 cooldown de correo) — quedan 3 min 0 s · al terminar: +90 pts +${FO_PER_CURSE} FO`
+    );
+  });
+
+  it('las bendiciones no prometen premio al terminar', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.activeThursdayEvents = [
+      { name: 'Hora Feliz', type: 'blessing', duration: 120, factor: 2.0, points: 0 },
+      { name: 'Bendición', type: 'blessing', duration: 600, factor: 2.0, points: 0 }
+    ];
+    const report = getThursdayReport(state, 0).join('\n');
+    expect(report).toContain('• Hora Feliz (×2 CPS) — quedan 2 min 0 s · al terminar: sin premio');
+    expect(report).toContain('• Bendición (×2 CPS) — quedan 10 min 0 s · al terminar: sin premio');
   });
 
   it('durante el Finde muestra solo el panel de Finde, sin sección de eventos', () => {
@@ -758,6 +778,21 @@ describe('Panel del jueves', () => {
     ]);
     expect(report.join('\n')).not.toContain('Eventos activos:');
     expect(report.join('\n')).not.toContain('/120');
+  });
+
+  it('panel y HUD comparten el predicado Finde: al expirar vuelve al panel del Jueves', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.fridayUnlocked = true;
+    state.fridayLevel = 1;
+    state.fridayEndTime = 1000;
+    // Borde exacto: sigue activo solo mientras `fridayEndTime > now`.
+    expect(isFridayActive(state, 999)).toBe(true);
+    expect(isFridayActive(state, 1000)).toBe(false);
+    const report = getThursdayReport(state, 1000);
+    expect(report[0]).toBe('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m)');
+    expect(report.join('\n')).not.toContain('BUEN FINDE ACTIVO');
   });
 
   it('usa el hito de nivel máximo después del nivel 5', () => {

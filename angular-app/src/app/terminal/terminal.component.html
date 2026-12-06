@@ -6,6 +6,7 @@
   </div>
   <div class="objective" aria-live="off">{{ objectiveLabel() }}</div>
   <p class="visually-hidden" aria-live="polite" aria-atomic="true">{{ liveMessage() }}</p>
+  <p class="visually-hidden" aria-live="polite" aria-atomic="true">{{ thursdayHudMessage() }}</p>
   <div #scrollback class="scrollback" role="log" aria-live="off" (scroll)="onScroll()">
     @for (line of visibleLines(); track $index) {
       <pre [class]="'line line-' + classifyLine(line)">{{ line }}</pre>
