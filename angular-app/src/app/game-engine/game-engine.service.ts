@@ -299,9 +299,12 @@ export class GameEngineService implements OnDestroy {
     messages.push(...checkThursdayUnlock(state));
 
     const previousDialogue = state.currentDialogueIndex;
-    state.currentDialogueIndex = getLatestDialogueIndex(state);
-    if (state.currentDialogueIndex > previousDialogue) {
-      const dialogue = DIALOGUES[state.currentDialogueIndex];
+    const latestDialogue = getLatestDialogueIndex(state);
+    state.currentDialogueIndex = latestDialogue;
+    // Anunciar todos los diálogos nuevos: si se cruzan dos umbrales en un
+    // tick, no se saltea el intermedio.
+    for (let index = previousDialogue + 1; index <= latestDialogue; index++) {
+      const dialogue = DIALOGUES[index];
       messages.push(`📧 Nueva historia: "${dialogue.title}" (${dialogue.narrator}).`);
       // El guion completo, tal cual lo escribió el narrador.
       messages.push(...dialogue.message.split('\n'));

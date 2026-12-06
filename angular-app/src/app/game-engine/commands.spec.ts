@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { CANONICAL_COMMANDS, COMMAND_ALIASES, runCommand } from './commands';
 import { createInitialState, deserializeState, GameState, serializeState } from './game-engine';
-import { DEV_SECRET, DIALOGUES } from './content';
+import { BOSS_COUNTER_BASE, BOSS_COUNTER_PER_ACT, DEV_SECRET, DIALOGUES, INITIAL_BOSSES } from './content';
 
 function ctx(devMode = false, hasSave?: () => boolean) {
   return { devMode, now: Date.now(), random: () => 1, hasSave };
@@ -1013,6 +1013,19 @@ describe('Iteración 2 Design: riesgo real del jefe', () => {
     expect(text).toContain('Riesgo');
     expect(text).toContain('te mata en ~');
     expect(text).toContain('necesitás ~');
+  });
+});
+
+describe('Fase 5: riesgo del jefe con constantes de contraataque', () => {
+  it('deriva el contraataque de BOSS_COUNTER_BASE + BOSS_COUNTER_PER_ACT × acto', () => {
+    const state = createInitialState();
+    state.defeatedBosses = INITIAL_BOSSES.slice(0, 4).map(boss => boss.name);
+    state.totalCoffee = INITIAL_BOSSES[4].spawnAt;
+    const counter = BOSS_COUNTER_BASE + BOSS_COUNTER_PER_ACT * INITIAL_BOSSES[4].act;
+    const turnsToDie = Math.ceil(state.playerHealth / counter);
+    const text = runCommand(state, 'jefe', ctx()).messages.join('\n');
+    expect(text).toContain('Riesgo');
+    expect(text).toContain(`te mata en ~${turnsToDie}`);
   });
 });
 
