@@ -259,6 +259,62 @@ describe('TerminalComponent', () => {
       fixture.detectChanges();
       expect(suggestionTexts().join(' ')).toContain('jueves');
     });
+    it('O16: en mobile un toque en la sugerencia ejecuta el comando', async () => {
+      const component = fixture.componentInstance as unknown as {
+        isCompact: { set(value: boolean): void };
+      };
+      component.isCompact.set(true);
+      type('ay');
+      fixture.detectChanges();
+      const before = engine.log().length;
+      const button = (fixture.nativeElement as HTMLElement).querySelector('.suggestion') as HTMLButtonElement;
+
+      button.click();
+      fixture.detectChanges();
+      await flush();
+
+      expect(input.value).toBe('');
+      expect(engine.log().length).toBeGreaterThan(before);
+      expect(engine.log().some(line => line === '> ayuda')).toBe(true);
+    });
+  });
+
+  describe('guía de inactividad (O16)', () => {
+    it('después de 60 minutos sin actividad recuerda el próximo paso una sola vez', () => {
+      const component = fixture.componentInstance as unknown as {
+        lastActivityAt: number;
+        maybeGuideIdle(now?: number): void;
+      };
+      const now = Date.now();
+      component.lastActivityAt = now - 61 * 60 * 1000;
+      component.maybeGuideIdle(now);
+      fixture.detectChanges();
+
+      const guideLines = engine.log().filter(line => line.includes('Hace un rato que no jugás'));
+      expect(guideLines).toHaveLength(1);
+      expect(guideLines[0]).toContain('Próximo paso:');
+      expect(guideLines[0]).toContain('ayuda');
+
+      component.maybeGuideIdle(now + 1000);
+      fixture.detectChanges();
+      expect(engine.log().filter(line => line.includes('Hace un rato que no jugás'))).toHaveLength(1);
+    });
+
+    it('no aparece antes de la hora y se reinicia al interactuar', async () => {
+      const component = fixture.componentInstance as unknown as {
+        lastActivityAt: number;
+        maybeGuideIdle(now?: number): void;
+      };
+      const now = Date.now();
+      component.lastActivityAt = now - 30 * 60 * 1000;
+      component.maybeGuideIdle(now);
+      expect(engine.log().some(line => line.includes('Hace un rato que no jugás'))).toBe(false);
+
+      await submitCommand('estado');
+      component.lastActivityAt = Date.now() - 61 * 60 * 1000;
+      component.maybeGuideIdle(Date.now());
+      expect(engine.log().filter(line => line.includes('Hace un rato que no jugás'))).toHaveLength(1);
+    });
   });
 
   describe('Enter vacío', () => {
@@ -660,6 +716,24 @@ describe('TerminalComponent', () => {
       expect(text).toMatch(/🍹 Finde ×3 · \d{2}:\d{2}/);
       expect(text).not.toContain('Jueves');
       expect(text).not.toContain('BUEN FINDE');
+    });
+
+    it('O15: el HUD compacto del Jueves muestra la unidad de puntos', () => {
+      const component = fixture.componentInstance as unknown as {
+        isCompact: { set(value: boolean): void };
+      };
+      component.isCompact.set(true);
+      const stateService = TestBed.inject(GameStateService);
+      stateService.setState({
+        ...engine.state,
+        thursdayModeUnlocked: true,
+        thursdayTime: 32400,
+        buenFindePoints: 250
+      });
+      fixture.detectChanges();
+
+      const text = ((fixture.nativeElement as HTMLElement).querySelector('.status-bar') as HTMLElement).textContent ?? '';
+      expect(text).toContain('250/1000 pts');
     });
 
     it('al terminar el Finde vuelve al reloj y puntos del Jueves', () => {

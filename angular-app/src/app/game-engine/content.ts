@@ -467,6 +467,13 @@ export const EMERGENCY_COST_FO = 20;
 export const BLESSING_DURATION_S = 600;           // 600 ticks de 1 s real = 10 min
 export const BLESSING_MAX_ACTIVE = 1;
 export const EMERGENCY_COOLDOWN_MS = 300000;      // 5 min
+// O19: la emergencia es un rescate, no un atajo. Base = 100 café + 1 min de CPS,
+// pero nunca más que el café que falta para el próximo jefe pendiente (mismo
+// espíritu que el offline). Si el jefe ya está disponible o no queda ninguno
+// (post-game), el tope es esta fracción del umbral actual.
+export const EMERGENCY_BASE_COFFEE = 100;
+export const EMERGENCY_CPS_WINDOW_S = 60;
+export const EMERGENCY_MAX_THRESHOLD_RATIO = 0.1;
 
 // ── Roguelike (design §3 y §6) ────────────────────────────────────────
 export const ROGUE_EVENTS = 5;
@@ -582,11 +589,12 @@ export const ROGUE_MESSAGES = {
   locked: '🎮 El roguelike se abre al llegar al nivel 3 de Finde (3 Jueves exitosos).',
   active: '🎮 Ya hay una partida en curso. Terminála o retirate con "endrun".',
   noRun: '🎮 No hay partida roguelike activa. Escribí "rogue" para empezar.',
-  cooldown: '⏳ La próxima partida está disponible en {segundos}s.',
+  cooldown: '⏳ La próxima partida está disponible en {cooldown}.',
   opening: [
     '🎮 PARTIDA ROGUELIKE #{n} — 5 eventos, 80 de Reserva.',
     'Cada evento tiene dos opciones: arriesgar (puede salir mal) o cubrirte (gasta Reserva).',
-    'Escribí "risk" para arriesgar o "safe" para cubrirte.'
+    'Escribí "risk" para arriesgar o "safe" para cubrirte.',
+    'Podés retirarte cuando quieras con "endrun" (sin recompensa y con espera de 10 min).'
   ],
   victory: [
     '🏁 PARTIDA GANADA: sobreviviste los 5 eventos con {rr} de Reserva y {pts} puntos.',

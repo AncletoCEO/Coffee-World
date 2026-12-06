@@ -385,10 +385,10 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['work'], label: 'trabajar', usage: 'trabajar (work)', text: 'Ganá café a mano (cada 5 s).' },
   { keys: ['donate'], label: 'donar', usage: 'donar (donate)', text: 'Doná 100 café por +25% de CPS durante 90 s.' },
   { keys: ['fight'], label: 'pelear', usage: 'pelear', text: 'Atacá al enemigo que tenés al lado.' },
-  { keys: ['jueves'], label: 'jueves', usage: 'jueves (thursday)', text: 'Activá o consultá el Feliz Jueves.', group: 'thursday' },
+  { keys: ['jueves'], label: 'jueves', usage: 'jueves (thursday)', text: 'Activá o consultá el Feliz Jueves.', helpText: 'Activá o consultá el Feliz Jueves. Acciones clave: "bendicion" (×2 CPS por 10 min), "emergencia" (café de rescate acotado) y "rogue" (roguelike al llegar al nivel 3 de Finde). El panel muestra reloj, puntos del Finde, Favor de Oficina y eventos activos.', group: 'thursday' },
   { keys: ['blessing'], label: 'bendicion', usage: 'bendicion (blessing)', text: 'Gastá 30 de Favor de Oficina en ×2 CPS por 10 min.', condition: '🔒 Bendición y emergencia — dentro del Feliz Jueves.', group: 'thursday' },
   { keys: ['emergency'], label: 'emergencia', usage: 'emergencia', text: 'Gastá 20 de Favor de Oficina en café inmediato (cada 5 min).', condition: '🔒 Bendición y emergencia — dentro del Feliz Jueves.', group: 'thursday' },
-  { keys: ['rogue'], label: 'roguelike', usage: 'roguelike (rogue)', text: 'Iniciá una partida de 5 eventos.', group: 'roguelike' },
+  { keys: ['rogue'], label: 'roguelike', usage: 'roguelike (rogue)', text: 'Iniciá una partida de 5 eventos.', helpText: '🎮 "rogue" inicia una run de 5 eventos con 80 de Reserva. Acciones clave: "risk" (arriesgar), "safe" (cubrirte gastando Reserva) y "endrun" (retirarte sin recompensa, con espera de 10 min).', group: 'roguelike' },
   { keys: ['risk'], label: 'arriesgar', usage: 'arriesgar (risk)', text: 'Resolvé el evento actual arriesgando Reserva.', group: 'roguelike' },
   { keys: ['safe'], label: 'cubrir', usage: 'cubrir (safe)', text: 'Resolvé el evento actual gastando Reserva.', group: 'roguelike' },
   { keys: ['endrun'], label: 'retirarse', usage: 'retirarse (endrun)', text: 'Abandoná la partida sin recompensa (cada 10 min).', group: 'roguelike' },
@@ -492,7 +492,7 @@ function status(state: GameState, now = Date.now()): CommandResult {
   const campaignComplete = isCampaignComplete(state);
   const actLine = campaignComplete
     ? `🏆 Post-game · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`
-    : `Acto ${act}: ${actByNumber(act).name} · Jefe ${progress}% · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`;
+    : `Acto ${act}: ${actByNumber(act).name} · Progreso al jefe: ${progress}% · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`;
   // Fase 3 O7: el estado comparte el objetivo por modo con el HUD. En Jueves,
   // Finde o post-game manda el próximo paso real, no el cierre de campaña.
   const showModeObjective = campaignComplete || isThursdayActive(state) || isFridayActive(state, now);
@@ -528,7 +528,7 @@ function status(state: GameState, now = Date.now()): CommandResult {
     lines.push(`☕ Donación activa: +25% CPS (${seconds}s restantes)`);
   }
   if (state.thursdayModeUnlocked) {
-    lines.push(`⏰ Jueves ${getThursdayClock(state)} | Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} | ${formatFridayLevel(state.fridayLevel)}`);
+    lines.push(`⏰ Jueves ${getThursdayClock(state)} | Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} pts | ${formatFridayLevel(state.fridayLevel)}`);
   }
   return { messages: lines };
 }
@@ -909,7 +909,8 @@ function credits(state: GameState): CommandResult {
       'Café: la Máquina Verde, el Sifón Japonés y 19 perros guardianes.',
       'Reparto: Damián (900% de aporte), Arganaraz (renuncia operística), Matías (CEO honorario), Lucía (sonrisa inquebrantable).',
       'Agradecimiento especial: a vos, que escribiste "work" cuatro mil veces.',
-      'El café es un viaje sin fin. Nos vemos el jueves.'
+      'El café es un viaje sin fin. Nos vemos el jueves.',
+      'Seguís en el juego: escribí "estado" o "ayuda" cuando quieras volver.'
     ]
   };
 }

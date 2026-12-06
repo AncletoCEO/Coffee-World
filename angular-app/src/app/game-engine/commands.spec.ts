@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { CANONICAL_COMMANDS, COMMAND_ALIASES, runCommand } from './commands';
 import { createInitialState, deserializeState, GameState, serializeState } from './game-engine';
-import { BOSS_COUNTER_BASE, BOSS_COUNTER_PER_ACT, DEV_SECRET, DIALOGUES, INITIAL_BOSSES } from './content';
+import { BOSS_COUNTER_BASE, BOSS_COUNTER_PER_ACT, DEV_SECRET, DIALOGUES, INITIAL_BOSSES, ROGUELIKE_UNLOCK_FRIDAY_LEVEL } from './content';
 
 function ctx(devMode = false, hasSave?: () => boolean) {
   return { devMode, now: Date.now(), random: () => 1, hasSave };
@@ -499,7 +499,7 @@ describe('CLI commands (Fase 5)', () => {
     const now = 2000000;
     state.emergencyCooldownUntil = now + 240000;
     const out = runCommand(state, 'emergency', { devMode: false, now, random: () => 1 });
-    expect(out.messages).toEqual(['⏳ El café de emergencia está en enfriamiento: 240s.']);
+    expect(out.messages).toEqual(['⏳ El café de emergencia está en enfriamiento: 04:00.']);
     expect(state.favorOficina).toBe(40);
   });
 });
@@ -672,7 +672,7 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
     ]);
   });
 
-  it('credits imprime las 7 líneas literales de §4.3', () => {
+  it('credits imprime las líneas literales de §4.3 más la vuelta al juego', () => {
     const state = createInitialState();
     state.totalCoffee = 100000;
     state.defeatedBosses = state.bosses.map(boss => boss.name);
@@ -683,7 +683,8 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
       'Café: la Máquina Verde, el Sifón Japonés y 19 perros guardianes.',
       'Reparto: Damián (900% de aporte), Arganaraz (renuncia operística), Matías (CEO honorario), Lucía (sonrisa inquebrantable).',
       'Agradecimiento especial: a vos, que escribiste "work" cuatro mil veces.',
-      'El café es un viaje sin fin. Nos vemos el jueves.'
+      'El café es un viaje sin fin. Nos vemos el jueves.',
+      'Seguís en el juego: escribí "estado" o "ayuda" cuando quieras volver.'
     ]);
     expect(runCommand(state, 'creditos', fixed()).messages).toEqual(runCommand(state, 'credits', fixed()).messages);
   });
@@ -1037,7 +1038,7 @@ describe('Iteración 2 Playtest: HUD, historia y pelear', () => {
     const state = createInitialState();
     state.totalCoffee = 1500;
     const text = runCommand(state, 'status', ctx()).messages.join('\n');
-    expect(text).toContain('Jefe 50%');
+    expect(text).toContain('Progreso al jefe: 50%');
   });
 
   it('status muestra CPS efectivo y la donación activa', () => {
@@ -1114,5 +1115,58 @@ describe('Iteración 2 Design: CPS exacto en status', () => {
     state.donateEndTime = 60000;
     const text = runCommand(state, 'status', { ...ctx(), now: 30000 }).messages.join('\n');
     expect(text).toContain('CPS efectivo: 8,75 (base 7, Donación ×1,25)');
+  });
+});
+
+describe('Fase 4: pulido O21 (roguelike, cooldowns y créditos)', () => {
+  const fixed = () => ({ devMode: false, now: 1000000, random: () => 1 });
+
+  it('O21: la ayuda del roguelike y la apertura muestran endrun', () => {
+    const state = createInitialState();
+    state.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
+    const help = runCommand(state, 'ayuda rogue', fixed()).messages.join('\n');
+    expect(help).toContain('"risk"');
+    expect(help).toContain('"safe"');
+    expect(help).toContain('"endrun"');
+
+    const opening = runCommand(state, 'rogue', fixed()).messages.join('\n');
+    expect(opening).toContain('endrun');
+  });
+
+  it('O21: la ayuda del jueves lista las acciones clave', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    const text = runCommand(state, 'ayuda jueves', fixed()).messages.join('\n');
+    expect(text).toContain('bendicion');
+    expect(text).toContain('emergencia');
+    expect(text).toContain('rogue');
+  });
+
+  it('O21: el cooldown del roguelike se muestra en mm:ss', () => {
+    const state = createInitialState();
+    state.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
+    state.roguelikeCooldownUntil = 1000000 + 125000;
+    const out = runCommand(state, 'rogue', fixed()).messages.join('\n');
+    expect(out).toContain('disponible en 02:05');
+  });
+
+  it('O21: el cooldown de emergencia se muestra en mm:ss', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.favorOficina = 40;
+    state.emergencyCooldownUntil = 1000000 + 125000;
+    const out = runCommand(state, 'emergency', fixed()).messages.join('\n');
+    expect(out).toContain('enfriamiento: 02:05');
+  });
+
+  it('O21: tras los créditos se puede seguir jugando', () => {
+    const state = createInitialState();
+    state.totalCoffee = 100000;
+    state.defeatedBosses = state.bosses.map(boss => boss.name);
+    const credits = runCommand(state, 'credits', fixed()).messages;
+    expect(credits[credits.length - 1]).toContain('volver');
+    const after = runCommand(state, 'estado', fixed());
+    expect(after.messages.join('\n')).toContain('Café disponible');
   });
 });

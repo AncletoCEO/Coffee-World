@@ -69,8 +69,11 @@ import {
   DIALOGUES,
   bossDisplayName,
   DONATE_DURATION_MS,
+  EMERGENCY_BASE_COFFEE,
   EMERGENCY_COOLDOWN_MS,
   EMERGENCY_COST_FO,
+  EMERGENCY_CPS_WINDOW_S,
+  EMERGENCY_MAX_THRESHOLD_RATIO,
   FO_MAX,
   FO_PER_CURSE,
   FO_PER_FRIDAY,
@@ -622,7 +625,7 @@ describe('Feliz Jueves (Fase 2)', () => {
     expect(state.emergencyCooldownUntil).toBe(now + EMERGENCY_COOLDOWN_MS);
     const cooling = emergencyCoffee(state, now + 60000);
     expect(cooling.ok).toBe(false);
-    expect(cooling.messages).toEqual(['⏳ El café de emergencia está en enfriamiento: 240s.']);
+    expect(cooling.messages).toEqual(['⏳ El café de emergencia está en enfriamiento: 04:00.']);
     expect(emergencyCoffee(state, now + EMERGENCY_COOLDOWN_MS).ok).toBe(true);
   });
 
@@ -660,9 +663,65 @@ describe('Feliz Jueves (Fase 2)', () => {
     state.favorOficina = EMERGENCY_COST_FO;
     state.cps = 5;
     expect(emergencyCoffee(state, 1000).ok).toBe(true);
-    expect(state.coffee).toBe(100 + 5 * 60);
+    const cap = Math.floor(INITIAL_BOSSES[0].spawnAt * EMERGENCY_MAX_THRESHOLD_RATIO);
+    expect(state.coffee).toBe(cap);
     expect(state.totalCoffee).toBe(0);
     expect(state.favorOficina).toBe(0);
+  });
+
+  it('O19: a CPS bajo la emergencia entrega la base y no toca totalCoffee', () => {
+    const state = activeThursday();
+    state.favorOficina = EMERGENCY_COST_FO;
+    state.cps = 1;
+    const result = emergencyCoffee(state, 1000);
+    const base = EMERGENCY_BASE_COFFEE + 1 * EMERGENCY_CPS_WINDOW_S;
+    expect(result.messages.join(' ')).toContain(`+${base} café`);
+    expect(result.messages.join(' ')).not.toContain('tope de rescate');
+    expect(state.coffee).toBe(base);
+    expect(state.totalCoffee).toBe(0);
+  });
+
+  it('O19: nunca entrega más que el café que falta para el próximo jefe', () => {
+    const state = activeThursday();
+    state.favorOficina = EMERGENCY_COST_FO;
+    state.totalCoffee = 2900; // faltan 100 para Damián (spawnAt 3000)
+    state.cps = 1000;         // la base daría 60.100
+    const result = emergencyCoffee(state, 1000);
+    expect(state.coffee).toBe(100);
+    expect(state.totalCoffee).toBe(2900);
+    expect(result.messages.join(' ')).toContain('+100 café (tope de rescate)');
+  });
+
+  it('O19: con el jefe todavía lejos el tope es la fracción del umbral', () => {
+    const state = activeThursday();
+    state.favorOficina = EMERGENCY_COST_FO;
+    state.totalCoffee = 0;
+    state.cps = 1000; // base 60.100, muy por encima del tope
+    const cap = Math.floor(INITIAL_BOSSES[0].spawnAt * EMERGENCY_MAX_THRESHOLD_RATIO);
+    expect(emergencyCoffee(state, 1000).ok).toBe(true);
+    expect(state.coffee).toBe(cap);
+    expect(state.totalCoffee).toBe(0);
+  });
+
+  it('O19: si el jefe ya está disponible el tope es una fracción del umbral', () => {
+    const state = activeThursday();
+    state.favorOficina = EMERGENCY_COST_FO;
+    state.totalCoffee = INITIAL_BOSSES[0].spawnAt; // Damián ya disponible
+    state.cps = 1000;
+    const cap = Math.floor(INITIAL_BOSSES[0].spawnAt * EMERGENCY_MAX_THRESHOLD_RATIO);
+    expect(emergencyCoffee(state, 1000).ok).toBe(true);
+    expect(state.coffee).toBe(cap);
+  });
+
+  it('O19: en post-game el tope usa el cierre del acto y evita saltos enormes', () => {
+    const state = activeThursday();
+    state.defeatedBosses = INITIAL_BOSSES.map(boss => boss.name);
+    state.totalCoffee = 100000;
+    state.favorOficina = EMERGENCY_COST_FO;
+    state.cps = 1_000_000;
+    const cap = Math.floor(getActRange(6).end * EMERGENCY_MAX_THRESHOLD_RATIO);
+    expect(emergencyCoffee(state, 1000).ok).toBe(true);
+    expect(state.coffee).toBe(cap);
   });
 
   it('bendición y emergencia exigen jueves activo y FO suficiente', () => {
@@ -898,6 +957,20 @@ describe('Roguelike (design §3)', () => {
     expect(unlocked.roguelikeModeActive).toBe(true);
   });
 
+  it('O21: safe solo recupera Reserva en Oportunidad de Boost (revisado, intencional §3.2)', () => {
+    // Revisión O21: el diseño §3.2 define que "Cobrar el favor" recupera +10 RR.
+    // El resto de las opciones `safe` siempre gastan Reserva, así que no hay cura
+    // oculta: queda documentado y cubierto por test.
+    const recoveries = ROGUE_EVENT_DEFS
+      .filter(event => (event.safe.outcome?.reserve ?? 0) > 0)
+      .map(event => ({ name: event.name, reserve: event.safe.outcome?.reserve }));
+    expect(recoveries).toEqual([{ name: 'Oportunidad de Boost', reserve: 10 }]);
+    for (const event of ROGUE_EVENT_DEFS) {
+      if (event.name === 'Oportunidad de Boost') continue;
+      expect(event.safe.outcome?.reserve ?? 0).toBeLessThanOrEqual(0);
+    }
+  });
+
   it('camino seguro completo: victoria con Reserva 20 y +2% CPS', () => {
     const state = createInitialState();
     state.fridayLevel = ROGUELIKE_UNLOCK_FRIDAY_LEVEL;
@@ -977,7 +1050,7 @@ describe('Roguelike (design §3)', () => {
 
     const blocked = enterRoguelikeMode(state, now + 1);
     expect(blocked.ok).toBe(false);
-    expect(blocked.messages).toEqual(['⏳ La próxima partida está disponible en 600s.']);
+    expect(blocked.messages).toEqual(['⏳ La próxima partida está disponible en 10:00.']);
 
     expect(enterRoguelikeMode(state, now + ROGUE_RETIRE_COOLDOWN_MS).ok).toBe(true);
   });
@@ -1637,6 +1710,30 @@ describe('Progreso offline (O2 final)', () => {
     expect(state.coffee).toBe(0);
     expect(state.lastSeen).toBeNull();
   });
+
+  it('O13: si la ausencia arrancó durante el Finde no acredita café ni extiende el temporizador', () => {
+    const state = savedState(10, 100000);
+    defeat(state, INITIAL_BOSSES.length);
+    state.fridayUnlocked = true;
+    state.fridayEndTime = lastSeen + 5 * 60 * 1000;
+    const endBefore = state.fridayEndTime;
+    const messages = applyOfflineProgress(state, lastSeen + 10 * 3600 * 1000);
+
+    expect(state.coffee).toBe(0);
+    expect(state.totalCoffee).toBe(100000);
+    expect(state.fridayEndTime).toBe(endBefore); // el Finde no gana tiempo por la ausencia
+    expect(state.lastSeen).toBe(lastSeen + 10 * 3600 * 1000);
+    expect(messages.join(' ')).toContain('Estabas en el Buen Finde');
+    expect(messages.join(' ')).toContain('no hay crédito offline');
+  });
+
+  it('O13: sin Finde la misma ausencia sí acredita café (control)', () => {
+    const state = savedState(10, 100000);
+    defeat(state, INITIAL_BOSSES.length);
+    const messages = applyOfflineProgress(state, lastSeen + 60 * 60 * 1000);
+    expect(state.coffee).toBe(18000);
+    expect(messages.join(' ')).not.toContain('Buen Finde');
+  });
 });
 
 describe('Catch-up por suspensión (O1)', () => {
@@ -1670,6 +1767,21 @@ describe('Catch-up por suspensión (O1)', () => {
     applySuspendedCredit(state, 3 * 24 * 3600 * 1000, now);
     expect(state.coffee).toBe(3000);
     expect(getPendingBoss(state)?.name).toBe('Damián Rebelde');
+  });
+
+  it('O13: no acredita si la suspensión arrancó con el Finde activo', () => {
+    const state = createInitialState();
+    state.cps = 10;
+    state.totalCoffee = 3000;
+    state.fridayUnlocked = true;
+    state.fridayEndTime = now + 5 * 60 * 1000;
+    const endBefore = state.fridayEndTime;
+    const messages = applySuspendedCredit(state, 60_000, now);
+    expect(state.coffee).toBe(0);
+    expect(state.totalCoffee).toBe(3000);
+    expect(state.lastSeen).toBe(now);
+    expect(state.fridayEndTime).toBe(endBefore);
+    expect(messages.join(' ')).toContain('no hay crédito offline');
   });
 });
 
