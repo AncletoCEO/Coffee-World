@@ -247,9 +247,9 @@ describe('CLI commands (Fase 5)', () => {
     expect(text).toContain('Sobreviví las maldiciones');
     expect(text).toContain('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m)');
     expect(text).toContain('Buen Finde: 0/1000 puntos | Nivel 0');
-    expect(text).toContain('Favor de Oficina: 20/200');
+    expect(text).toContain('Favor de Oficina: 20/200 — se gana +10 por maldición superada, +15 al cerrar el jueves y +25 extra si llegás al Finde.');
     expect(text).toContain('Eventos activos:');
-    expect(text).toContain('• Mail del Jefe (×2 cooldown de correo) — quedan 3 min 0 s');
+    expect(text).toContain('• Mail del Jefe (×2 cooldown de correo) — quedan 3 min 0 s · al terminar: +90 pts +10 FO');
     expect(text).not.toContain('Ninguno. Aprovechá para producir.');
     expect(text).toContain('📧 Mail del Jefe: cooldown de correo ×2 por 3 min.');
     expect(text).toContain('Próximo hito: nivel 1 con 1000 puntos.');

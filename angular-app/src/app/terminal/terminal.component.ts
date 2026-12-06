@@ -18,12 +18,14 @@ import {
   getCurrentAct,
   getPlayerMaxHealth,
   getRequiredFridayPoints,
-  getThursdayClock
+  getThursdayClock,
+  type GameState
 } from '../game-engine/game-engine';
 import {
   DONATE_CPS_BONUS,
   FIGHT_COOLDOWN_BOSS_MS,
   FIGHT_COOLDOWN_MONSTER_MS,
+  FO_MAX,
   WORK_COOLDOWN_MS,
   actByNumber
 } from '../game-engine/content';
@@ -92,7 +94,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
         lines.push(`☕ Donación activa: +25% CPS (${donateRemaining}s restantes)`);
       }
       if (state.thursdayModeUnlocked) {
-        lines.push(`⏰ ${getThursdayClock(state)} · ${state.buenFindePoints}/${getRequiredFridayPoints(state)}`);
+        lines.push(this.thursdayHudLine(state, now));
       }
       return lines;
     }
@@ -107,10 +109,27 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
       lines.push(`☕ Donación activa: +25% CPS (${donateRemaining}s restantes)`);
     }
     if (state.thursdayModeUnlocked) {
-      lines.push(`⏰ Jueves ${getThursdayClock(state)} · Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)}`);
+      lines.push(this.thursdayHudLine(state, now));
     }
     return lines;
   });
+
+  // D-P0-3: durante el Finde la línea del Jueves se REEMPLAZA por el temporizador
+  // del Finde (no se suma). Al terminar vuelve al reloj/puntos del Jueves.
+  private thursdayHudLine(state: GameState, now: number): string {
+    if (state.fridayUnlocked) {
+      const remaining = Math.max(0, Math.ceil((state.fridayEndTime - now) / 1000));
+      const minutes = String(Math.floor(remaining / 60)).padStart(2, '0');
+      const seconds = String(remaining % 60).padStart(2, '0');
+      return this.isCompact()
+        ? `🍹 Finde ×3 · ${minutes}:${seconds}`
+        : `🍹 BUEN FINDE · CPS ×3 · quedan ${minutes}:${seconds}`;
+    }
+    const clock = getThursdayClock(state);
+    return this.isCompact()
+      ? `⏰ ${clock} · ${state.buenFindePoints}/${getRequiredFridayPoints(state)}`
+      : `⏰ Jueves ${clock} · Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)}`;
+  }
 
   protected readonly objective = computed(() => buildObjective(this.engine.state));
   protected readonly objectiveLabel = computed(() =>
@@ -127,14 +146,14 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.engine.log().slice(-VISIBLE_LOG_LIMIT)
   );
 
-  // A11Y-01: la región viva anuncia solo la salida, nunca el eco `>` del comando.
-  protected readonly lastLine = computed(() => {
-    const lines = this.visibleLines();
-    for (let index = lines.length - 1; index >= 0; index--) {
-      if (!lines[index].startsWith('>')) return lines[index];
-    }
-    return '';
-  });
+  // A11Y-01 / B1: la región viva anuncia la salida completa de varios renglones
+  // (rogue, créditos, panel del Jueves), nunca el eco `>` del comando.
+  private announcementFor(added: readonly string[]): string {
+    return added
+      .filter(line => !line.startsWith('>'))
+      .join('\n')
+      .trim();
+  }
 
   // UX-06 / CD-02/03/07/08: indicadores vivos junto al prompt.
   protected readonly cooldownHints = computed(() => {
@@ -192,6 +211,9 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
 
   // A11Y: una sola región polite; solo cambios significativos (paso/acto/vida baja).
   protected readonly liveMessage = signal('');
+  // B2: el HUD del Jueves (reloj/puntos/FO) se anuncia cuando cambia.
+  protected readonly thursdayHudMessage = signal('');
+  private lastThursdayHud = '';
   // Hitos de CPS: toast no modal ~3s + flash del CPS ~800ms.
   protected readonly toast = signal<string | null>(null);
   protected readonly cpsFlash = signal(false);
@@ -214,6 +236,23 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.lastStatusKey = key;
     const low = this.lowHealth() ? ' · ⚠️ Vida baja: salí/curate' : '';
     this.liveMessage.set(`${this.stableObjective()}${low}`);
+  }
+
+  // B2: anuncia el HUD del Jueves solo cuando el texto cambia. Incluye el FO
+  // aunque viva en el panel, porque forma parte del estado del Jueves.
+  private refreshThursdayHud(): void {
+    const state = this.engine.state;
+    if (!state.thursdayModeUnlocked) {
+      if (this.lastThursdayHud !== '') {
+        this.lastThursdayHud = '';
+        this.thursdayHudMessage.set('');
+      }
+      return;
+    }
+    const message = `${this.thursdayHudLine(state, Date.now())} · Favor de Oficina: ${state.favorOficina}/${FO_MAX}`;
+    if (message === this.lastThursdayHud) return;
+    this.lastThursdayHud = message;
+    this.thursdayHudMessage.set(message);
   }
 
   protected readonly lowHealth = computed(() => {
@@ -240,11 +279,12 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     effect(() => {
       const lines = this.engine.log();
       if (lines.length !== this.lastLogLength) {
-        const grew = lines.length > this.lastLogLength;
+        const previous = this.lastLogLength;
+        const grew = lines.length > previous;
         this.lastLogLength = lines.length;
         if (grew) {
-          const line = this.lastLine();
-          if (line) this.liveMessage.set(line);
+          const announcement = this.announcementFor(lines.slice(previous));
+          if (announcement) this.liveMessage.set(announcement);
         }
       }
       if (this.isPinned) this.scrollToBottom();
@@ -253,6 +293,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
       const announcement = this.suggestionAnnouncement();
       if (announcement) this.liveMessage.set(announcement);
     });
+    effect(() => this.refreshThursdayHud());
     effect(() => {
       const message = this.engine.milestone();
       if (!message) return;
