@@ -698,15 +698,12 @@ function formatThousands(value: number): string {
 }
 
 function offlineMessage(credit: OfflineCredit, intro: string): string {
-  const lines: string[] = [];
   if (credit.cappedByBoss) {
-    lines.push(`${intro} +${formatThousands(credit.coffee)} café: el tope es lo que faltaba para el próximo jefe pendiente, así que no se acreditó más.`);
-    if (credit.cappedByTime) lines.push(`También aplicó el tope de tiempo de ${OFFLINE_RULES.maxHours} h.`);
-  } else {
-    lines.push(`${intro} +${formatThousands(credit.coffee)} café.`);
-    if (credit.cappedByTime) lines.push(`Se aplicó el tope de ${OFFLINE_RULES.maxHours} h.`);
+    const timeCap = credit.cappedByTime ? ` También aplicó el tope de tiempo de ${OFFLINE_RULES.maxHours} h.` : '';
+    return `${intro} +${formatThousands(credit.coffee)} café. El tope es el café que faltaba para el próximo jefe pendiente, así que no se acreditó más.${timeCap}`;
   }
-  return lines.join(' ');
+  const timeCap = credit.cappedByTime ? ` Se aplicó el tope de ${OFFLINE_RULES.maxHours} h.` : '';
+  return `${intro} +${formatThousands(credit.coffee)} café.${timeCap}`;
 }
 
 function formatOfflineCps(value: number): string {
@@ -1774,6 +1771,16 @@ export function serializeState(state: GameState): string {
   return JSON.stringify(state);
 }
 
+// O26 round-trip: si el save ya trae un spawnAt legacy migrado (p. ej. 2.400),
+// se conserva; cualquier otro valor se re-deriva de INITIAL_BOSSES.
+function savedBossSpawnAt(savedBoss: Boss, base: Boss): number {
+  const savedSpawnAt = typeof savedBoss.spawnAt === 'number' && Number.isFinite(savedBoss.spawnAt)
+    ? savedBoss.spawnAt
+    : base.spawnAt;
+  const legacy = LEGACY_BOSS_SPAWN_AT[base.name];
+  return legacy !== undefined && savedSpawnAt === legacy ? legacy : base.spawnAt;
+}
+
 export function deserializeState(jsonString: string): GameState {
   let parsed: unknown;
   try {
@@ -1802,7 +1809,9 @@ export function deserializeState(jsonString: string): GameState {
     // desconocidos no puede acortar la campaña.
     bosses: defaults.bosses.map(base => {
       const savedBoss = savedBosses.find(candidate => candidate?.name === base.name);
-      return savedBoss ? { ...base, health: savedBoss.health } : { ...base };
+      return savedBoss
+        ? { ...base, health: savedBoss.health, spawnAt: savedBossSpawnAt(savedBoss, base) }
+        : { ...base };
     }),
     activeThursdayEvents: Array.isArray(saved.activeThursdayEvents) ? saved.activeThursdayEvents : [],
     thursdayStats: isPlainObject(saved.thursdayStats) ? (saved.thursdayStats as unknown as ThursdayStats) : defaults.thursdayStats,
@@ -1825,6 +1834,7 @@ export function deserializeState(jsonString: string): GameState {
     if (!base) return saved;
     return {
       ...base,
+      spawnAt: savedBossSpawnAt(saved, base),
       health: Math.min(Math.max(normalizeInteger(saved.health, base.maxHealth), 0), base.maxHealth)
     };
   });

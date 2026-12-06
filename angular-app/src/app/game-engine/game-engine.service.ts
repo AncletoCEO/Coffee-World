@@ -23,6 +23,7 @@ import { SaveLoadService } from '../save-load.service';
 
 type LoadStatus = 'none' | 'loaded' | 'corrupt';
 type SaveSlot = 'auto' | 'checkpoint';
+type LoadMode = 'newest' | SaveSlot;
 
 @Injectable({
   providedIn: 'root'
@@ -106,7 +107,7 @@ export class GameEngineService implements OnDestroy {
     private readonly saveLoadService: SaveLoadService,
     private readonly gameStateService: GameStateService
   ) {
-    const loadStatus = this.loadState(false);
+    const loadStatus = this.loadState('newest', false);
     this.lastTickAt = Date.now();
     this.ensureTabLock(this.lastTickAt);
     const milestoneMessages = checkCpsMilestones(this.state);
@@ -179,7 +180,7 @@ export class GameEngineService implements OnDestroy {
     if (result.reset) {
       this.reset();
     } else {
-      if (result.load) loadStatus = this.loadState(true);
+      if (result.load) loadStatus = this.loadState(result.loadSlot ?? 'newest', true);
       if (result.checkpoint) {
         this.lastSaveSucceeded = this.saveCheckpoint();
       } else if (result.save) {
@@ -431,7 +432,7 @@ export class GameEngineService implements OnDestroy {
     }
   }
 
-  private loadState(preferCheckpoint = false): LoadStatus {
+  private loadState(mode: LoadMode = 'newest', explicit = false): LoadStatus {
     this.pendingLoadMessages = [];
     this.lastLoadSource = null;
     const auto = this.saveLoadService.load();
@@ -456,20 +457,25 @@ export class GameEngineService implements OnDestroy {
     }
 
     if (valid.length) {
-      // O9/3: nunca hacer rollback silencioso; se carga el más reciente por
-      // timestamp. En empate explícito se respeta el slot pedido.
-      let chosen = valid[0];
-      for (const candidate of valid.slice(1)) {
-        if (candidate.savedAt > chosen.savedAt) chosen = candidate;
-        else if (candidate.savedAt === chosen.savedAt) {
-          if (preferCheckpoint && candidate.slot === 'checkpoint') chosen = candidate;
-          if (!preferCheckpoint && candidate.slot === 'auto') chosen = candidate;
+      // O9/3: nunca hacer rollback silencioso. `cargar` sin argumento usa el
+      // más reciente; `cargar auto/checkpoint` fuerza el slot si es válido.
+      let chosen = mode === 'newest' ? undefined : valid.find(candidate => candidate.slot === mode);
+      if (!chosen) {
+        if (mode !== 'newest') {
+          this.pendingLoadMessages.push(
+            `⚠️ No encontré un ${mode === 'checkpoint' ? 'checkpoint' : 'autoguardado'} válido; cargué el guardado más reciente.`
+          );
+        }
+        chosen = valid[0];
+        for (const candidate of valid.slice(1)) {
+          if (candidate.savedAt > chosen.savedAt) chosen = candidate;
+          else if (candidate.savedAt === chosen.savedAt && candidate.slot === 'auto') chosen = candidate;
         }
       }
       this.gameStateService.setState(chosen.state);
       // Una carga explícita no debe volver a cobrar offline si la pestaña se
       // recarga antes del próximo autosave.
-      if (preferCheckpoint) this.state.lastSeen = Date.now();
+      if (explicit) this.state.lastSeen = Date.now();
       this.lastTickAt = Date.now();
       this.lastLoadSource = chosen.slot;
       if (corrupt.length) {
@@ -570,20 +576,20 @@ export class GameEngineService implements OnDestroy {
   // Recarga el autosave más nuevo (o el checkpoint si el autosave no sirve)
   // antes de permitir que esta pestaña vuelva a escribir.
   private takeOverLock(): boolean {
-    const status = this.loadState(false);
+    const status = this.loadState('newest', false);
     this.takeoverHappened = true;
     if (this.pendingLoadMessages.length) {
       this.pushLog(this.pendingLoadMessages);
       this.pendingLoadMessages = [];
     }
     if (status !== 'loaded' && status !== 'none') {
-      this.pushLog(['⚠️ No pude retomar el guardado porque el save está dañado. Recargá esta pestaña para empezar de cero.']);
+      this.pushLog(['⚠️ No pude retomar el guardado porque la partida está dañada. Recargá esta pestaña para empezar de cero.']);
       return false;
     }
     this.syncNarrationTrackers();
     this.pushLog([
       status === 'loaded'
-        ? '🔄 Recargué el último save para continuar sin pisar progreso.'
+        ? '🔄 Recargué el último guardado para continuar sin pisar progreso.'
         : '🔄 Recuperé el control del guardado.'
     ]);
     return true;

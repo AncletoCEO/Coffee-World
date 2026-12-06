@@ -78,6 +78,8 @@ export interface CommandResult {
   // O9: `guardar` escribe el slot dedicado de checkpoint, no el autosave.
   checkpoint?: boolean;
   load?: boolean;
+  // O9/2: `cargar auto|checkpoint` fuerza un slot; sin target se usa el más reciente.
+  loadSlot?: 'auto' | 'checkpoint';
   reset?: boolean;
   // `clear`/`limpiar`: la terminal vacía el scrollback cuando llega en true.
   clearLog?: boolean;
@@ -175,6 +177,13 @@ function resolveCommand(input: string): ResolvedCommand {
   return { command: COMMAND_ALIASES[head] ?? head, target: rest };
 }
 
+function resolveLoadSlot(target: string): 'auto' | 'checkpoint' | undefined {
+  if (!target) return undefined;
+  if (target === 'checkpoint') return 'checkpoint';
+  if (target === 'auto' || target === 'autosave' || target === 'autoguardado') return 'auto';
+  return undefined;
+}
+
 function isAchievementsTarget(target: string): boolean {
   return target === 'achievements' || target === 'logros';
 }
@@ -198,7 +207,7 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     return {
       messages: [imported
         ? '📥 Partida importada y guardada.'
-        : '❌ No pude importar: el save no es válido o no se pudo guardar (¿otra pestaña tiene el guardado?).']
+        : '❌ No pude importar: el guardado no es válido o no se pudo guardar (¿otra pestaña tiene el guardado?).']
     };
   }
 
@@ -229,16 +238,21 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     // `save` se mantiene por compatibilidad de la API del comando; el servicio
     // prioriza `checkpoint` para escribir el slot dedicado (O9).
     case 'save': return { messages: ['💾 Checkpoint guardado. El autoguardado sigue activo.'], save: true, checkpoint: true };
-    case 'load':
+    case 'load': {
+      const loadSlot = resolveLoadSlot(target);
+      if (target && !loadSlot) {
+        return { messages: [`❓ No conozco el guardado "${target}". Usá "cargar", "cargar auto" o "cargar checkpoint".`] };
+      }
       if (ctx.hasSave && !ctx.hasSave()) {
         return { messages: ['💾 Todavía no hay ningún guardado. El juego guarda solo cada 15 segundos.'] };
       }
-      // El banner lo arma el servicio después de cargar, para mostrar el save y no el estado previo.
-      return { messages: [], load: true };
+      // El banner lo arma el servicio después de cargar, para mostrar el guardado y no el estado previo.
+      return { messages: [], load: true, ...(loadSlot ? { loadSlot } : {}) };
+    }
     case 'exportar':
       return { messages: [serializeState(state), '📤 Copiá el JSON y recuperalo con "importar <json>".'] };
     case 'importar':
-      return { messages: ['📥 Falta el save. Usá "importar <json>" con el JSON exportado.'] };
+      return { messages: ['📥 Falta el guardado. Usá "importar <json>" con el JSON exportado.'] };
     case 'reset': return reset(target);
     case 'story': return story(state, target);
     case 'explore': return explore(state, target);
@@ -346,8 +360,8 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['list achievements'], label: 'lista logros', usage: 'lista logros', text: 'Logros desbloqueados.' },
   { keys: ['story'], label: 'historia', usage: 'historia [N] (story)', text: 'Diálogos desbloqueados; "historia N" lee uno.' },
   { keys: ['boss'], label: 'jefe', usage: 'jefe (boss)', text: 'Jefe activo o el próximo, con su mazmorra.' },
-  { keys: ['save'], label: 'guardar', usage: 'guardar (save)', text: 'Guardá un checkpoint del punto actual.', helpText: '💾 "guardar" escribe un checkpoint aparte del autoguardado; "cargar" recupera ese checkpoint si existe (si no, el autoguardado). El juego también guarda solo cada 15 s, al ocultar la pestaña y al cerrarla.' },
-  { keys: ['load'], label: 'cargar', usage: 'cargar (load)', text: 'Recargá el checkpoint o el autoguardado.', helpText: '💾 "cargar" recupera el checkpoint de "guardar" si existe; si no, el autoguardado reciente. El autoguardado corre cada 15 s, al ocultar la pestaña y al cerrarla.' },
+  { keys: ['save'], label: 'guardar', usage: 'guardar (save)', text: 'Guardá un checkpoint del punto actual.', helpText: '💾 "guardar" escribe un checkpoint aparte del autoguardado. "cargar" usa el más reciente entre ambos; "cargar auto" y "cargar checkpoint" fuerzan uno. El juego también guarda solo cada 15 s, al ocultar la pestaña y al cerrarla.' },
+  { keys: ['load'], label: 'cargar', usage: 'cargar [auto|checkpoint] (load)', text: 'Recargá el guardado más reciente.', helpText: '💾 "cargar" recupera el guardado más reciente entre autoguardado y checkpoint; "cargar auto" o "cargar checkpoint" fuerzan uno. El autoguardado corre cada 15 s, al ocultar la pestaña y al cerrarla.' },
   { keys: ['reset'], label: 'reiniciar', usage: 'reiniciar (reset)', text: 'Borrá la partida y empezar de cero. Pide confirmación.' },
   { keys: ['clear'], label: 'limpiar', usage: 'limpiar (clear)', text: 'Limpiá la pantalla. No borra la partida.' },
   { keys: ['history'], label: 'historial', usage: 'historial (history)', text: 'Comandos usados, numerados.' },
@@ -369,8 +383,8 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['endrun'], label: 'retirarse', usage: 'retirarse (endrun)', text: 'Abandoná la partida sin recompensa (cada 10 min).', group: 'roguelike' },
   { keys: ['credits'], label: 'creditos', usage: 'creditos', text: 'Mirá los créditos al terminar la historia.', group: 'credits' },
   { keys: ['fixnan'], label: 'reparar', usage: 'reparar (fixnan)', text: 'Normalizá valores inválidos.' },
-  { keys: ['exportar'], label: 'exportar', usage: 'exportar (export)', text: 'Mostrá el save como JSON para copiarlo.' },
-  { keys: ['importar'], label: 'importar', usage: 'importar <json> (import)', text: 'Cargá un save exportado.' }
+  { keys: ['exportar'], label: 'exportar', usage: 'exportar (export)', text: 'Mostrá el guardado como JSON para copiarlo.' },
+  { keys: ['importar'], label: 'importar', usage: 'importar <json> (import)', text: 'Cargá un guardado exportado.' }
 ];
 
 

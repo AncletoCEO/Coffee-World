@@ -403,7 +403,7 @@ try {
       ['creditos', "ANCLETO'S COFFEE WORLD"],
       ['lista logros', 'Leyenda Cafetera'],
       ['guardar', 'Checkpoint guardado'],
-      ['cargar', 'Checkpoint recargado'],
+      ['cargar', 'recargado'],
       ['historial', 'ayuda'],
       ['reiniciar', 'reiniciar confirmar'],
     ];

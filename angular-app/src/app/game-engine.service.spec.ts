@@ -482,7 +482,7 @@ describe('GameEngineService — O10 multipestaña', () => {
     owner.stop();
     follower.tick(Date.now());
     expect(follower.state.coffee).toBe(ownerCoffee);
-    expect(follower.log().join('\n')).toContain('Recargué el último save');
+    expect(follower.log().join('\n')).toContain('Recargué el último guardado');
 
     // Ya puede escribir, y escribe el estado recargado (no el viejo).
     follower.execute('mail');
@@ -674,6 +674,38 @@ describe('GameEngineService — O9/3 cargar el más reciente', () => {
     const loaded = engine.execute('load');
     expect(engine.state.coffee).toBe(222);
     expect(loaded.join('\n')).toContain('Checkpoint recargado');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('cargar checkpoint fuerza el checkpoint aunque el autosave sea más nuevo', () => {
+    localStorage.clear();
+    const now = Date.now();
+    localStorage.setItem('coffee-world-state', savedWith(111, now - 5000));
+    localStorage.setItem('coffee-world-checkpoint', savedWith(222, now - 10_000));
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const loaded = engine.execute('cargar checkpoint');
+    expect(engine.state.coffee).toBe(222);
+    expect(loaded.join('\n')).toContain('Checkpoint recargado');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('cargar auto fuerza el autosave aunque el checkpoint sea más nuevo', () => {
+    localStorage.clear();
+    const now = Date.now();
+    localStorage.setItem('coffee-world-state', savedWith(111, now - 10_000));
+    localStorage.setItem('coffee-world-checkpoint', savedWith(222, now - 5000));
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const loaded = engine.execute('cargar auto');
+    expect(engine.state.coffee).toBe(111);
+    expect(loaded.join('\n')).toContain('Autoguardado recargado');
     engine.stop();
     localStorage.clear();
   });

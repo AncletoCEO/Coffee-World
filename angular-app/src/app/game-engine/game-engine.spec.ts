@@ -1530,7 +1530,7 @@ describe('Progreso offline (O2)', () => {
     expect(getPendingBoss(state)?.name).toBe('Damián Rebelde');
     expect(messages[0]).toContain('+3.000 café');
     expect(messages[0]).not.toContain('50% del CPS)');
-    expect(messages[0]).toContain('el tope es lo que faltaba para el próximo jefe pendiente');
+    expect(messages[0]).toContain('El tope es el café que faltaba para el próximo jefe pendiente');
     // El mismo número no se repite como crédito y como faltante.
     expect(messages[0].match(/3\.000/g)?.length).toBe(1);
   });
@@ -2413,6 +2413,22 @@ describe('O26: migración de spawnAt legacy', () => {
     expect(state.bosses[0].spawnAt).toBe(2400);
     expect(isBossAvailable(state, state.bosses[0])).toBe(true);
     expect(getPendingBoss(state)?.name).toBe('Damián Rebelde');
+  });
+
+  it('el spawnAt migrado sobrevive a guardar y cargar (round-trip)', () => {
+    const legacy = JSON.stringify({
+      saveVersion: 7,
+      totalCoffee: 2500,
+      defeatedBosses: [],
+      bosses: INITIAL_BOSSES
+    });
+    const migrated = deserializeState(legacy);
+    expect(migrated.bosses[0].spawnAt).toBe(2400);
+
+    const restored = deserializeState(serializeState(migrated));
+    expect(restored.saveVersion).toBe(SAVE_VERSION);
+    expect(restored.bosses[0].spawnAt).toBe(2400);
+    expect(getPendingBoss(restored)?.name).toBe('Damián Rebelde');
   });
 
   it('un save v8 en la banda 2.400-2.999 conserva el gate de 3.000', () => {

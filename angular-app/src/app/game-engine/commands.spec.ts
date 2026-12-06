@@ -301,6 +301,20 @@ describe('CLI commands (Fase 5)', () => {
     expect(out.messages).toEqual([]);
   });
 
+  it('cargar auto y cargar checkpoint piden el slot explícito', () => {
+    const auto = runCommand(createInitialState(), 'cargar auto', ctx(false, () => true));
+    expect(auto.load).toBe(true);
+    expect(auto.loadSlot).toBe('auto');
+
+    const checkpoint = runCommand(createInitialState(), 'cargar checkpoint', ctx(false, () => true));
+    expect(checkpoint.load).toBe(true);
+    expect(checkpoint.loadSlot).toBe('checkpoint');
+
+    const invalid = runCommand(createInitialState(), 'cargar otra', ctx(false, () => true));
+    expect(invalid.load).toBeUndefined();
+    expect(invalid.messages.join(' ')).toContain('No conozco');
+  });
+
   it('todos los comandos canónicos y alias de §9.3 resuelven sin caer en el default', () => {
     const names = [...CANONICAL_COMMANDS, ...Object.keys(COMMAND_ALIASES), 'lista', 'listar', 'mejoras', 'logros'];
     for (const name of names) {
@@ -726,7 +740,7 @@ describe('Slice 2/3: ayuda por capas, catálogo y economía', () => {
     expect(save).toContain('cada 15 s');
     const full = runCommand(createInitialState(), 'ayuda todo', ctx()).messages.join('\n');
     expect(full).toContain('guardar (save) — Guardá un checkpoint del punto actual.');
-    expect(full).toContain('cargar (load) — Recargá el checkpoint o el autoguardado.');
+    expect(full).toContain('cargar [auto|checkpoint] (load) — Recargá el guardado más reciente.');
   });
 
   it('ECO-01 sin mejoras alcanzables elige la más barata y no promete mejor relación', () => {
