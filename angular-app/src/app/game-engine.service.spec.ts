@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { GameEngineService } from './game-engine/game-engine.service';
 import { GameStateService } from './game-state.service';
+import { SaveLoadService } from './save-load.service';
 import { DEV_SECRET, DIALOGUES } from './game-engine/content';
 import { createInitialState, serializeState } from './game-engine/game-engine';
 
@@ -454,6 +455,68 @@ describe('GameEngineService — O10 multipestaña', () => {
     engine.execute('work');
     expect(localStorage.getItem('coffee-world-state')).not.toBeNull();
     engine.stop();
+    localStorage.clear();
+  });
+
+  it('al tomar el lock recarga el save más nuevo y nunca pisa progreso viejo', () => {
+    localStorage.clear();
+    const owner = new GameEngineService(new SaveLoadService(), new GameStateService());
+    owner.start();
+    const follower = new GameEngineService(new SaveLoadService(), new GameStateService());
+    expect(follower.log().join('\n')).toContain('Otra pestaña');
+
+    // La dueña avanza y guarda.
+    owner.state.coffee = 999;
+    owner.state.totalCoffee = 999;
+    owner.execute('work');
+    const ownerCoffee = owner.state.coffee;
+    expect(JSON.parse(localStorage.getItem('coffee-world-state')!).coffee).toBe(ownerCoffee);
+
+    // La pestaña vieja no puede guardar mientras la dueña vive.
+    follower.state.coffee = 1;
+    follower.state.totalCoffee = 1;
+    follower.execute('save');
+    expect(localStorage.getItem('coffee-world-checkpoint')).toBeNull();
+
+    // La dueña cierra; la otra recarga el autosave antes de tomar el lock.
+    owner.stop();
+    follower.tick(Date.now());
+    expect(follower.state.coffee).toBe(ownerCoffee);
+    expect(follower.log().join('\n')).toContain('Recargué el último save');
+
+    // Ya puede escribir, y escribe el estado recargado (no el viejo).
+    follower.execute('mail');
+    expect(JSON.parse(localStorage.getItem('coffee-world-state')!).totalCoffee).toBeGreaterThanOrEqual(ownerCoffee);
+    follower.stop();
+    localStorage.clear();
+  });
+
+  it('al ocultarse la dueña, la follower recarga y la dueña no pisa al volver', () => {
+    localStorage.clear();
+    const owner = new GameEngineService(new SaveLoadService(), new GameStateService());
+    owner.start();
+    const follower = new GameEngineService(new SaveLoadService(), new GameStateService());
+
+    owner.state.coffee = 500;
+    owner.state.totalCoffee = 500;
+    owner.execute('work');
+    const ownerCoffee = owner.state.coffee;
+
+    const original = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    follower.tick(Date.now());
+    expect(follower.state.coffee).toBe(ownerCoffee);
+
+    // La dueña vuelve: ve el lock de la follower y no escribe estado viejo.
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(JSON.parse(localStorage.getItem('coffee-world-state')!).coffee).toBe(follower.state.coffee);
+
+    owner.stop();
+    follower.stop();
+    if (original) Object.defineProperty(document, 'visibilityState', original);
     localStorage.clear();
   });
 });

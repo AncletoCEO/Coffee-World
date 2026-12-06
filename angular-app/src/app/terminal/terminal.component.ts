@@ -420,7 +420,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     if (!value) {
       this.engine.pushLog([EMPTY_INPUT_HINT]);
       this.command.set('');
-        this.suggestionNavigation.set(null);
+      this.suggestionNavigation.set(null);
       this.showSuggestions.set(false);
       this.isPinned = true;
       this.focusInput();

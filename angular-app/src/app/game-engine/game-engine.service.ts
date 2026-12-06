@@ -17,7 +17,7 @@ import {
   endFriday
 } from './game-engine';
 import { actByNumber, bossDisplayName, DIALOGUES, getDungeonAlias, getDungeonByKey } from './content';
-import { runCommand, CommandResult, describeLoadedGame } from './commands';
+import { runCommand, describeLoadedGame } from './commands';
 import { GameStateService } from '../game-state.service';
 import { SaveLoadService } from '../save-load.service';
 
@@ -51,24 +51,34 @@ export class GameEngineService implements OnDestroy {
   private readonly tabId = `tab-${Math.random().toString(36).slice(2)}-${Date.now()}`;
   private isLockOwner = true;
   private lockWarningShown = false;
+  // O10 takeover: esta pestaña perdió el lock y debe recargar el save más
+  // nuevo antes de volver a escribir. Nunca autoguarda estado viejo.
+  private staleFollower = false;
+  private takeoverHappened = false;
 
   private readonly onBeforeUnload = (): void => {
     this.saveState();
     this.releaseTabLock();
   };
 
-  // O4: además de beforeunload, `pagehide` cubre cierres anormales en mobile.
-  private readonly onPageHide = (): void => {
+  // O4 + O10: al pasar a segundo plano se guarda y se libera el lock. La
+  // pestaña queda como follower: al volver debe recargar el save más nuevo.
+  private goToBackground(): void {
     this.saveState();
     this.releaseTabLock();
+    this.staleFollower = true;
+  }
+
+  // O4: además de beforeunload, `pagehide` cubre cierres anormales en mobile.
+  private readonly onPageHide = (): void => {
+    this.goToBackground();
   };
 
-  // O4 + O1: al ocultar se guarda; al volver se acredita el tiempo suspendido.
+  // O4 + O1: al ocultar se guarda; al volver se recarga y se acredita el tiempo.
   private readonly onVisibilityChange = (): void => {
     if (typeof document === 'undefined') return;
     if (document.visibilityState === 'hidden') {
-      this.saveState();
-      this.releaseTabLock();
+      this.goToBackground();
     } else {
       this.catchUpSuspended();
     }
@@ -203,10 +213,11 @@ export class GameEngineService implements OnDestroy {
   }
 
   tick(now = Date.now()): void {
-    const state = this.state;
     const messages: string[] = [];
 
     this.ensureTabLock(now);
+    // El takeover del lock puede haber recargado el estado: tomalo después.
+    const state = this.state;
     // O1/QA: si el reloj saltó, acreditá TODO el tiempo ausente con precisión
     // de milisegundos; los gaps de 1–2,5 s ya no se descartan ni sub-acreditan.
     if (this.lastTickAt !== null) {
@@ -285,16 +296,25 @@ export class GameEngineService implements OnDestroy {
     this.saveState();
   }
 
-  // O1: catch-up al volver a la pestaña, sin duplicar el del tick.
+  // O1 + O10: al volver a la pestaña se recarga el save más nuevo (takeover)
+  // y recién después se acredita el tiempo que estuvo oculta. Nunca escribe
+  // sobre el estado viejo.
   private catchUpSuspended(now = Date.now()): void {
-    if (this.lastTickAt === null) {
-      this.lastTickAt = now;
-      return;
+    this.takeoverHappened = false;
+    if (!this.ensureTabLock(now)) return;
+    const state = this.state;
+    let absentMs = 0;
+    if (this.takeoverHappened) {
+      // El takeover recargó el save más nuevo: el hueco es desde su `lastSeen`,
+      // no desde nuestro reloj viejo (evita doble crédito si hubo otra pestaña).
+      const lastSave = state.lastSeen ?? 0;
+      absentMs = lastSave > 0 ? Math.max(0, now - lastSave) : 0;
+    } else if (this.lastTickAt !== null && now - this.lastTickAt > 1000) {
+      absentMs = now - this.lastTickAt - 1000;
     }
-    const elapsed = now - this.lastTickAt;
-    if (elapsed <= 1000) return;
     this.lastTickAt = now;
-    const messages = applySuspendedCredit(this.state, elapsed - 1000, now);
+    if (absentMs <= 0) return;
+    const messages = applySuspendedCredit(state, absentMs, now);
     if (!messages.length) return;
     this.gameStateService.setState({ ...this.state });
     this.pushLog(messages);
@@ -490,8 +510,17 @@ export class GameEngineService implements OnDestroy {
     );
     if (active && record!.id !== this.tabId) {
       this.isLockOwner = false;
+      this.staleFollower = true;
       this.warnOtherTab();
       return false;
+    }
+    if (!active && this.staleFollower) {
+      // El dueño cerró/ocultó la pestaña: antes de tomar el lock hay que
+      // recargar el save más reciente para no pisar su progreso con estado viejo.
+      if (!this.takeOverLock()) {
+        this.isLockOwner = false;
+        return false;
+      }
     }
     try {
       localStorage.setItem(GameEngineService.TAB_LOCK_KEY, JSON.stringify({ id: this.tabId, ts: now }));
@@ -499,7 +528,30 @@ export class GameEngineService implements OnDestroy {
       // Sin storage disponible igual se juega, pero no hay lock que cuidar.
     }
     this.isLockOwner = true;
+    this.staleFollower = false;
     this.lockWarningShown = false;
+    return true;
+  }
+
+  // Recarga el autosave más nuevo (o el checkpoint si el autosave no sirve)
+  // antes de permitir que esta pestaña vuelva a escribir.
+  private takeOverLock(): boolean {
+    const status = this.loadState(false);
+    this.takeoverHappened = true;
+    if (this.pendingLoadMessages.length) {
+      this.pushLog(this.pendingLoadMessages);
+      this.pendingLoadMessages = [];
+    }
+    if (status !== 'loaded' && status !== 'none') {
+      this.pushLog(['⚠️ No pude retomar el guardado porque el save está dañado. Recargá esta pestaña para empezar de cero.']);
+      return false;
+    }
+    this.syncNarrationTrackers();
+    this.pushLog([
+      status === 'loaded'
+        ? '🔄 Recargué el último save para continuar sin pisar progreso.'
+        : '🔄 Recuperé el control del guardado.'
+    ]);
     return true;
   }
 

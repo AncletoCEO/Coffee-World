@@ -45,7 +45,7 @@ import {
   sendMail,
   serializeState,
   applyOfflineProgress,
-  applySuspendedCatchUp,
+  applySuspendedCredit,
   tickThursday,
   toggleThursday,
   triggerThursdayEvent,
@@ -1580,34 +1580,34 @@ describe('Progreso offline (O2)', () => {
 });
 
 describe('Catch-up por suspensión (O1)', () => {
-  const base = 2_000_000;
+  const now = 2_000_000;
 
-  it('acredita el tiempo ausente una sola vez y descuenta el tick normal', () => {
+  it('acredita el tiempo ausente una sola vez', () => {
     const state = createInitialState();
     state.cps = 10;
     state.totalCoffee = 3000;
-    const messages = applySuspendedCatchUp(state, base, base + 60_000);
+    const messages = applySuspendedCredit(state, 59_000, now);
     // 59 s ausentes × 5/s (50% de CPS 10) = 295.
     expect(state.coffee).toBe(295);
-    expect(state.lastSeen).toBe(base + 60_000);
+    expect(state.lastSeen).toBe(now);
     expect(messages[0]).toContain('tiempo suspendido');
-    // Segunda llamada en el mismo instante: idempotente, no vuelve a acreditar.
-    expect(applySuspendedCatchUp(state, base + 60_000, base + 60_000)).toEqual([]);
+    // Segunda llamada sin tiempo nuevo: no vuelve a acreditar.
+    expect(applySuspendedCredit(state, 0, now)).toEqual([]);
     expect(state.coffee).toBe(295);
   });
 
-  it('no hace catch-up por debajo del umbral esperado', () => {
+  it('acredita fracciones de gap en silencio (1–2,5 s)', () => {
     const state = createInitialState();
     state.cps = 10;
-    expect(applySuspendedCatchUp(state, base, base + 1500)).toEqual([]);
-    expect(state.coffee).toBe(0);
+    expect(applySuspendedCredit(state, 500, now)).toEqual([]);
+    expect(state.coffee).toBe(2.5);
   });
 
   it('aplica el tope de 8 h y el tope del próximo jefe', () => {
     const state = createInitialState();
     state.cps = 4;
     state.totalCoffee = 0;
-    applySuspendedCatchUp(state, base, base + 3 * 24 * 3600 * 1000);
+    applySuspendedCredit(state, 3 * 24 * 3600 * 1000, now);
     expect(state.coffee).toBe(3000);
     expect(getPendingBoss(state)?.name).toBe('Damián Rebelde');
   });

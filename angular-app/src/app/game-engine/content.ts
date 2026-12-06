@@ -428,11 +428,6 @@ export const OFFLINE_RULES = {
   bossCap: true,
   minSeconds: OFFLINE_MIN_SECONDS
 } as const;
-
-// O1: un tick normal es de 1 s. Si el reloj salta más que este umbral respecto
-// del último tick acreditado, se hace catch-up del tiempo suspendido.
-export const TICK_INTERVAL_MS = 1000;
-export const SUSPEND_CATCHUP_THRESHOLD_MS = 2000;
 // Reloj del Feliz Jueves (design §2.1 / §6): segundos de juego que avanza el reloj
 // por cada tick real de 1 s. 09:00→24:00 = 54.000 s / 30 = 1.800 ticks = 30 min reales.
 export const THURSDAY_START = 32400;              // 09:00

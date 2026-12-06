@@ -85,7 +85,7 @@ Los umbrales de aparición son **3.000 / 8.100 / 17.100 / 27.100 / 42.000 / 60.0
 
 ### Progreso offline
 
-Al volver, el juego acredita hasta **8 horas** de producción con el **CPS base + el bonus permanente** del roguelike. No se aplican buffs temporales (donación, Finde, eventos del Jueves) y el reloj del Feliz Jueves queda en pausa. Si pasaron menos de 60 s, no se acredita nada.
+Al volver, el juego acredita hasta **8 horas** de ausencia al **50% del CPS base + el bonus permanente** del roguelike. El crédito nunca supera el café que falta para el próximo jefe pendiente: si ya pasaste ese umbral, se usa la tasa completa por el tiempo (siempre con el tope de 8 h). No se aplican buffs temporales (donación, Finde, eventos del Jueves) y el reloj del Feliz Jueves queda en pausa. Si pasaron menos de 60 s, no se acredita nada.
 
 ### Feliz Jueves (post-game)
 

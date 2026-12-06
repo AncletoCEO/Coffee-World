@@ -37,8 +37,6 @@ import {
   OFFLINE_MIN_SECONDS,
   OFFLINE_RATE,
   OFFLINE_RULES,
-  SUSPEND_CATCHUP_THRESHOLD_MS,
-  TICK_INTERVAL_MS,
   PLAYER_BASE_HEALTH,
   PLAYER_HEALTH_PER_STAT,
   POST_GAME_COMPLETION_FRIDAY_LEVEL,
@@ -744,22 +742,18 @@ export function applyOfflineProgress(state: GameState, now: number): string[] {
   return messages;
 }
 
-// O1: catch-up idempotente del tiempo en que la pestaña estuvo suspendida o el
-// reloj saltó. Descuenta el tick normal que el servicio va a producir aparte.
 // Acredita un bloque de milisegundos ausentes ya calculados por el servicio.
-// Devuelve [] si no llega a un segundo entero (el servicio conserva el resto).
+// Las fracciones sub-segundo se acreditan en silencio (evita un aviso por cada
+// jitter del setInterval) y el tiempo nunca se descarta (O1/QA).
 export function applySuspendedCredit(state: GameState, absentMs: number, now: number): string[] {
   if (!Number.isFinite(absentMs) || absentMs <= 0 || !Number.isFinite(now)) return [];
   const cappedMs = Math.min(absentMs, OFFLINE_MAX_MS);
 
-  // Acreditación exacta al milisegundo: un gap de 1–2,5 s no pierde la fracción.
   const credit = computeOfflineCredit(state, cappedMs, true);
   credit.cappedByTime = absentMs > OFFLINE_MAX_MS;
   state.coffee += credit.coffee;
   state.totalCoffee += credit.coffee;
   state.lastSeen = now;
-  // Las fracciones sub-segundo se acreditan en silencio: evita un aviso por
-  // cada jitter del `setInterval`, pero no pierde el tiempo (O1/QA).
   if (credit.seconds < 1) return [];
   const messages = [
     offlineMessage(credit, `💾 Recuperaste ${formatGameDuration(credit.seconds)} de tiempo suspendido:`),
@@ -772,21 +766,6 @@ export function applySuspendedCredit(state: GameState, absentMs: number, now: nu
     messages.push('El reloj del Jueves quedó en pausa: no hay puntos de Finde offline.');
   }
   return messages;
-}
-
-// O1: catch-up idempotente del tiempo en que la pestaña estuvo suspendida o el
-// reloj saltó. Descuenta el tick normal que el servicio va a producir aparte.
-export function applySuspendedCatchUp(
-  state: GameState,
-  lastAccountedAt: number,
-  now: number,
-  thresholdMs = SUSPEND_CATCHUP_THRESHOLD_MS
-): string[] {
-  if (!Number.isFinite(lastAccountedAt) || lastAccountedAt <= 0 || !Number.isFinite(now)) return [];
-  const elapsed = now - lastAccountedAt;
-  if (elapsed < Math.max(thresholdMs, TICK_INTERVAL_MS)) return [];
-  const absentMs = Math.min(elapsed - TICK_INTERVAL_MS, OFFLINE_MAX_MS);
-  return applySuspendedCredit(state, absentMs, now);
 }
 
 function nextBossSpawn(boss: Boss): string {
