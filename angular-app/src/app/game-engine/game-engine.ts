@@ -305,9 +305,10 @@ export function validateGameValues(state: GameState): number {
     state.initialFavorGranted = false;
   }
   if (!state.initialFavorGranted && state.thursdayModeUnlocked && state.thursdayTime > 0) {
-    // O25: el FO inicial existe desde v7. Solo los saves anteriores a v7 (que
-    // nunca pudieron recibirlo) lo cobran; un v7+ con FO=0 ya lo gastó.
-    if (incomingSaveVersion < 7 && state.favorOficina === 0) {
+    // O25: la marca persistida es la fuente de verdad, no saveVersion (v7
+    // existió mucho antes que el FO inicial). Un legacy sin marca recibe los
+    // 20 una sola vez; la marca evita re-otorgarlos.
+    if (state.favorOficina === 0) {
       state.favorOficina = Math.min(FO_MAX, INITIAL_FAVOR_OFICINA);
     }
     state.initialFavorGranted = true;

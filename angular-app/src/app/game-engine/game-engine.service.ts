@@ -43,6 +43,7 @@ export class GameEngineService implements OnDestroy {
   private lastSaveSucceeded = true;
   private pendingLoadMessages: string[] = [];
   private lastLoadSource: 'auto' | 'checkpoint' | null = null;
+  private lastLoadedSavedAt = 0;
   private static readonly SAVE_EVERY_TICKS = 15;
   // O27: el scrollback puede ser enorme; el DOM ya recorta, acá topamos el arreglo.
   private static readonly MAX_LOG_LINES = 5000;
@@ -96,6 +97,9 @@ export class GameEngineService implements OnDestroy {
       const record = JSON.parse(event.newValue) as { id?: string };
       if (record?.id && record.id !== this.tabId) {
         this.isLockOwner = false;
+        // Bloqueante O10: aunque el lock se libere, esta pestaña no puede
+        // retomar y guardar estado viejo sin recargar primero.
+        this.staleFollower = true;
         this.warnOtherTab();
       }
     } catch {
@@ -435,6 +439,7 @@ export class GameEngineService implements OnDestroy {
   private loadState(mode: LoadMode = 'newest', explicit = false): LoadStatus {
     this.pendingLoadMessages = [];
     this.lastLoadSource = null;
+    this.lastLoadedSavedAt = 0;
     const auto = this.saveLoadService.load();
     const checkpoint = this.saveLoadService.loadCheckpoint();
     const candidates: Array<{ slot: SaveSlot; raw: string | null }> = [
@@ -490,6 +495,7 @@ export class GameEngineService implements OnDestroy {
       if (explicit) this.state.lastSeen = Date.now();
       this.lastTickAt = Date.now();
       this.lastLoadSource = chosen.slot;
+      this.lastLoadedSavedAt = chosen.savedAt;
       if (corrupt.length) {
         this.reportCorrupt(corrupt, chosen.slot);
         // El slot dañado se limpia: si no, el próximo arranque volvería a
@@ -566,7 +572,7 @@ export class GameEngineService implements OnDestroy {
       this.warnOtherTab();
       return false;
     }
-    if (!active && this.staleFollower) {
+    if (!active && (this.staleFollower || !this.isLockOwner)) {
       // El dueño cerró/ocultó la pestaña: antes de tomar el lock hay que
       // recargar el save más reciente para no pisar su progreso con estado viejo.
       if (!this.takeOverLock()) {
@@ -588,7 +594,9 @@ export class GameEngineService implements OnDestroy {
   // Recarga el autosave más nuevo (o el checkpoint si el autosave no sirve)
   // antes de permitir que esta pestaña vuelva a escribir.
   private takeOverLock(): boolean {
+    const previousSavedAt = this.state.lastSeen ?? 0;
     const status = this.loadState('newest', false);
+    const loadedSavedAt = this.lastLoadedSavedAt;
     this.takeoverHappened = true;
     if (this.pendingLoadMessages.length) {
       this.pushLog(this.pendingLoadMessages);
@@ -599,11 +607,11 @@ export class GameEngineService implements OnDestroy {
       return false;
     }
     this.syncNarrationTrackers();
-    this.pushLog([
-      status === 'loaded'
-        ? '🔄 Recargué el último guardado para continuar sin pisar progreso.'
-        : '🔄 Recuperé el control del guardado.'
-    ]);
+    // Solo se avisa cuando de verdad se recargó un guardado más nuevo; volver
+    // del background con el mismo save no debe ensuciar el log.
+    if (status === 'loaded' && loadedSavedAt > previousSavedAt) {
+      this.pushLog(['🔄 Recargué el último guardado para continuar sin pisar progreso.']);
+    }
     return true;
   }
 

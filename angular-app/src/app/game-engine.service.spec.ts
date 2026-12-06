@@ -458,6 +458,57 @@ describe('GameEngineService — O10 multipestaña', () => {
     localStorage.clear();
   });
 
+  it('un storage event de otra pestaña no permite guardar estado viejo al liberarse el lock', () => {
+    localStorage.clear();
+    const frozen = new GameEngineService(new SaveLoadService(), new GameStateService());
+    frozen.start();
+
+    // Otra pestaña guardó progreso nuevo y tiene el lock.
+    const newer = createInitialState();
+    newer.coffee = 500;
+    newer.totalCoffee = 500;
+    newer.lastSeen = Date.now();
+    localStorage.setItem('coffee-world-state', serializeState(newer));
+    const lock = JSON.stringify({ id: 'otra-pestana', ts: Date.now() });
+    localStorage.setItem('coffee-world-tab-lock', lock);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'coffee-world-tab-lock', newValue: lock }));
+
+    // La otra pestaña libera el lock; la congelada no debe escribir su estado viejo.
+    localStorage.removeItem('coffee-world-tab-lock');
+    frozen.state.coffee = 1;
+    frozen.state.totalCoffee = 1;
+    frozen.tick(Date.now());
+    expect(frozen.state.coffee).toBe(500);
+    expect(frozen.log().join('\n')).toContain('Recargué el último guardado');
+
+    frozen.execute('work');
+    expect(JSON.parse(localStorage.getItem('coffee-world-state')!).totalCoffee).toBeGreaterThanOrEqual(500);
+    frozen.stop();
+    localStorage.clear();
+  });
+
+  it('no loguea recarga al volver del background si el save no es más nuevo', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    const stateService = TestBed.inject(GameStateService);
+    engine.start();
+    stateService.setState({ ...engine.state, coffee: 50, totalCoffee: 50 });
+    engine.execute('work');
+
+    const original = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    expect(engine.log().join('\n')).not.toContain('Recargué el último guardado');
+    engine.stop();
+    if (original) Object.defineProperty(document, 'visibilityState', original);
+    localStorage.clear();
+  });
+
   it('al tomar el lock recarga el save más nuevo y nunca pisa progreso viejo', () => {
     localStorage.clear();
     const owner = new GameEngineService(new SaveLoadService(), new GameStateService());

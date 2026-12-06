@@ -77,7 +77,6 @@ import {
   MONSTER_COUNTER_PER_ACT,
   MONSTER_DAMAGE_FACTOR,
   MONSTER_DAMAGE_MIN,
-  OFFLINE_MAX_MS,
   PLAYER_BASE_HEALTH,
   PLAYER_HEALTH_PER_STAT,
   POST_GAME_COMPLETION_FRIDAY_LEVEL,
@@ -2368,40 +2367,25 @@ describe('O3: save corrupto y validación de forma', () => {
 });
 
 describe('O25: migración del FO inicial del Jueves', () => {
-  it('otorga 20 FO una sola vez a un save previo a v7 dentro del Jueves', () => {
-    const legacy = JSON.stringify({
-      saveVersion: 6,
-      totalCoffee: 100000,
-      defeatedBosses: INITIAL_BOSSES.map(boss => boss.name),
-      thursdayModeUnlocked: true,
-      thursdayTime: 40000,
-      favorOficina: 0
-    });
-    const first = deserializeState(legacy);
-    expect(first.favorOficina).toBe(INITIAL_FAVOR_OFICINA);
-    expect(first.initialFavorGranted).toBe(true);
+  it('otorga 20 FO una sola vez a un save legacy sin marca dentro del Jueves', () => {
+    // v7 existió antes que el FO inicial: saveVersion no sirve como proxy.
+    for (const version of [2, 6, 7]) {
+      const legacy = JSON.stringify({
+        saveVersion: version,
+        totalCoffee: 100000,
+        defeatedBosses: INITIAL_BOSSES.map(boss => boss.name),
+        thursdayModeUnlocked: true,
+        thursdayTime: 40000,
+        favorOficina: 0
+      });
+      const first = deserializeState(legacy);
+      expect(first.favorOficina).toBe(INITIAL_FAVOR_OFICINA);
+      expect(first.initialFavorGranted).toBe(true);
 
-    const second = deserializeState(serializeState(first));
-    expect(second.favorOficina).toBe(INITIAL_FAVOR_OFICINA);
-    expect(second.initialFavorGranted).toBe(true);
-  });
-
-  it('un save v7 con FO=0 que ya gastó los 20 no los recibe de nuevo', () => {
-    const legacy = JSON.stringify({
-      saveVersion: 7,
-      totalCoffee: 100000,
-      defeatedBosses: INITIAL_BOSSES.map(boss => boss.name),
-      thursdayModeUnlocked: true,
-      thursdayTime: 40000,
-      favorOficina: 0
-    });
-    const state = deserializeState(legacy);
-    expect(state.favorOficina).toBe(0);
-    expect(state.initialFavorGranted).toBe(true);
-
-    const restored = deserializeState(serializeState(state));
-    expect(restored.favorOficina).toBe(0);
-    expect(restored.initialFavorGranted).toBe(true);
+      const second = deserializeState(serializeState(first));
+      expect(second.favorOficina).toBe(INITIAL_FAVOR_OFICINA);
+      expect(second.initialFavorGranted).toBe(true);
+    }
   });
 
   it('no re-otorga si la marca ya existe aunque el FO esté en 0', () => {
