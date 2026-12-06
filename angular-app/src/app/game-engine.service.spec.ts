@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { GameEngineService } from './game-engine/game-engine.service';
 import { GameStateService } from './game-state.service';
+import { SaveLoadService } from './save-load.service';
 import { DEV_SECRET, DIALOGUES } from './game-engine/content';
 import { createInitialState, serializeState } from './game-engine/game-engine';
 
@@ -162,7 +163,7 @@ describe('GameEngineService — onboarding (§4.6)', () => {
     const service = injectEngine();
 
     expect(service.log()).toEqual([
-      '💾 Partida recargada. Café: 1234 · CPS: 10 · Acto 2: Crisis.',
+      '💾 Autoguardado recargado. Café: 1234 · CPS: 10 · Acto 2: Crisis.',
       'Escribí "estado" para el detalle o "ayuda" para los comandos.'
     ]);
     localStorage.clear();
@@ -205,10 +206,12 @@ describe('GameEngineService — progreso offline (§9.2)', () => {
     TestBed.configureTestingModule({ providers: [GameEngineService] });
     const service = TestBed.inject(GameEngineService);
 
-    expect(service.state.coffee).toBeGreaterThanOrEqual(86300);
-    expect(service.state.totalCoffee).toBe(service.state.coffee);
+    // O2: 50% del CPS y tope por el próximo jefe (3.000 para Damián).
+    expect(service.state.coffee).toBe(3000);
+    expect(service.state.totalCoffee).toBe(3000);
     expect(service.state.thursdayTime).toBe(0);
     expect(service.log().join('\n')).toContain('Producción offline');
+    expect(service.log().join('\n')).toContain('50% del CPS');
     expect(service.state.lastSeen).toBeGreaterThan(twoHoursAgo);
 
     localStorage.clear();
@@ -287,5 +290,555 @@ describe('GameEngineService — toast de hitos', () => {
     engine.tick(100000);
     expect(engine.milestone()).toContain('Hito 100');
     engine.stop();
+  });
+});
+
+describe('GameEngineService — O1 catch-up por suspensión', () => {
+  it('acredita un salto de reloj una sola vez y sigue con el tick normal', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({ ...engine.state, cps: 10, totalCoffee: 3000, cpsMilestones: 4 });
+
+    const t0 = Date.now();
+    engine.tick(t0);
+    engine.tick(t0 + 60_000);
+    const afterJump = engine.state.coffee;
+    // Primer tick (10) + 59 s × 5/s (295) + el tick normal de 1 s (10).
+    expect(afterJump).toBe(315);
+    expect(engine.log().join('\n')).toContain('tiempo suspendido');
+
+    engine.tick(t0 + 61_000);
+    expect(engine.state.coffee - afterJump).toBeCloseTo(10, 5);
+    engine.stop();
+  });
+});
+
+describe('GameEngineService — O3 save corrupto', () => {
+  function corruptKeys(): string[] {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('coffee-world-state.corrupt.')) keys.push(key);
+    }
+    return keys;
+  }
+
+  it('conserva el raw, avisa y arranca de cero', () => {
+    localStorage.clear();
+    localStorage.setItem('coffee-world-state', '{esto no es json');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+
+    expect(engine.state.coffee).toBe(0);
+    expect(corruptKeys().length).toBe(1);
+    expect(engine.log().join('\n')).toContain('dañado');
+    // El jugador no ve claves internas de localStorage; la copia queda en consola.
+    expect(engine.log().join('\n')).not.toContain('coffee-world-state.corrupt.');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('sin save no muestra el aviso de corrupción', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    expect(engine.log().join('\n')).not.toContain('dañado');
+    engine.stop();
+  });
+});
+
+describe('GameEngineService — O4 autosave ante cierre anormal', () => {
+  it('guarda en pagehide y en visibilitychange a hidden', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    engine.start();
+
+    window.dispatchEvent(new Event('pagehide'));
+    expect(localStorage.getItem('coffee-world-state')).not.toBeNull();
+
+    localStorage.removeItem('coffee-world-state');
+    const original = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(localStorage.getItem('coffee-world-state')).not.toBeNull();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+
+    engine.stop();
+    if (original) Object.defineProperty(document, 'visibilityState', original);
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — O9 checkpoint real', () => {
+  it('guardar escribe el slot de checkpoint y cargar lo recupera', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 123, totalCoffee: 123 });
+    const saved = engine.execute('save');
+    expect(saved.join(' ')).toContain('Checkpoint');
+    expect(localStorage.getItem('coffee-world-checkpoint')).not.toBeNull();
+
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const loaded = engine.execute('load');
+    expect(engine.state.coffee).toBe(123);
+    expect(loaded.join('\n')).toContain('Checkpoint recargado');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('el banner distingue el autosave del checkpoint', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 55, totalCoffee: 55 });
+    engine.execute('work'); // guarda en el autosave
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const loaded = engine.execute('load');
+    expect(loaded.join('\n')).toContain('Autoguardado recargado');
+    expect(loaded.join('\n')).not.toContain('Checkpoint recargado');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('reiniciar limpia autosave y checkpoint', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    engine.execute('save');
+    localStorage.setItem('coffee-world-state', serializeState(createInitialState()));
+
+    engine.reset();
+    expect(localStorage.getItem('coffee-world-checkpoint')).toBeNull();
+    expect(localStorage.getItem('coffee-world-state')).toBeNull();
+    engine.stop();
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — O10 multipestaña', () => {
+  it('no autoguarda si otra pestaña tiene el lock y avisa', () => {
+    localStorage.clear();
+    localStorage.setItem('coffee-world-tab-lock', JSON.stringify({ id: 'otra-pestana', ts: Date.now() }));
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({ ...engine.state, coffee: 42, totalCoffee: 42 });
+
+    const warning = engine.log().join('\n');
+    expect(warning).toContain('Otra pestaña');
+    expect(warning).toContain('no va a autoguardar');
+    expect(warning).not.toContain('esperá a que se libere');
+
+    const messages = engine.execute('save');
+    expect(messages.join(' ')).toContain('No se guardó el checkpoint');
+    expect(messages.join(' ')).not.toContain('esperá a que se libere');
+    expect(localStorage.getItem('coffee-world-checkpoint')).toBeNull();
+
+    // Si el lock vence, esta pestaña lo retoma y vuelve a guardar.
+    localStorage.setItem('coffee-world-tab-lock', JSON.stringify({ id: 'otra-pestana', ts: Date.now() - 10_000 }));
+    engine.execute('work');
+    expect(localStorage.getItem('coffee-world-state')).not.toBeNull();
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('un storage event de otra pestaña no permite guardar estado viejo al liberarse el lock', () => {
+    localStorage.clear();
+    const frozen = new GameEngineService(new SaveLoadService(), new GameStateService());
+    frozen.start();
+
+    // Otra pestaña guardó progreso nuevo y tiene el lock.
+    const newer = createInitialState();
+    newer.coffee = 500;
+    newer.totalCoffee = 500;
+    newer.lastSeen = Date.now();
+    localStorage.setItem('coffee-world-state', serializeState(newer));
+    const lock = JSON.stringify({ id: 'otra-pestana', ts: Date.now() });
+    localStorage.setItem('coffee-world-tab-lock', lock);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'coffee-world-tab-lock', newValue: lock }));
+
+    // La otra pestaña libera el lock; la congelada no debe escribir su estado viejo.
+    localStorage.removeItem('coffee-world-tab-lock');
+    frozen.state.coffee = 1;
+    frozen.state.totalCoffee = 1;
+    frozen.tick(Date.now());
+    expect(frozen.state.coffee).toBe(500);
+    expect(frozen.log().join('\n')).toContain('Recargué el último guardado');
+
+    frozen.execute('work');
+    expect(JSON.parse(localStorage.getItem('coffee-world-state')!).totalCoffee).toBeGreaterThanOrEqual(500);
+    frozen.stop();
+    localStorage.clear();
+  });
+
+  it('no loguea recarga al volver del background si el save no es más nuevo', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    const stateService = TestBed.inject(GameStateService);
+    engine.start();
+    stateService.setState({ ...engine.state, coffee: 50, totalCoffee: 50 });
+    engine.execute('work');
+
+    const original = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    expect(engine.log().join('\n')).not.toContain('Recargué el último guardado');
+    engine.stop();
+    if (original) Object.defineProperty(document, 'visibilityState', original);
+    localStorage.clear();
+  });
+
+  it('al tomar el lock recarga el save más nuevo y nunca pisa progreso viejo', () => {
+    localStorage.clear();
+    const owner = new GameEngineService(new SaveLoadService(), new GameStateService());
+    owner.start();
+    const follower = new GameEngineService(new SaveLoadService(), new GameStateService());
+    expect(follower.log().join('\n')).toContain('Otra pestaña');
+
+    // La dueña avanza y guarda.
+    owner.state.coffee = 999;
+    owner.state.totalCoffee = 999;
+    owner.execute('work');
+    const ownerCoffee = owner.state.coffee;
+    expect(JSON.parse(localStorage.getItem('coffee-world-state')!).coffee).toBe(ownerCoffee);
+
+    // La pestaña vieja no puede guardar mientras la dueña vive.
+    follower.state.coffee = 1;
+    follower.state.totalCoffee = 1;
+    follower.execute('save');
+    expect(localStorage.getItem('coffee-world-checkpoint')).toBeNull();
+
+    // La dueña cierra; la otra recarga el autosave antes de tomar el lock.
+    owner.stop();
+    follower.tick(Date.now());
+    expect(follower.state.coffee).toBe(ownerCoffee);
+    expect(follower.log().join('\n')).toContain('Recargué el último guardado');
+
+    // Ya puede escribir, y escribe el estado recargado (no el viejo).
+    follower.execute('mail');
+    expect(JSON.parse(localStorage.getItem('coffee-world-state')!).totalCoffee).toBeGreaterThanOrEqual(ownerCoffee);
+    follower.stop();
+    localStorage.clear();
+  });
+
+  it('al ocultarse la dueña, la follower recarga y la dueña no pisa al volver', () => {
+    localStorage.clear();
+    const owner = new GameEngineService(new SaveLoadService(), new GameStateService());
+    owner.start();
+    const follower = new GameEngineService(new SaveLoadService(), new GameStateService());
+
+    owner.state.coffee = 500;
+    owner.state.totalCoffee = 500;
+    owner.execute('work');
+    const ownerCoffee = owner.state.coffee;
+
+    const original = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    follower.tick(Date.now());
+    expect(follower.state.coffee).toBe(ownerCoffee);
+
+    // La dueña vuelve: ve el lock de la follower y no escribe estado viejo.
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(JSON.parse(localStorage.getItem('coffee-world-state')!).coffee).toBe(follower.state.coffee);
+
+    owner.stop();
+    follower.stop();
+    if (original) Object.defineProperty(document, 'visibilityState', original);
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — O27 log interno', () => {
+  it('topa el arreglo de log aunque el DOM ya recorte', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    for (let i = 0; i < 5100; i += 1) engine.pushLog([`linea ${i}`]);
+    expect(engine.log().length).toBe(5000);
+    expect(engine.log()[engine.log().length - 1]).toBe('linea 5099');
+    engine.stop();
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — O6/O7 backup corrupto', () => {
+  function corruptKeys(): string[] {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('coffee-world-state.corrupt.')) keys.push(key);
+    }
+    return keys;
+  }
+
+  function injectEngine(): GameEngineService {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    return TestBed.inject(GameEngineService);
+  }
+
+  it('rota las copias corruptas y conserva una sola', () => {
+    localStorage.clear();
+    localStorage.setItem('coffee-world-state.corrupt.1', 'vieja');
+    localStorage.setItem('coffee-world-state.corrupt.2', 'vieja2');
+    localStorage.setItem('coffee-world-state', '{roto');
+    const engine = injectEngine();
+    expect(corruptKeys().length).toBe(1);
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('autosave dañado + checkpoint sano: recupera, limpia y no re-respalda en cada recarga', () => {
+    localStorage.clear();
+    const good = createInitialState();
+    good.coffee = 321;
+    good.totalCoffee = 321;
+    good.lastSeen = Date.now();
+    localStorage.setItem('coffee-world-state', '{autosave roto');
+    localStorage.setItem('coffee-world-checkpoint', serializeState(good));
+
+    const first = injectEngine();
+    expect(first.state.coffee).toBe(321);
+    expect(first.log().join('\n')).toContain('recuperó el checkpoint');
+    expect(localStorage.getItem('coffee-world-state')).toBeNull();
+    expect(corruptKeys().length).toBe(1);
+    first.stop();
+
+    const second = injectEngine();
+    expect(second.log().join('\n')).not.toContain('dañado');
+    expect(corruptKeys().length).toBe(1);
+    second.stop();
+    localStorage.clear();
+  });
+
+  it('cargar explícito con checkpoint corrupto y autosave válido muestra aviso', () => {
+    localStorage.clear();
+    const auto = createInitialState();
+    auto.coffee = 77;
+    auto.totalCoffee = 77;
+    auto.lastSeen = Date.now();
+    localStorage.setItem('coffee-world-state', serializeState(auto));
+
+    const engine = injectEngine();
+    expect(engine.log().join('\n')).not.toContain('dañado');
+    // El checkpoint se corrompe después del arranque: la carga explícita avisa.
+    localStorage.setItem('coffee-world-checkpoint', '{checkpoint roto');
+    const loaded = engine.execute('load');
+    expect(loaded.join('\n')).toContain('dañado');
+    expect(loaded.join('\n')).toContain('recuperó el autoguardado');
+    expect(engine.state.coffee).toBe(77);
+    expect(localStorage.getItem('coffee-world-checkpoint')).toBeNull();
+    expect(corruptKeys().length).toBe(1);
+    engine.stop();
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — O1 gaps chicos de tick', () => {
+  it('acredita fracciones de 1–2,5 s en vez de descartarlas', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({ ...engine.state, cps: 10, totalCoffee: 3000, cpsMilestones: 4 });
+
+    const t0 = Date.now();
+    engine.tick(t0);          // +10 (tick normal)
+    engine.tick(t0 + 1500);   // +10 normal + 2,5 por 0,5 s al 50%
+    expect(engine.state.coffee).toBeCloseTo(22.5, 5);
+    engine.tick(t0 + 3000);   // otro gap chico: +10 + 2,5
+    expect(engine.state.coffee).toBeCloseTo(35, 5);
+    engine.tick(t0 + 5000);   // gap de 2 s: +10 + 5
+    expect(engine.state.coffee).toBeCloseTo(50, 5);
+    expect(engine.log().join('\n')).toContain('tiempo suspendido');
+    engine.stop();
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — O9/3 cargar el más reciente', () => {
+  function injectEngine(): GameEngineService {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    return TestBed.inject(GameEngineService);
+  }
+
+  function savedWith(coffee: number, lastSeen: number): string {
+    const state = createInitialState();
+    state.coffee = coffee;
+    state.totalCoffee = coffee;
+    state.lastSeen = lastSeen;
+    return serializeState(state);
+  }
+
+  it('cargar sin slot usa el checkpoint; cargar auto usa el autosave (reproducción QA)', () => {
+    localStorage.clear();
+    const now = Date.now();
+    // Autosave más nuevo (120) y checkpoint más viejo (100).
+    localStorage.setItem('coffee-world-state', savedWith(120, now - 5000));
+    localStorage.setItem('coffee-world-checkpoint', savedWith(100, now - 10_000));
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const loaded = engine.execute('load');
+    expect(engine.state.coffee).toBe(100);
+    expect(loaded.join('\n')).toContain('Checkpoint recargado');
+
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const auto = engine.execute('cargar auto');
+    expect(engine.state.coffee).toBe(120);
+    expect(auto.join('\n')).toContain('Autoguardado recargado');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('reproducción QA: guardar → trabajar → cargar=100, cargar auto=120', () => {
+    localStorage.clear();
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({ ...engine.state, coffee: 100, totalCoffee: 100 });
+
+    engine.execute('save');       // checkpoint 100
+    engine.execute('work');       // autosave 120
+    expect(JSON.parse(localStorage.getItem('coffee-world-state')!).coffee).toBe(120);
+
+    expect(engine.execute('load').join('\n')).toContain('Checkpoint recargado');
+    expect(engine.state.coffee).toBe(100);
+
+    expect(engine.execute('cargar auto').join('\n')).toContain('Autoguardado recargado');
+    expect(engine.state.coffee).toBe(120);
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('cargar sin checkpoint usa el autosave', () => {
+    localStorage.clear();
+    localStorage.setItem('coffee-world-state', savedWith(120, Date.now() - 5000));
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const loaded = engine.execute('load');
+    expect(engine.state.coffee).toBe(120);
+    expect(loaded.join('\n')).toContain('Autoguardado recargado');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('cargar sin slot usa el checkpoint aunque el autosave sea más nuevo', () => {
+    localStorage.clear();
+    const now = Date.now();
+    localStorage.setItem('coffee-world-state', savedWith(111, now - 10_000));
+    localStorage.setItem('coffee-world-checkpoint', savedWith(222, now - 5000));
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const loaded = engine.execute('load');
+    expect(engine.state.coffee).toBe(222);
+    expect(loaded.join('\n')).toContain('Checkpoint recargado');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('cargar checkpoint fuerza el checkpoint aunque el autosave sea más nuevo', () => {
+    localStorage.clear();
+    const now = Date.now();
+    localStorage.setItem('coffee-world-state', savedWith(111, now - 5000));
+    localStorage.setItem('coffee-world-checkpoint', savedWith(222, now - 10_000));
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const loaded = engine.execute('cargar checkpoint');
+    expect(engine.state.coffee).toBe(222);
+    expect(loaded.join('\n')).toContain('Checkpoint recargado');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('cargar auto fuerza el autosave aunque el checkpoint sea más nuevo', () => {
+    localStorage.clear();
+    const now = Date.now();
+    localStorage.setItem('coffee-world-state', savedWith(111, now - 10_000));
+    localStorage.setItem('coffee-world-checkpoint', savedWith(222, now - 5000));
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const loaded = engine.execute('cargar auto');
+    expect(engine.state.coffee).toBe(111);
+    expect(loaded.join('\n')).toContain('Autoguardado recargado');
+    engine.stop();
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — importar persistencia real', () => {
+  function injectEngine(): GameEngineService {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    return TestBed.inject(GameEngineService);
+  }
+
+  function payload(coffee: number): string {
+    const state = createInitialState();
+    state.coffee = coffee;
+    state.totalCoffee = coffee;
+    state.lastSeen = Date.now();
+    return serializeState(state);
+  }
+
+  it('si el lock es de otra pestaña no reporta guardada ni deja checkpoint', () => {
+    localStorage.clear();
+    localStorage.setItem('coffee-world-tab-lock', JSON.stringify({ id: 'otra-pestana', ts: Date.now() }));
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({ ...engine.state, coffee: 5, totalCoffee: 5 });
+
+    const messages = engine.execute(`importar ${payload(432)}`);
+    expect(engine.state.coffee).toBe(5);
+    expect(messages.join(' ')).toContain('No pude importar');
+    expect(messages.join(' ')).not.toContain('guardada');
+    expect(localStorage.getItem('coffee-world-checkpoint')).toBeNull();
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('importar exitoso alinea autosave y checkpoint', () => {
+    localStorage.clear();
+    const engine = injectEngine();
+    expect(engine.importState(payload(432))).toBe(true);
+    expect(JSON.parse(localStorage.getItem('coffee-world-state')!).coffee).toBe(432);
+    expect(JSON.parse(localStorage.getItem('coffee-world-checkpoint')!).coffee).toBe(432);
+    engine.stop();
+    localStorage.clear();
   });
 });

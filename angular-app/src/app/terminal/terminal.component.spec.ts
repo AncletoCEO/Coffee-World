@@ -808,3 +808,57 @@ describe('TerminalComponent', () => {
     });
   });
 });
+
+describe('TerminalComponent — O11 límite de entrada y O27 importar', () => {
+  it('recorta un pegado gigante normal y muestra aviso', async () => {
+    globalThis.localStorage?.clear();
+    await TestBed.configureTestingModule({ imports: [TerminalComponent] }).compileComponents();
+    const fixture = TestBed.createComponent(TerminalComponent);
+    fixture.detectChanges();
+
+    const component = fixture.componentInstance as unknown as {
+      onCommandChange(value: string): void;
+      command(): string;
+    };
+    component.onCommandChange('a'.repeat(500_000));
+    fixture.detectChanges();
+
+    expect(component.command().length).toBe(2000);
+    const notice = (fixture.nativeElement as HTMLElement).querySelector('.input-limit-notice');
+    expect(notice?.textContent).toContain('2000');
+    fixture.destroy();
+    globalThis.localStorage?.clear();
+  });
+
+  it('hace round-trip exportar→importar con un save real de más de 2.000 chars', async () => {
+    globalThis.localStorage?.clear();
+    await TestBed.configureTestingModule({ imports: [TerminalComponent] }).compileComponents();
+    const fixture = TestBed.createComponent(TerminalComponent);
+    fixture.detectChanges();
+    const engine = TestBed.inject(GameEngineService);
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 4321, totalCoffee: 4321 });
+    const exported = engine.execute('exportar');
+    const json = exported[0];
+    expect(json.length).toBeGreaterThan(2000);
+
+    stateService.setState({ ...engine.state, coffee: 0, totalCoffee: 0 });
+    const component = fixture.componentInstance as unknown as {
+      onCommandChange(value: string): void;
+      command(): string;
+    };
+    component.onCommandChange(`importar ${json}`);
+    fixture.detectChanges();
+    // El cap de 2.000 no aplica al JSON de importación.
+    expect(component.command().length).toBeGreaterThan(2000);
+
+    const form = (fixture.nativeElement as HTMLElement).querySelector('.prompt') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    fixture.detectChanges();
+
+    expect(engine.state.coffee).toBe(4321);
+    fixture.destroy();
+    globalThis.localStorage?.clear();
+  });
+});

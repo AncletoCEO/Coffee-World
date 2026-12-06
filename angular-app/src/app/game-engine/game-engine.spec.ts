@@ -22,6 +22,8 @@ import {
   getCurrentAct,
   getLatestDialogueIndex,
   getPendingBoss,
+  InvalidSaveError,
+  MAX_SAFE_GAME_VALUE,
   getPlayerDamage,
   getPlayerMaxHealth,
   getRequiredFridayPoints,
@@ -43,6 +45,7 @@ import {
   sendMail,
   serializeState,
   applyOfflineProgress,
+  applySuspendedCredit,
   tickThursday,
   toggleThursday,
   triggerThursdayEvent,
@@ -74,7 +77,6 @@ import {
   MONSTER_COUNTER_PER_ACT,
   MONSTER_DAMAGE_FACTOR,
   MONSTER_DAMAGE_MIN,
-  OFFLINE_MAX_MS,
   PLAYER_BASE_HEALTH,
   PLAYER_HEALTH_PER_STAT,
   POST_GAME_COMPLETION_FRIDAY_LEVEL,
@@ -1482,51 +1484,81 @@ describe('Combate con riesgo (design §9.1)', () => {
   });
 });
 
-describe('Progreso offline (design §9.2)', () => {
+describe('Progreso offline (O2 final)', () => {
   const lastSeen = 1_000_000;
 
-  function savedState(): GameState {
+  function savedState(cps = 10, totalCoffee = 0, persistent = 1): GameState {
     const state = createInitialState();
-    state.cps = 10;
-    state.persistentBonuses.cps = 1.2;
+    state.cps = cps;
+    state.persistentBonuses.cps = persistent;
+    state.totalCoffee = totalCoffee;
     state.lastSeen = lastSeen;
     return state;
   }
 
-  it('acredita CPS base + bonus permanente sin mover el reloj del Jueves', () => {
-    const state = savedState();
-    state.thursdayTime = 40000;
-    state.buenFindePoints = 250;
-    const messages = applyOfflineProgress(state, lastSeen + 2 * 3600 * 1000);
+  function defeat(state: GameState, count: number): void {
+    state.defeatedBosses = INITIAL_BOSSES.slice(0, count).map(boss => boss.name);
+  }
 
-    expect(state.coffee).toBe(86400);
-    expect(state.totalCoffee).toBe(86400);
-    expect(state.thursdayTime).toBe(40000);
-    expect(state.buenFindePoints).toBe(250);
-    expect(state.lastSeen).toBe(lastSeen + 2 * 3600 * 1000);
-    expect(messages).toEqual([
-      '💾 Volviste después de 2h 00m. Producción offline: +86400 café.',
-      'CPS offline: 12/s (base + bonus permanente; sin buffs temporales).'
-    ]);
-  });
-
-  it('agrega la línea del Jueves offline solo si está desbloqueado', () => {
-    const state = savedState();
-    state.thursdayModeUnlocked = true;
-    const messages = applyOfflineProgress(state, lastSeen + 2 * 3600 * 1000);
-    expect(messages.join('\n')).toContain('El reloj del Jueves quedó en pausa');
-  });
-
-  it('con 10 h aplica el tope de 8 h y lo indica en la primera línea', () => {
-    const state = savedState();
+  it('post-game sin jefes paga 50% del CPS y usa el tope de 8 h', () => {
+    const state = savedState(10, 100000, 1.2);
+    defeat(state, INITIAL_BOSSES.length);
     const messages = applyOfflineProgress(state, lastSeen + 10 * 3600 * 1000);
-    expect(OFFLINE_MAX_MS).toBe(8 * 3600 * 1000);
-    expect(state.coffee).toBe(345600);
-    expect(state.totalCoffee).toBe(345600);
-    expect(messages[0]).toBe('💾 Volviste después de 8h 00m. Producción offline: +345600 café. (tope 8 h)');
+
+    expect(state.coffee).toBe(172800);
+    expect(state.totalCoffee).toBe(100000 + 172800);
+    expect(messages[0]).toContain('Volviste después de 10 h 00 m');
+    expect(messages[0]).toContain('Tope aplicado: 8 h por ser post-game');
+    expect(messages[1]).toBe('CPS offline: 6/s (50% del CPS base + bonus permanente; sin buffs temporales).');
   });
 
-  it('por debajo de 60 s no acredita nada ni muestra mensaje', () => {
+  it('el tope por jefe pendiente se aplica siempre y muestra la ausencia real', () => {
+    const state = savedState(4, 0);
+    // 3 días con CPS 4 darían 115.200 a tasa completa: el gate del jefe lo corta.
+    const messages = applyOfflineProgress(state, lastSeen + 3 * 24 * 3600 * 1000);
+    expect(state.coffee).toBe(3000);
+    expect(state.totalCoffee).toBe(3000);
+    expect(getPendingBoss(state)?.name).toBe('Damián Rebelde');
+    expect(messages[0]).toContain('Volviste después de 3 días');
+    expect(messages[0]).toContain('+3.000 café');
+    expect(messages[0]).toContain('Tope aplicado: el café que faltaba para Damián Rebelde');
+    expect(messages[0]).not.toContain('8 h');
+  });
+
+  it('si el jefe ya está disponible el tope es 30 min, no 8 h', () => {
+    const state = savedState(4, 3000);
+    const messages = applyOfflineProgress(state, lastSeen + 3 * 24 * 3600 * 1000);
+    // 30 min × 2/s (50% de CPS 4).
+    expect(state.coffee).toBe(3600);
+    expect(state.totalCoffee).toBe(6600);
+    expect(messages[0]).toContain('Tope aplicado: 30 min porque el próximo jefe ya está disponible');
+    expect(messages[0]).not.toContain('8 h');
+  });
+
+  it('aplica 2 h de tope con 0–1 jefes derrotados', () => {
+    const state = savedState(0.1, 0);
+    const messages = applyOfflineProgress(state, lastSeen + 10 * 3600 * 1000);
+    expect(state.coffee).toBeCloseTo(360, 5);
+    expect(messages[0]).toContain('Tope aplicado: 2 h por el tope del acto (0–1 jefes derrotados)');
+  });
+
+  it('aplica 4 h de tope con 2–3 jefes derrotados', () => {
+    const state = savedState(0.1, 5000);
+    defeat(state, 2);
+    const messages = applyOfflineProgress(state, lastSeen + 10 * 3600 * 1000);
+    expect(state.coffee).toBeCloseTo(720, 5);
+    expect(messages[0]).toContain('Tope aplicado: 4 h por el tope del acto (2–3 jefes derrotados)');
+  });
+
+  it('aplica 6 h de tope con 4–5 jefes derrotados', () => {
+    const state = savedState(0.1, 5000);
+    defeat(state, 4);
+    const messages = applyOfflineProgress(state, lastSeen + 10 * 3600 * 1000);
+    expect(state.coffee).toBeCloseTo(1080, 5);
+    expect(messages[0]).toContain('Tope aplicado: 6 h por el tope del acto (4–5 jefes derrotados)');
+  });
+
+  it('antes de 60 s no acredita nada ni muestra mensaje', () => {
     const state = savedState();
     expect(applyOfflineProgress(state, lastSeen + 30 * 1000)).toEqual([]);
     expect(state.coffee).toBe(0);
@@ -1540,6 +1572,48 @@ describe('Progreso offline (design §9.2)', () => {
     expect(applyOfflineProgress(state, lastSeen + 10 * 3600 * 1000)).toEqual([]);
     expect(state.coffee).toBe(0);
     expect(state.lastSeen).toBeNull();
+  });
+
+  it('lastSeen 0 es inválido y no regala horas (O27)', () => {
+    const state = savedState();
+    state.lastSeen = 0;
+    expect(applyOfflineProgress(state, lastSeen + 10 * 3600 * 1000)).toEqual([]);
+    expect(state.coffee).toBe(0);
+    expect(state.lastSeen).toBeNull();
+  });
+});
+
+describe('Catch-up por suspensión (O1)', () => {
+  const now = 2_000_000;
+
+  it('acredita el tiempo ausente una sola vez', () => {
+    const state = createInitialState();
+    state.cps = 10;
+    state.totalCoffee = 3000;
+    const messages = applySuspendedCredit(state, 59_000, now);
+    // 59 s ausentes × 5/s (50% de CPS 10) = 295.
+    expect(state.coffee).toBe(295);
+    expect(state.lastSeen).toBe(now);
+    expect(messages[0]).toContain('tiempo suspendido');
+    // Segunda llamada sin tiempo nuevo: no vuelve a acreditar.
+    expect(applySuspendedCredit(state, 0, now)).toEqual([]);
+    expect(state.coffee).toBe(295);
+  });
+
+  it('acredita fracciones de gap en silencio (1–2,5 s)', () => {
+    const state = createInitialState();
+    state.cps = 10;
+    expect(applySuspendedCredit(state, 500, now)).toEqual([]);
+    expect(state.coffee).toBe(2.5);
+  });
+
+  it('aplica el tope de 8 h y el tope del próximo jefe', () => {
+    const state = createInitialState();
+    state.cps = 4;
+    state.totalCoffee = 0;
+    applySuspendedCredit(state, 3 * 24 * 3600 * 1000, now);
+    expect(state.coffee).toBe(3000);
+    expect(getPendingBoss(state)?.name).toBe('Damián Rebelde');
   });
 });
 
@@ -1734,7 +1808,9 @@ describe('Persistencia (Fase 4)', () => {
     expect(state.defeatedBosses).toHaveLength(2);
     expect(getCurrentAct(state)).toBe(3);
     expect(state.buenFindePoints).toBe(700);
-    expect(state.favorOficina).toBe(0);
+    // O25: un save dentro del Jueves sin marca recibe los 20 FO iniciales una vez.
+    expect(state.favorOficina).toBe(20);
+    expect(state.initialFavorGranted).toBe(true);
     expect(state.thursdayHoursScored).toBe(0);
     expect(state.thursdayUpgradesScored).toBe(0);
     expect(state.emergencyCooldownUntil).toBe(0);
@@ -1778,7 +1854,8 @@ describe('Persistencia (Fase 4)', () => {
     expect(state.defeatedBosses).toHaveLength(4);
     expect(getCurrentAct(state)).toBe(5);
     expect(state.thursdayStats.bestPointsRecord).toBe(2400);
-    expect(state.favorOficina).toBe(0);
+    expect(state.favorOficina).toBe(20);
+    expect(state.initialFavorGranted).toBe(true);
     expect(state.thursdayHoursScored).toBe(0);
     expect(state.thursdayUpgradesScored).toBe(0);
     expect(state.emergencyCooldownUntil).toBe(0);
@@ -2256,5 +2333,175 @@ describe('Iteración 2 Review: save sin displayName', () => {
     const minion = restored.bosses.find(boss => boss.name === 'Minion de Lucía');
     expect(minion?.displayName).toBe('Esbirro de Lucía');
     expect(bossDisplayName(minion!)).toBe('Esbirro de Lucía');
+  });
+});
+
+describe('O3: save corrupto y validación de forma', () => {
+  it('rechaza JSON inválido y valores que no son objeto', () => {
+    expect(() => deserializeState('{no es json')).toThrow(InvalidSaveError);
+    expect(() => deserializeState('[]')).toThrow(InvalidSaveError);
+    expect(() => deserializeState('123')).toThrow(InvalidSaveError);
+    expect(() => deserializeState('null')).toThrow(InvalidSaveError);
+  });
+
+  it('normaliza tipos raros sin crashear ni mezclar objetos', () => {
+    const state = deserializeState(JSON.stringify({
+      coffee: 'no-numero',
+      totalCoffee: {},
+      achievements: 'nope',
+      defeatedBosses: {},
+      bosses: 'bad',
+      upgrades: [],
+      thursdayStats: {},
+      dungeonMaps: [],
+      playerPos: { x: 'a', y: undefined }
+    }));
+    expect(state.coffee).toBe(0);
+    expect(state.totalCoffee).toBe(0);
+    expect(state.achievements).toEqual([]);
+    expect(state.defeatedBosses).toEqual([]);
+    expect(state.bosses).toHaveLength(INITIAL_BOSSES.length);
+    expect(state.playerPos).toEqual({ x: 0, y: 0 });
+    expect(state.thursdayStats.eventsEncountered).toEqual({});
+  });
+});
+
+describe('O25: migración del FO inicial del Jueves', () => {
+  it('otorga 20 FO una sola vez a un save legacy sin marca dentro del Jueves', () => {
+    // v7 existió antes que el FO inicial: saveVersion no sirve como proxy.
+    for (const version of [2, 6, 7]) {
+      const legacy = JSON.stringify({
+        saveVersion: version,
+        totalCoffee: 100000,
+        defeatedBosses: INITIAL_BOSSES.map(boss => boss.name),
+        thursdayModeUnlocked: true,
+        thursdayTime: 40000,
+        favorOficina: 0
+      });
+      const first = deserializeState(legacy);
+      expect(first.favorOficina).toBe(INITIAL_FAVOR_OFICINA);
+      expect(first.initialFavorGranted).toBe(true);
+
+      const second = deserializeState(serializeState(first));
+      expect(second.favorOficina).toBe(INITIAL_FAVOR_OFICINA);
+      expect(second.initialFavorGranted).toBe(true);
+    }
+  });
+
+  it('no re-otorga si la marca ya existe aunque el FO esté en 0', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 40000;
+    state.favorOficina = 0;
+    state.initialFavorGranted = true;
+    validateGameValues(state);
+    expect(state.favorOficina).toBe(0);
+  });
+
+  it('el primer jueves nuevo otorga 20 FO y deja la marca', () => {
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    toggleThursday(state);
+    expect(state.favorOficina).toBe(INITIAL_FAVOR_OFICINA);
+    expect(state.initialFavorGranted).toBe(true);
+  });
+});
+
+describe('O26: migración de spawnAt legacy', () => {
+  it('un save con totalCoffee 2.400-2.999 recupera al jefe del Acto 1', () => {
+    const legacy = JSON.stringify({
+      saveVersion: 7,
+      totalCoffee: 2500,
+      defeatedBosses: [],
+      bosses: INITIAL_BOSSES
+    });
+    const state = deserializeState(legacy);
+    expect(state.bosses[0].spawnAt).toBe(2400);
+    expect(isBossAvailable(state, state.bosses[0])).toBe(true);
+    expect(getPendingBoss(state)?.name).toBe('Damián Rebelde');
+  });
+
+  it('el spawnAt migrado sobrevive a guardar y cargar (round-trip)', () => {
+    const legacy = JSON.stringify({
+      saveVersion: 7,
+      totalCoffee: 2500,
+      defeatedBosses: [],
+      bosses: INITIAL_BOSSES
+    });
+    const migrated = deserializeState(legacy);
+    expect(migrated.bosses[0].spawnAt).toBe(2400);
+
+    const restored = deserializeState(serializeState(migrated));
+    expect(restored.saveVersion).toBe(SAVE_VERSION);
+    expect(restored.bosses[0].spawnAt).toBe(2400);
+    expect(getPendingBoss(restored)?.name).toBe('Damián Rebelde');
+  });
+
+  it('un save v8 en la banda 2.400-2.999 conserva el gate de 3.000', () => {
+    const current = JSON.stringify({
+      saveVersion: SAVE_VERSION,
+      totalCoffee: 2500,
+      defeatedBosses: [],
+      bosses: INITIAL_BOSSES
+    });
+    const state = deserializeState(current);
+    expect(state.bosses[0].spawnAt).toBe(3000);
+    expect(getPendingBoss(state)).toBeUndefined();
+  });
+
+  it('por debajo del umbral legacy el jefe sigue esperando a 3.000', () => {
+    const legacy = JSON.stringify({
+      saveVersion: 7,
+      totalCoffee: 2000,
+      defeatedBosses: [],
+      bosses: INITIAL_BOSSES
+    });
+    const state = deserializeState(legacy);
+    expect(state.bosses[0].spawnAt).toBe(3000);
+    expect(getPendingBoss(state)).toBeUndefined();
+  });
+});
+
+describe('O27: robustez de valores persistidos', () => {
+  it('lastSeen 0 se trata como inválido', () => {
+    const state = createInitialState();
+    state.lastSeen = 0;
+    validateGameValues(state);
+    expect(state.lastSeen).toBeNull();
+  });
+
+  it('defeatedBosses se sanitiza a jefes conocidos y en orden', () => {
+    const state = createInitialState();
+    state.defeatedBosses = ['Damián Rebelde', 'Jefe Inventado'];
+    validateGameValues(state);
+    expect(state.defeatedBosses).toEqual(['Damián Rebelde']);
+
+    const outOfOrder = createInitialState();
+    outOfOrder.defeatedBosses = ['Crisis de Arganaraz'];
+    validateGameValues(outOfOrder);
+    expect(outOfOrder.defeatedBosses).toEqual([]);
+    expect(getCurrentAct(outOfOrder)).toBe(1);
+  });
+
+  it('clampa números extremos para que no queden Infinity → null al guardar', () => {
+    const state = createInitialState();
+    state.coffee = Number.POSITIVE_INFINITY;
+    state.totalCoffee = 1e300;
+    state.cps = Number.NEGATIVE_INFINITY as unknown as number;
+    validateGameValues(state);
+    expect(state.coffee).toBe(MAX_SAFE_GAME_VALUE);
+    expect(state.totalCoffee).toBe(MAX_SAFE_GAME_VALUE);
+    expect(state.cps).toBe(0);
+    const roundTrip = JSON.parse(serializeState(state));
+    expect(Number.isFinite(roundTrip.coffee)).toBe(true);
+    expect(Number.isFinite(roundTrip.totalCoffee)).toBe(true);
+  });
+
+  it('normaliza thursdayStats incompletos sin romper eventos', () => {
+    const state = createInitialState();
+    state.thursdayStats = { thursdaysSurvived: 1 } as unknown as typeof state.thursdayStats;
+    validateGameValues(state);
+    expect(state.thursdayStats.eventsEncountered).toEqual({});
+    expect(state.thursdayStats.fridaysUnlocked).toBe(0);
   });
 });

@@ -112,6 +112,12 @@ export const INITIAL_BOSSES: Boss[] = [
   { name: 'Lucía Final', health: 3000, maxHealth: 3000, reward: 2000, spawnAt: 60000, dungeon: 'oficinaCentral', act: 6 }
 ];
 
+// O26: umbrales de jefe que cambiaron de balance. Un save que ya había llegado
+// al umbral viejo conserva el jefe disponible tras re-derivar `spawnAt`.
+export const LEGACY_BOSS_SPAWN_AT: Readonly<Record<string, number>> = {
+  'Damián Rebelde': 2400
+};
+
 export function bossDisplayName(boss: Boss): string {
   if (boss.displayName) return boss.displayName;
   return INITIAL_BOSSES.find(candidate => candidate.name === boss.name)?.displayName ?? boss.name;
@@ -388,7 +394,7 @@ export const THURSDAY_EVENTS: ThursdayEventDef[] = [
 ];
 
 // ── Constantes de juego ───────────────────────────────────────────────
-export const SAVE_VERSION = 7;   // v7: flag `worked` del objetivo (v6: vida y lastSeen)
+export const SAVE_VERSION = 8;   // v8: integridad (FO inicial, spawnAt legacy, lastSeen > 0)
 export const MAIL_COOLDOWN_MS = 120000;
 export const WORK_COOLDOWN_MS = 5000;
 export const DONATE_COOLDOWN_MS = 300000;
@@ -408,9 +414,27 @@ export const MONSTER_COUNTER_BASE = 2;
 export const MONSTER_COUNTER_PER_ACT = 2;
 export const BOSS_COUNTER_BASE = 6;
 export const BOSS_COUNTER_PER_ACT = 3;
-// Progreso offline (design §9.2): tope de 8 h y umbral de aviso de 60 s.
+// Progreso offline (design §9.2 + integridad O2):
+// - la tasa offline es 50% del CPS (base + bonus permanente),
+// - el crédito nunca supera lo que falta para el próximo jefe pendiente,
+// - el tiempo se topea en 8 h y no se acredita por debajo de 60 s al cargar.
+// Este objeto es la fuente única para que Design valide la compuerta.
+export const OFFLINE_RATE = 0.5;
 export const OFFLINE_MAX_MS = 8 * 60 * 60 * 1000;
 export const OFFLINE_MIN_SECONDS = 60;
+// O2 final: el offline es red de seguridad, no atajo.
+// Horas máximas según jefes derrotados (índice = cantidad, se clampea al final).
+export const OFFLINE_ACT_MAX_HOURS = [2, 2, 4, 4, 6, 6, 8] as const;
+// Si el próximo jefe ya está disponible, el crédito se topa a 30 min.
+export const OFFLINE_AVAILABLE_BOSS_MAX_MS = 30 * 60 * 1000;
+export const OFFLINE_RULES = {
+  rate: OFFLINE_RATE,
+  maxHoursPostGame: 8,
+  actMaxHours: OFFLINE_ACT_MAX_HOURS,
+  availableBossMinutes: 30,
+  bossCap: true,
+  minSeconds: OFFLINE_MIN_SECONDS
+} as const;
 // Reloj del Feliz Jueves (design §2.1 / §6): segundos de juego que avanza el reloj
 // por cada tick real de 1 s. 09:00→24:00 = 54.000 s / 30 = 1.800 ticks = 30 min reales.
 export const THURSDAY_START = 32400;              // 09:00

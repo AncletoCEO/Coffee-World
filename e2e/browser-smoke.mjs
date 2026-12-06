@@ -402,8 +402,8 @@ try {
       ['cubrir', 'PARTIDA GANADA'],
       ['creditos', "ANCLETO'S COFFEE WORLD"],
       ['lista logros', 'Leyenda Cafetera'],
-      ['guardar', 'Guardado. El autoguardado'],
-      ['cargar', 'Partida recargada'],
+      ['guardar', 'Checkpoint guardado'],
+      ['cargar', 'recargado'],
       ['historial', 'ayuda'],
       ['reiniciar', 'reiniciar confirmar'],
     ];

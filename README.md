@@ -17,7 +17,7 @@ El primer jefe aparece a los **3.000 de café total**. La historia se imprime so
 - **Ayuda por capas:** `ayuda` separa `Empezar acá`, `Disponible ahora`, `Próximamente` y un `Glosario` (CPS, Café disponible, Total juntado, carisma, fuerza, acto, café/punto y ★).
 - **HUD en vivo:** café, CPS, vida y acto; en mobile ocupa dos líneas y el label del prompt se oculta visualmente (sigue disponible para lectores de pantalla).
 - **Cooldowns junto al prompt:** `⏳ Trabajo en 4s` / `⏳ Pelea en 1s` mientras corren, y `✅ Trabajo listo` / `✅ Pelear listo` cuando la acción está disponible. En pelea, el indicador solo aparece con un enemigo activo.
-- **Autosave:** guardado automático cada 15 s y al cerrar la pestaña; `guardar` fuerza el guardado del mismo slot y `cargar` recarga el último.
+- **Autosave:** guardado automático cada 15 s, al ocultar la pestaña y al cerrarla; `guardar` crea un checkpoint aparte y `cargar` carga ese checkpoint si existe (si no, el autoguardado); `cargar auto` o `cargar checkpoint` fuerzan un slot.
 - **Combate legible:** cada golpe muestra `Vos {vida}/{máx} · {enemigo} {vida}/{máx}`; el contraataque se narra y la vida se ve también en el HUD.
 - **Mobile 390×844:** objetivo compacto, placeholder completo, sugerencias tappables y sin scroll horizontal.
 - **ES / EN:** los alias en inglés siguen funcionando; la interfaz y las instrucciones visibles usan español.
@@ -85,7 +85,7 @@ Los umbrales de aparición son **3.000 / 8.100 / 17.100 / 27.100 / 42.000 / 60.0
 
 ### Progreso offline
 
-Al volver, el juego acredita hasta **8 horas** de producción con el **CPS base + el bonus permanente** del roguelike. No se aplican buffs temporales (donación, Finde, eventos del Jueves) y el reloj del Feliz Jueves queda en pausa. Si pasaron menos de 60 s, no se acredita nada.
+Al volver, el juego acredita al **50% del CPS base + el bonus permanente** del roguelike, con topes de red de seguridad: si falta café para el próximo jefe, el crédito máximo es justo ese faltante; si el jefe ya está disponible, **30 min** de producción; y el máximo por acto es **2 h** (0–1 jefes derrotados), **4 h** (2–3), **6 h** (4–5) u **8 h** (6/post-game). El mensaje muestra la ausencia real y el tope que aplicó. No se aplican buffs temporales (donación, Finde, eventos del Jueves) y el reloj del Feliz Jueves queda en pausa. Si pasaron menos de 60 s, no se acredita nada.
 
 ### Feliz Jueves (post-game)
 
@@ -111,7 +111,7 @@ Una run son **5 eventos fijos** con dos opciones: **arriesgar** o **cubrirte**. 
 
 ### Persistencia
 
-La partida se guarda en `localStorage`: autoguardado cada 15 s y al cerrar la pestaña, más guardado explícito con `guardar`/`save`. Hay un solo slot: `guardar` fuerza el guardado y `cargar`/`load` recarga el último. `reiniciar confirmar` (o `reset confirm`) borra todo. El esquema está versionado (`SAVE_VERSION`) y migra saves anteriores.
+La partida se guarda en `localStorage`: autoguardado cada 15 s, al ocultar la pestaña y al cerrarla (también en `pagehide`). Hay dos slots: el autoguardado y un checkpoint dedicado que escribe `guardar`/`save`; `cargar`/`load` carga el checkpoint si existe y, si no, el autoguardado; `cargar auto` / `cargar checkpoint` permiten forzar un slot. `reiniciar confirmar` (o `reset confirm`) borra ambos. El esquema está versionado (`SAVE_VERSION`) y migra partidas anteriores; un guardado dañado se conserva en `coffee-world-state.corrupt.<ts>` antes de empezar de cero.
 
 ## Arquitectura
 

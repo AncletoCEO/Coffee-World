@@ -51,6 +51,7 @@ import {
   renderMap,
   retireRoguelikeRun,
   sendMail,
+  serializeState,
   tickThursday,
   toggleThursday,
   useBlessing,
@@ -64,6 +65,8 @@ export interface CommandContext {
   random: () => number;
   // Devuelve si hay una partida guardada; si está y da false, "load" no miente.
   hasSave?: () => boolean;
+  // O27: importación de un save desde el servicio (el motor sigue puro).
+  importState?: (raw: string) => boolean;
   // Historial de comandos que la terminal pasa para `history`/`historial` (§9.3).
   history?: readonly string[];
 }
@@ -72,7 +75,11 @@ export interface CommandResult {
   messages: string[];
   devMode?: boolean;
   save?: boolean;
+  // O9: `guardar` escribe el slot dedicado de checkpoint, no el autosave.
+  checkpoint?: boolean;
   load?: boolean;
+  // O9 final: `cargar auto|checkpoint` fuerza un slot; sin target se usa el checkpoint si existe.
+  loadSlot?: 'auto' | 'checkpoint';
   reset?: boolean;
   // `clear`/`limpiar`: la terminal vacía el scrollback cuando llega en true.
   clearLog?: boolean;
@@ -87,7 +94,7 @@ export const CANONICAL_COMMANDS: readonly string[] = [
   'help', 'status', 'buy', 'list', 'boss', 'save', 'load', 'reset', 'story',
   'explore', 'go', 'exit', 'map', 'dungeons', 'mail', 'work', 'donate', 'fight',
   'jueves', 'thursday', 'blessing', 'emergency', 'rogue', 'risk', 'safe', 'endrun',
-  'fixnan', 'credits', 'clear', 'history'
+  'fixnan', 'credits', 'clear', 'history', 'exportar', 'importar'
 ];
 
 // Tabla cerrada de alias de §9.3. El alias ES es el recomendado; el EN es el canónico.
@@ -135,7 +142,9 @@ export const COMMAND_ALIASES: Readonly<Record<string, string>> = {
   historial: 'history',
   historia: 'story',
   creditos: 'credits',
-  reparar: 'fixnan'
+  reparar: 'fixnan',
+  export: 'exportar',
+  import: 'importar'
 };
 
 // Índice de comandos para el autocompletado: canónicos + alias ES + `list` desnudo.
@@ -168,6 +177,13 @@ function resolveCommand(input: string): ResolvedCommand {
   return { command: COMMAND_ALIASES[head] ?? head, target: rest };
 }
 
+function resolveLoadSlot(target: string): 'auto' | 'checkpoint' | undefined {
+  if (!target) return undefined;
+  if (target === 'checkpoint') return 'checkpoint';
+  if (target === 'auto' || target === 'autosave' || target === 'autoguardado') return 'auto';
+  return undefined;
+}
+
 function isAchievementsTarget(target: string): boolean {
   return target === 'achievements' || target === 'logros';
 }
@@ -182,6 +198,18 @@ function merge(action: ActionResult, extra: Partial<CommandResult> = {}): Comman
 
 export function runCommand(state: GameState, rawInput: string, ctx: CommandContext): CommandResult {
   if (!rawInput.trim()) return EMPTY;
+
+  // O27: el JSON de importación no pasa por `normalizeText` (se destruiría).
+  const importMatch = /^(?:importar|import)\s+([\s\S]+)$/i.exec(rawInput.trim());
+  if (importMatch) {
+    if (!ctx.importState) return { messages: ['📥 La importación no está disponible acá.'] };
+    const imported = ctx.importState(importMatch[1].trim());
+    return {
+      messages: [imported
+        ? '📥 Partida importada y guardada.'
+        : '❌ No pude importar: el guardado no es válido o no se pudo guardar (¿otra pestaña tiene el guardado?).']
+    };
+  }
 
   const input = normalizeText(rawInput);
   if (!input) return EMPTY;
@@ -207,13 +235,24 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     case 'buy': return buy(state, target);
     case 'list': return list(state, target);
     case 'boss': return boss(state);
-    case 'save': return { messages: ['💾 Guardado. El autoguardado también está activo.'], save: true };
-    case 'load':
+    // `save` se mantiene por compatibilidad de la API del comando; el servicio
+    // prioriza `checkpoint` para escribir el slot dedicado (O9).
+    case 'save': return { messages: ['💾 Checkpoint guardado. El autoguardado sigue activo.'], save: true, checkpoint: true };
+    case 'load': {
+      const loadSlot = resolveLoadSlot(target);
+      if (target && !loadSlot) {
+        return { messages: [`❓ No conozco el guardado "${target}". Usá "cargar", "cargar auto" o "cargar checkpoint".`] };
+      }
       if (ctx.hasSave && !ctx.hasSave()) {
         return { messages: ['💾 Todavía no hay ningún guardado. El juego guarda solo cada 15 segundos.'] };
       }
-      // El banner lo arma el servicio después de cargar, para mostrar el save y no el estado previo.
-      return { messages: [], load: true };
+      // El banner lo arma el servicio después de cargar, para mostrar el guardado y no el estado previo.
+      return { messages: [], load: true, ...(loadSlot ? { loadSlot } : {}) };
+    }
+    case 'exportar':
+      return { messages: [serializeState(state), '📤 Copiá el JSON y recuperalo con "importar <json>".'] };
+    case 'importar':
+      return { messages: ['📥 Falta el guardado. Usá "importar <json>" con el JSON exportado.'] };
     case 'reset': return reset(target);
     case 'story': return story(state, target);
     case 'explore': return explore(state, target);
@@ -265,11 +304,13 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
   }
 }
 
-// Partida cargada (§4.6): texto corto, sin repetir la bienvenida ni el objetivo inicial.
-export function describeLoadedGame(state: GameState): string[] {
+// Partida cargada (§4.6): texto corto, sin repetir la bienvenida ni el objetivo
+// inicial. O9: distingue si se restauró el checkpoint de `guardar` o el autosave.
+export function describeLoadedGame(state: GameState, source: 'auto' | 'checkpoint' = 'auto'): string[] {
   const act = getCurrentAct(state);
+  const heading = source === 'checkpoint' ? '💾 Checkpoint recargado.' : '💾 Autoguardado recargado.';
   return [
-    `💾 Partida recargada. Café: ${Math.floor(state.coffee)} · CPS: ${Math.floor(state.cps)} · Acto ${act}: ${actByNumber(act).name}.`,
+    `${heading} Café: ${Math.floor(state.coffee)} · CPS: ${Math.floor(state.cps)} · Acto ${act}: ${actByNumber(act).name}.`,
     'Escribí "estado" para el detalle o "ayuda" para los comandos.'
   ];
 }
@@ -319,8 +360,8 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['list achievements'], label: 'lista logros', usage: 'lista logros', text: 'Logros desbloqueados.' },
   { keys: ['story'], label: 'historia', usage: 'historia [N] (story)', text: 'Diálogos desbloqueados; "historia N" lee uno.' },
   { keys: ['boss'], label: 'jefe', usage: 'jefe (boss)', text: 'Jefe activo o el próximo, con su mazmorra.' },
-  { keys: ['save'], label: 'guardar', usage: 'guardar (save)', text: 'Guardá ahora. El juego también guarda solo.', helpText: '💾 Autoguardado: el juego guarda solo cada 15 segundos y al cerrar la pestaña. "guardar" fuerza un guardado ahora; "cargar" recarga el último.' },
-  { keys: ['load'], label: 'cargar', usage: 'cargar (load)', text: 'Recargá el último guardado.', helpText: '💾 Autoguardado: el juego guarda solo cada 15 segundos y al cerrar la pestaña. "guardar" fuerza un guardado ahora; "cargar" recarga el último.' },
+  { keys: ['save'], label: 'guardar', usage: 'guardar (save)', text: 'Guardá un checkpoint del punto actual.', helpText: '💾 "guardar" escribe un checkpoint aparte del autoguardado. "cargar" carga ese checkpoint si existe; si no, el autoguardado. "cargar auto" y "cargar checkpoint" fuerzan un slot. El juego también guarda solo cada 15 s, al ocultar la pestaña y al cerrarla.' },
+  { keys: ['load'], label: 'cargar', usage: 'cargar [auto|checkpoint] (load)', text: 'Recargá el checkpoint o el autoguardado.', helpText: '💾 "cargar" recupera el checkpoint de "guardar" si existe; si no hay, el autoguardado. "cargar auto" o "cargar checkpoint" fuerzan uno. El autoguardado corre cada 15 s, al ocultar la pestaña y al cerrarla.' },
   { keys: ['reset'], label: 'reiniciar', usage: 'reiniciar (reset)', text: 'Borrá la partida y empezar de cero. Pide confirmación.' },
   { keys: ['clear'], label: 'limpiar', usage: 'limpiar (clear)', text: 'Limpiá la pantalla. No borra la partida.' },
   { keys: ['history'], label: 'historial', usage: 'historial (history)', text: 'Comandos usados, numerados.' },
@@ -341,7 +382,9 @@ const HELP_ENTRIES: readonly HelpEntry[] = [
   { keys: ['safe'], label: 'cubrir', usage: 'cubrir (safe)', text: 'Resolvé el evento actual gastando Reserva.', group: 'roguelike' },
   { keys: ['endrun'], label: 'retirarse', usage: 'retirarse (endrun)', text: 'Abandoná la partida sin recompensa (cada 10 min).', group: 'roguelike' },
   { keys: ['credits'], label: 'creditos', usage: 'creditos', text: 'Mirá los créditos al terminar la historia.', group: 'credits' },
-  { keys: ['fixnan'], label: 'reparar', usage: 'reparar (fixnan)', text: 'Normalizá valores inválidos.' }
+  { keys: ['fixnan'], label: 'reparar', usage: 'reparar (fixnan)', text: 'Normalizá valores inválidos.' },
+  { keys: ['exportar'], label: 'exportar', usage: 'exportar (export)', text: 'Mostrá el guardado como JSON para copiarlo.' },
+  { keys: ['importar'], label: 'importar', usage: 'importar <json> (import)', text: 'Cargá un guardado exportado.' }
 ];
 
 
