@@ -162,7 +162,7 @@ describe('GameEngineService — onboarding (§4.6)', () => {
     const service = injectEngine();
 
     expect(service.log()).toEqual([
-      '💾 Partida recargada. Café: 1234 · CPS: 10 · Acto 2: Crisis.',
+      '💾 Autoguardado recargado. Café: 1234 · CPS: 10 · Acto 2: Crisis.',
       'Escribí "estado" para el detalle o "ayuda" para los comandos.'
     ]);
     localStorage.clear();
@@ -335,7 +335,8 @@ describe('GameEngineService — O3 save corrupto', () => {
     expect(engine.state.coffee).toBe(0);
     expect(corruptKeys().length).toBe(1);
     expect(engine.log().join('\n')).toContain('dañado');
-    expect(engine.log().join('\n')).toContain('coffee-world-state.corrupt.');
+    // El jugador no ve claves internas de localStorage; la copia queda en consola.
+    expect(engine.log().join('\n')).not.toContain('coffee-world-state.corrupt.');
     engine.stop();
     localStorage.clear();
   });
@@ -388,8 +389,26 @@ describe('GameEngineService — O9 checkpoint real', () => {
     expect(localStorage.getItem('coffee-world-checkpoint')).not.toBeNull();
 
     stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
-    engine.execute('load');
+    const loaded = engine.execute('load');
     expect(engine.state.coffee).toBe(123);
+    expect(loaded.join('\n')).toContain('Checkpoint recargado');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('el banner distingue el autosave del checkpoint', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 55, totalCoffee: 55 });
+    engine.execute('work'); // guarda en el autosave
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const loaded = engine.execute('load');
+    expect(loaded.join('\n')).toContain('Autoguardado recargado');
+    expect(loaded.join('\n')).not.toContain('Checkpoint recargado');
     engine.stop();
     localStorage.clear();
   });
@@ -420,10 +439,14 @@ describe('GameEngineService — O10 multipestaña', () => {
     const stateService = TestBed.inject(GameStateService);
     stateService.setState({ ...engine.state, coffee: 42, totalCoffee: 42 });
 
-    expect(engine.log().join('\n')).toContain('Otra pestaña');
+    const warning = engine.log().join('\n');
+    expect(warning).toContain('Otra pestaña');
+    expect(warning).toContain('no va a autoguardar');
+    expect(warning).not.toContain('esperá a que se libere');
 
     const messages = engine.execute('save');
     expect(messages.join(' ')).toContain('No se guardó el checkpoint');
+    expect(messages.join(' ')).not.toContain('esperá a que se libere');
     expect(localStorage.getItem('coffee-world-checkpoint')).toBeNull();
 
     // Si el lock vence, esta pestaña lo retoma y vuelve a guardar.
@@ -444,6 +467,101 @@ describe('GameEngineService — O27 log interno', () => {
     for (let i = 0; i < 5100; i += 1) engine.pushLog([`linea ${i}`]);
     expect(engine.log().length).toBe(5000);
     expect(engine.log()[engine.log().length - 1]).toBe('linea 5099');
+    engine.stop();
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — O6/O7 backup corrupto', () => {
+  function corruptKeys(): string[] {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('coffee-world-state.corrupt.')) keys.push(key);
+    }
+    return keys;
+  }
+
+  function injectEngine(): GameEngineService {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    return TestBed.inject(GameEngineService);
+  }
+
+  it('rota las copias corruptas y conserva una sola', () => {
+    localStorage.clear();
+    localStorage.setItem('coffee-world-state.corrupt.1', 'vieja');
+    localStorage.setItem('coffee-world-state.corrupt.2', 'vieja2');
+    localStorage.setItem('coffee-world-state', '{roto');
+    const engine = injectEngine();
+    expect(corruptKeys().length).toBe(1);
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('autosave dañado + checkpoint sano: recupera, limpia y no re-respalda en cada recarga', () => {
+    localStorage.clear();
+    const good = createInitialState();
+    good.coffee = 321;
+    good.totalCoffee = 321;
+    good.lastSeen = Date.now();
+    localStorage.setItem('coffee-world-state', '{autosave roto');
+    localStorage.setItem('coffee-world-checkpoint', serializeState(good));
+
+    const first = injectEngine();
+    expect(first.state.coffee).toBe(321);
+    expect(first.log().join('\n')).toContain('recuperó el checkpoint');
+    expect(localStorage.getItem('coffee-world-state')).toBeNull();
+    expect(corruptKeys().length).toBe(1);
+    first.stop();
+
+    const second = injectEngine();
+    expect(second.log().join('\n')).not.toContain('dañado');
+    expect(corruptKeys().length).toBe(1);
+    second.stop();
+    localStorage.clear();
+  });
+
+  it('cargar explícito con checkpoint corrupto y autosave válido muestra aviso', () => {
+    localStorage.clear();
+    const auto = createInitialState();
+    auto.coffee = 77;
+    auto.totalCoffee = 77;
+    auto.lastSeen = Date.now();
+    localStorage.setItem('coffee-world-state', serializeState(auto));
+    localStorage.setItem('coffee-world-checkpoint', '{checkpoint roto');
+
+    const engine = injectEngine();
+    expect(engine.log().join('\n')).not.toContain('dañado'); // el arranque usó el autosave sano
+    const loaded = engine.execute('load');
+    expect(loaded.join('\n')).toContain('dañado');
+    expect(loaded.join('\n')).toContain('recuperó el autoguardado');
+    expect(engine.state.coffee).toBe(77);
+    expect(localStorage.getItem('coffee-world-checkpoint')).toBeNull();
+    expect(corruptKeys().length).toBe(1);
+    engine.stop();
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — O1 gaps chicos de tick', () => {
+  it('acredita fracciones de 1–2,5 s en vez de descartarlas', () => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    const engine = TestBed.inject(GameEngineService);
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({ ...engine.state, cps: 10, totalCoffee: 3000, cpsMilestones: 4 });
+
+    const t0 = Date.now();
+    engine.tick(t0);          // +10 (tick normal)
+    engine.tick(t0 + 1500);   // +10 normal + 2,5 por 0,5 s al 50%
+    expect(engine.state.coffee).toBeCloseTo(22.5, 5);
+    engine.tick(t0 + 3000);   // otro gap chico: +10 + 2,5
+    expect(engine.state.coffee).toBeCloseTo(35, 5);
+    engine.tick(t0 + 5000);   // gap de 2 s: +10 + 5
+    expect(engine.state.coffee).toBeCloseTo(50, 5);
+    expect(engine.log().join('\n')).toContain('tiempo suspendido');
     engine.stop();
     localStorage.clear();
   });

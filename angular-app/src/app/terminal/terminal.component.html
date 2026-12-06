@@ -55,7 +55,6 @@
       [ngModel]="command()"
       (ngModelChange)="onCommandChange($event)"
       autocomplete="off"
-      [attr.maxlength]="maxInputLength"
       autofocus
       (keydown)="onKeydown($event)"
       (focus)="onFocus()"

@@ -1508,7 +1508,7 @@ describe('Progreso offline (O2)', () => {
     expect(state.thursdayTime).toBe(40000);
     expect(state.buenFindePoints).toBe(250);
     expect(state.lastSeen).toBe(lastSeen + 2 * 3600 * 1000);
-    expect(messages[0]).toBe('💾 Volviste después de 2h 00m. Producción offline: +43200 café (50% del CPS).');
+    expect(messages[0]).toBe('💾 Volviste después de 2h 00m. Producción offline: +43.200 café.');
     expect(messages[1]).toBe('CPS offline: 6/s (50% del CPS base + bonus permanente; sin buffs temporales).');
   });
 
@@ -1528,8 +1528,9 @@ describe('Progreso offline (O2)', () => {
     expect(state.coffee).toBe(3000);
     expect(state.totalCoffee).toBe(3000);
     expect(getPendingBoss(state)?.name).toBe('Damián Rebelde');
-    expect(messages[0]).toContain('+3000 café (50% del CPS)');
-    expect(messages[0]).toContain('tope: faltaban 3000 café para Damián Rebelde');
+    expect(messages[0]).toContain('+3.000 café');
+    expect(messages[0]).not.toContain('50% del CPS)');
+    expect(messages[0]).toContain('faltaban 3.000 café para Damián Rebelde');
     expect(messages.join('\n')).toContain('El crédito no saltea al jefe');
   });
 
@@ -1550,7 +1551,7 @@ describe('Progreso offline (O2)', () => {
     expect(OFFLINE_MAX_MS).toBe(8 * 3600 * 1000);
     expect(state.coffee).toBe(172800);
     expect(state.totalCoffee).toBe(3000 + 172800);
-    expect(messages[0]).toBe('💾 Volviste después de 8h 00m. Producción offline: +172800 café (50% del CPS) (tope 8 h).');
+    expect(messages[0]).toBe('💾 Volviste después de 8h 00m. Producción offline: +172.800 café — tope 8 h.');
   });
 
   it('por debajo de 60 s no acredita nada ni muestra mensaje', () => {

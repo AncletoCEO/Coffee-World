@@ -671,10 +671,10 @@ interface OfflineCredit {
   nextBoss?: Boss;
 }
 
-function computeOfflineCredit(state: GameState, elapsedMs: number): OfflineCredit {
-  const seconds = Math.floor(elapsedMs / 1000);
+function computeOfflineCredit(state: GameState, elapsedMs: number, precise = false): OfflineCredit {
+  const seconds = precise ? elapsedMs / 1000 : Math.floor(elapsedMs / 1000);
   const offlineCps = state.cps * (state.persistentBonuses?.cps ?? 1) * OFFLINE_RATE;
-  let coffee = Math.floor(offlineCps * seconds);
+  let coffee = precise ? offlineCps * seconds : Math.floor(offlineCps * seconds);
   const nextBoss = getNextUndefeatedBoss(state);
   let cappedByBoss = false;
   let missingForBoss = 0;
@@ -690,14 +690,18 @@ function computeOfflineCredit(state: GameState, elapsedMs: number): OfflineCredi
   return { seconds, offlineCps, coffee, cappedByTime: false, cappedByBoss, missingForBoss, nextBoss };
 }
 
+function formatThousands(value: number): string {
+  return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
 function offlineMessage(credit: OfflineCredit, intro: string): string {
   const caps: string[] = [];
   if (credit.cappedByTime) caps.push(`tope ${OFFLINE_RULES.maxHours} h`);
   if (credit.cappedByBoss && credit.nextBoss) {
-    caps.push(`tope: faltaban ${Math.floor(credit.missingForBoss)} café para ${bossDisplayName(credit.nextBoss)}`);
+    caps.push(`faltaban ${formatThousands(credit.missingForBoss)} café para ${bossDisplayName(credit.nextBoss)}`);
   }
-  const suffix = caps.length ? ` (${caps.join('; ')})` : '';
-  return `${intro} +${credit.coffee} café (${Math.round(OFFLINE_RATE * 100)}% del CPS)${suffix}.`;
+  const suffix = caps.length ? ` — ${caps.join('; ')}` : '';
+  return `${intro} +${formatThousands(credit.coffee)} café${suffix}.`;
 }
 
 function formatOfflineCps(value: number): string {
@@ -742,23 +746,21 @@ export function applyOfflineProgress(state: GameState, now: number): string[] {
 
 // O1: catch-up idempotente del tiempo en que la pestaña estuvo suspendida o el
 // reloj saltó. Descuenta el tick normal que el servicio va a producir aparte.
-export function applySuspendedCatchUp(
-  state: GameState,
-  lastAccountedAt: number,
-  now: number,
-  thresholdMs = SUSPEND_CATCHUP_THRESHOLD_MS
-): string[] {
-  if (!Number.isFinite(lastAccountedAt) || lastAccountedAt <= 0 || !Number.isFinite(now)) return [];
-  const elapsed = now - lastAccountedAt;
-  if (elapsed < Math.max(thresholdMs, TICK_INTERVAL_MS)) return [];
-  const absentMs = Math.min(elapsed - TICK_INTERVAL_MS, OFFLINE_MAX_MS);
-  if (Math.floor(absentMs / 1000) < 1) return [];
+// Acredita un bloque de milisegundos ausentes ya calculados por el servicio.
+// Devuelve [] si no llega a un segundo entero (el servicio conserva el resto).
+export function applySuspendedCredit(state: GameState, absentMs: number, now: number): string[] {
+  if (!Number.isFinite(absentMs) || absentMs <= 0 || !Number.isFinite(now)) return [];
+  const cappedMs = Math.min(absentMs, OFFLINE_MAX_MS);
 
-  const credit = computeOfflineCredit(state, absentMs);
-  credit.cappedByTime = absentMs >= OFFLINE_MAX_MS && elapsed - TICK_INTERVAL_MS > OFFLINE_MAX_MS;
+  // Acreditación exacta al milisegundo: un gap de 1–2,5 s no pierde la fracción.
+  const credit = computeOfflineCredit(state, cappedMs, true);
+  credit.cappedByTime = absentMs > OFFLINE_MAX_MS;
   state.coffee += credit.coffee;
   state.totalCoffee += credit.coffee;
   state.lastSeen = now;
+  // Las fracciones sub-segundo se acreditan en silencio: evita un aviso por
+  // cada jitter del `setInterval`, pero no pierde el tiempo (O1/QA).
+  if (credit.seconds < 1) return [];
   const messages = [
     offlineMessage(credit, `💾 Recuperaste ${formatGameDuration(credit.seconds)} de tiempo suspendido:`),
     `CPS offline: ${formatOfflineCps(credit.offlineCps)}/s (${Math.round(OFFLINE_RATE * 100)}% del CPS base + bonus permanente; sin buffs temporales).`
@@ -770,6 +772,21 @@ export function applySuspendedCatchUp(
     messages.push('El reloj del Jueves quedó en pausa: no hay puntos de Finde offline.');
   }
   return messages;
+}
+
+// O1: catch-up idempotente del tiempo en que la pestaña estuvo suspendida o el
+// reloj saltó. Descuenta el tick normal que el servicio va a producir aparte.
+export function applySuspendedCatchUp(
+  state: GameState,
+  lastAccountedAt: number,
+  now: number,
+  thresholdMs = SUSPEND_CATCHUP_THRESHOLD_MS
+): string[] {
+  if (!Number.isFinite(lastAccountedAt) || lastAccountedAt <= 0 || !Number.isFinite(now)) return [];
+  const elapsed = now - lastAccountedAt;
+  if (elapsed < Math.max(thresholdMs, TICK_INTERVAL_MS)) return [];
+  const absentMs = Math.min(elapsed - TICK_INTERVAL_MS, OFFLINE_MAX_MS);
+  return applySuspendedCredit(state, absentMs, now);
 }
 
 function nextBossSpawn(boss: Boss): string {
@@ -1508,7 +1525,8 @@ function formatGameDuration(totalSeconds: number): string {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   if (hours > 0) return `${hours}h ${minutes.toString().padStart(2, '0')}m`;
-  return `${minutes}m`;
+  if (minutes > 0) return `${minutes}m`;
+  return `${seconds}s`;
 }
 
 // Panel completo del Feliz Jueves (design §4.1). Copy exacto de Design.

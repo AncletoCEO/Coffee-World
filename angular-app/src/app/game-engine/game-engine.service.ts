@@ -2,7 +2,7 @@ import { Injectable, OnDestroy, signal } from '@angular/core';
 import {
   GameState,
   applyOfflineProgress,
-  applySuspendedCatchUp,
+  applySuspendedCredit,
   checkAchievements,
   checkCpsMilestones,
   checkThursdayUnlock,
@@ -22,6 +22,7 @@ import { GameStateService } from '../game-state.service';
 import { SaveLoadService } from '../save-load.service';
 
 type LoadStatus = 'none' | 'loaded' | 'corrupt';
+type SaveSlot = 'auto' | 'checkpoint';
 
 @Injectable({
   providedIn: 'root'
@@ -40,6 +41,7 @@ export class GameEngineService implements OnDestroy {
   private lifecycleAttached = false;
   private lastSaveSucceeded = true;
   private pendingLoadMessages: string[] = [];
+  private lastLoadSource: 'auto' | 'checkpoint' | null = null;
   private static readonly SAVE_EVERY_TICKS = 15;
   // O27: el scrollback puede ser enorme; el DOM ya recorta, acá topamos el arreglo.
   private static readonly MAX_LOG_LINES = 5000;
@@ -181,7 +183,7 @@ export class GameEngineService implements OnDestroy {
     if (result.load) {
       if (loadStatus === 'loaded') {
         // El banner se arma después de cargar, para mostrar el save y no el estado previo.
-        messages = [...messages, ...describeLoadedGame(this.state)];
+        messages = [...messages, ...this.pendingLoadMessages, ...describeLoadedGame(this.state, this.lastLoadSource ?? 'auto')];
       } else if (loadStatus === 'corrupt') {
         messages = [...this.pendingLoadMessages];
       } else {
@@ -190,7 +192,7 @@ export class GameEngineService implements OnDestroy {
       this.pendingLoadMessages = [];
     }
     if (result.checkpoint && !this.lastSaveSucceeded) {
-      messages = ['⚠️ No se guardó el checkpoint: otra pestaña tiene el guardado activo. Cerrá esta pestaña o esperá a que se libere.'];
+      messages = ['⚠️ No se guardó el checkpoint: otra pestaña está jugando y tiene el guardado. Cerrá la otra pestaña; si querés guardar desde acá, recargá esta.'];
     }
     if (result.clearLog) {
       this.log.set([]);
@@ -205,11 +207,14 @@ export class GameEngineService implements OnDestroy {
     const messages: string[] = [];
 
     this.ensureTabLock(now);
-    // O1: si el reloj saltó respecto del último tick, acreditá el tiempo
-    // ausente una sola vez. El tick normal de abajo suma su propio segundo.
-    if (this.lastTickAt !== null && now - this.lastTickAt > 1000) {
-      const recovered = applySuspendedCatchUp(state, this.lastTickAt, now);
-      if (recovered.length) messages.push(...recovered);
+    // O1/QA: si el reloj saltó, acreditá TODO el tiempo ausente con precisión
+    // de milisegundos; los gaps de 1–2,5 s ya no se descartan ni sub-acreditan.
+    if (this.lastTickAt !== null) {
+      const elapsed = now - this.lastTickAt;
+      if (elapsed > 1000) {
+        const recovered = applySuspendedCredit(state, elapsed - 1000, now);
+        if (recovered.length) messages.push(...recovered);
+      }
     }
     this.lastTickAt = now;
 
@@ -286,9 +291,11 @@ export class GameEngineService implements OnDestroy {
       this.lastTickAt = now;
       return;
     }
-    const messages = applySuspendedCatchUp(this.state, this.lastTickAt, now);
-    if (!messages.length) return;
+    const elapsed = now - this.lastTickAt;
+    if (elapsed <= 1000) return;
     this.lastTickAt = now;
+    const messages = applySuspendedCredit(this.state, elapsed - 1000, now);
+    if (!messages.length) return;
     this.gameStateService.setState({ ...this.state });
     this.pushLog(messages);
     this.saveState(now);
@@ -307,7 +314,7 @@ export class GameEngineService implements OnDestroy {
 
   // §4.6: partida existente, sin repetir "Bienvenido…" ni el objetivo inicial.
   private narrateLoadedGame(): void {
-    this.pushLog(describeLoadedGame(this.state));
+    this.pushLog(describeLoadedGame(this.state, this.lastLoadSource ?? 'auto'));
   }
 
   reset(): void {
@@ -393,28 +400,38 @@ export class GameEngineService implements OnDestroy {
 
   private loadState(preferCheckpoint = false): LoadStatus {
     this.pendingLoadMessages = [];
+    this.lastLoadSource = null;
     const auto = this.saveLoadService.load();
     const checkpoint = this.saveLoadService.loadCheckpoint();
-    const candidates = preferCheckpoint ? [checkpoint, auto] : [auto, checkpoint];
-    const corrupt: string[] = [];
-    for (const raw of candidates) {
-      if (raw === null) continue;
+    const candidates: Array<{ slot: SaveSlot; raw: string | null }> = preferCheckpoint
+      ? [{ slot: 'checkpoint', raw: checkpoint }, { slot: 'auto', raw: auto }]
+      : [{ slot: 'auto', raw: auto }, { slot: 'checkpoint', raw: checkpoint }];
+    const corrupt: Array<{ slot: SaveSlot; raw: string }> = [];
+    for (const candidate of candidates) {
+      if (candidate.raw === null) continue;
       try {
-        this.gameStateService.setState(deserializeState(raw));
+        this.gameStateService.setState(deserializeState(candidate.raw));
         // Una carga explícita no debe volver a cobrar offline si la pestaña se
         // recarga antes del próximo autosave.
         if (preferCheckpoint) this.state.lastSeen = Date.now();
         this.lastTickAt = Date.now();
+        this.lastLoadSource = candidate.slot;
         if (corrupt.length) {
-          this.reportCorrupt(corrupt, 'Se recuperó el otro slot.');
+          this.reportCorrupt(corrupt, candidate.slot);
+          // El slot dañado se limpia: si no, el próximo arranque volvería a
+          // respaldarlo. Queda solo el backup rotado.
+          for (const bad of corrupt) {
+            if (bad.slot === 'auto') this.saveLoadService.clearAuto();
+            else this.saveLoadService.clearCheckpoint();
+          }
         }
         return 'loaded';
       } catch {
-        corrupt.push(raw);
+        corrupt.push({ slot: candidate.slot, raw: candidate.raw });
       }
     }
     if (corrupt.length) {
-      this.reportCorrupt(corrupt, 'Empezamos una partida nueva.');
+      this.reportCorrupt(corrupt, null);
       this.saveLoadService.clear();
       this.gameStateService.setState(createInitialState());
       this.lastTickAt = Date.now();
@@ -423,19 +440,31 @@ export class GameEngineService implements OnDestroy {
     return 'none';
   }
 
-  // O3: conserva el raw dañado y avisa con una ruta concreta.
-  private reportCorrupt(raws: string[], outcome: string): void {
+  // O3: conserva el raw dañado. El mensaje al jugador no expone claves internas;
+  // la ruta exacta queda solo en consola para desarrollo.
+  private reportCorrupt(bad: Array<{ slot: SaveSlot; raw: string }>, recoveredSlot: SaveSlot | null): void {
+    const slotName = (slot: SaveSlot): string => (slot === 'checkpoint' ? 'checkpoint' : 'autoguardado');
     const keys: string[] = [];
-    for (const raw of raws) {
+    for (const entry of bad) {
       try {
-        keys.push(this.saveLoadService.saveCorrupt(raw));
+        keys.push(this.saveLoadService.saveCorrupt(entry.raw));
       } catch {
-        keys.push('(no se pudo conservar la copia)');
+        // Sin copia disponible: el aviso igual explica qué pasó.
       }
     }
-    this.pendingLoadMessages.push(
-      `⚠️ El guardado estaba dañado y no se pudo cargar. Conservamos una copia en ${keys.join(', ')}. ${outcome}`
-    );
+    if (keys.length) {
+      console.warn(`[CoffeeWorld] Save dañado (${bad.map(entry => slotName(entry.slot)).join(', ')}). Copia: ${keys.join(', ')}`);
+    }
+    if (recoveredSlot) {
+      const corruptes = bad.map(entry => slotName(entry.slot)).join(' y ');
+      this.pendingLoadMessages.push(
+        `⚠️ El ${corruptes} estaba dañado y se recuperó el ${slotName(recoveredSlot)} sano.`
+      );
+    } else {
+      this.pendingLoadMessages.push(
+        '⚠️ El guardado estaba dañado y no se pudo cargar. Guardamos una copia de seguridad y empezamos una partida nueva.'
+      );
+    }
   }
 
   // O10: lock entre pestañas. La pestaña dueña refresca el heartbeat en cada
@@ -492,7 +521,7 @@ export class GameEngineService implements OnDestroy {
     if (this.lockWarningShown) return;
     this.lockWarningShown = true;
     this.pushLog([
-      '⚠️ Otra pestaña de Coffee World está abierta y es la que guarda. Esta pestaña no autoguarda para no pisar la partida.'
+      '⚠️ Otra pestaña de Coffee World está jugando y tiene el guardado. Esta pestaña no va a autoguardar para no pisar la partida. Cerrá la otra pestaña; si querés seguir guardando desde acá, recargá esta.'
     ]);
   }
 }

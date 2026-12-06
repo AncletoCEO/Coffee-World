@@ -290,11 +290,13 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
   }
 }
 
-// Partida cargada (§4.6): texto corto, sin repetir la bienvenida ni el objetivo inicial.
-export function describeLoadedGame(state: GameState): string[] {
+// Partida cargada (§4.6): texto corto, sin repetir la bienvenida ni el objetivo
+// inicial. O9: distingue si se restauró el checkpoint de `guardar` o el autosave.
+export function describeLoadedGame(state: GameState, source: 'auto' | 'checkpoint' = 'auto'): string[] {
   const act = getCurrentAct(state);
+  const heading = source === 'checkpoint' ? '💾 Checkpoint recargado.' : '💾 Autoguardado recargado.';
   return [
-    `💾 Partida recargada. Café: ${Math.floor(state.coffee)} · CPS: ${Math.floor(state.cps)} · Acto ${act}: ${actByNumber(act).name}.`,
+    `${heading} Café: ${Math.floor(state.coffee)} · CPS: ${Math.floor(state.cps)} · Acto ${act}: ${actByNumber(act).name}.`,
     'Escribí "estado" para el detalle o "ayuda" para los comandos.'
   ];
 }
