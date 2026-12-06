@@ -32,6 +32,11 @@ export class GameEngineService implements OnDestroy {
   public readonly log = signal<string[]>([]);
   public readonly devMode = signal(false);
   public readonly milestone = signal<string | null>(null);
+  // A1: la hidratación ocurre antes de que la terminal se suscriba. Este par de
+  // señales permite anunciar una sola vez lo que ya estaba en el log inicial.
+  public readonly announcement = signal<{ id: number; text: string } | null>(null);
+  public readonly initialAnnouncement = signal<string[]>([]);
+  private announcementCounter = 0;
 
   private interval: ReturnType<typeof setInterval> | null = null;
   private ticksSinceSave = 0;
@@ -112,6 +117,7 @@ export class GameEngineService implements OnDestroy {
     private readonly gameStateService: GameStateService
   ) {
     const loadStatus = this.loadState('newest', false);
+    const initialAnnouncement: string[] = [];
     this.lastTickAt = Date.now();
     this.ensureTabLock(this.lastTickAt);
     const milestoneMessages = checkCpsMilestones(this.state);
@@ -120,22 +126,34 @@ export class GameEngineService implements OnDestroy {
       this.gameStateService.setState({ ...this.state });
       this.milestone.set(milestoneMessages[milestoneMessages.length - 1]);
       this.pushLog(milestoneMessages);
+      initialAnnouncement.push(...milestoneMessages);
     }
-    this.catchUpOffline();
+    initialAnnouncement.push(...this.catchUpOffline());
     if (this.pendingLoadMessages.length) {
       this.pushLog(this.pendingLoadMessages);
+      initialAnnouncement.push(...this.pendingLoadMessages);
       this.pendingLoadMessages = [];
     }
     this.syncNarrationTrackers();
     if (loadStatus === 'loaded') {
-      this.narrateLoadedGame();
+      initialAnnouncement.push(...this.narrateLoadedGame());
     } else {
       this.narrateOpening();
     }
+    // A1: solo se anuncia el camino de carga (banner, offline, hitos y avisos).
+    // La apertura de partida nueva queda cubierta por el objetivo persistente.
+    this.initialAnnouncement.set(initialAnnouncement.filter(line => !line.startsWith('>')));
   }
 
   get state(): GameState {
     return this.gameStateService.state();
+  }
+
+  // A1: entrega el anuncio inicial una sola vez; un remount no lo repite.
+  consumeInitialAnnouncement(): string[] {
+    const lines = this.initialAnnouncement();
+    if (lines.length) this.initialAnnouncement.set([]);
+    return lines;
   }
 
   ngOnDestroy(): void {
@@ -166,6 +184,20 @@ export class GameEngineService implements OnDestroy {
         ? next.slice(next.length - GameEngineService.MAX_LOG_LINES)
         : next;
     });
+    this.announce(lines);
+  }
+
+  // A1/M1/M2: un único punto decide qué se anuncia. Filtra el eco `>` del
+  // comando y entrega un id nuevo en cada lote para forzar el reanuncio aunque
+  // el texto se repita (p. ej. dos `limpiar` seguidos).
+  private announce(lines: readonly string[]): void {
+    const text = lines
+      .filter(line => !line.startsWith('>'))
+      .join('\n')
+      .trim();
+    if (!text) return;
+    this.announcementCounter += 1;
+    this.announcement.set({ id: this.announcementCounter, text });
   }
 
   // `history` lo pasa la terminal para `history`/`historial` (§9.3).
@@ -210,7 +242,10 @@ export class GameEngineService implements OnDestroy {
       messages = ['⚠️ No se guardó el checkpoint: otra pestaña está jugando y tiene el guardado. Cerrá la otra pestaña; si querés guardar desde acá, recargá esta.'];
     }
     if (result.clearLog) {
+      // M2: `limpiar` vacía el scrollback pero deja una confirmación visible y
+      // anunciada; si no, el jugador no tiene evidencia de que funcionó.
       this.log.set([]);
+      this.pushLog(messages);
     } else if (!result.reset) {
       this.pushLog(messages);
     }
@@ -293,12 +328,13 @@ export class GameEngineService implements OnDestroy {
   }
 
   // §9.2: al arrancar se acredita la producción del tiempo ausente (tope 8 h).
-  private catchUpOffline(): void {
+  private catchUpOffline(): string[] {
     const messages = applyOfflineProgress(this.state, Date.now());
-    if (!messages.length) return;
+    if (!messages.length) return [];
     this.gameStateService.setState({ ...this.state });
     this.pushLog(messages);
     this.saveState();
+    return messages;
   }
 
   // O1 + O10: al volver a la pestaña se recarga el save más nuevo (takeover)
@@ -338,8 +374,10 @@ export class GameEngineService implements OnDestroy {
   }
 
   // §4.6: partida existente, sin repetir "Bienvenido…" ni el objetivo inicial.
-  private narrateLoadedGame(): void {
-    this.pushLog(describeLoadedGame(this.state, this.lastLoadSource ?? 'auto'));
+  private narrateLoadedGame(): string[] {
+    const lines = describeLoadedGame(this.state, this.lastLoadSource ?? 'auto');
+    this.pushLog(lines);
+    return lines;
   }
 
   reset(): void {

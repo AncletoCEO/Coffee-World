@@ -589,10 +589,10 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
     expect(bad.messages).toEqual(['🧭 Movete con "ir norte", "ir sur", "ir este" o "ir oeste".']);
   });
 
-  it('limpiar pide clearLog e historial imprime los comandos numerados', () => {
+  it('limpiar pide clearLog, confirma y el historial imprime los comandos numerados', () => {
     const clear = runCommand(createInitialState(), 'limpiar', fixed());
     expect(clear.clearLog).toBe(true);
-    expect(clear.messages).toEqual([]);
+    expect(clear.messages.join(' ')).toContain('Pantalla limpia');
 
     const history = runCommand(createInitialState(), 'historial', fixed(['help', 'estado']));
     expect(history.messages).toEqual(['1  help', '2  estado']);

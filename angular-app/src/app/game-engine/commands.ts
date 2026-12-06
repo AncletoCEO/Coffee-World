@@ -283,7 +283,7 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     case 'risk': return merge(processRoguelikeEvent(state, true, ctx.random, ctx.now), { save: true });
     case 'safe': return merge(processRoguelikeEvent(state, false, ctx.random, ctx.now), { save: true });
     case 'endrun': return merge(retireRoguelikeRun(state, ctx.now), { save: true });
-    case 'clear': return { messages: [], clearLog: true };
+    case 'clear': return { messages: ['🧹 Pantalla limpia. La partida sigue guardada.'], clearLog: true };
     case 'history': return history(ctx.history ?? []);
     case 'fixnan': {
       const fixed = validateGameValues(state);

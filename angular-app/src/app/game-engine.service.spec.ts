@@ -842,3 +842,44 @@ describe('GameEngineService — importar persistencia real', () => {
     localStorage.clear();
   });
 });
+
+describe('GameEngineService — anuncios (A1/M1)', () => {
+  function injectEngine(): GameEngineService {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    return TestBed.inject(GameEngineService);
+  }
+
+  it('A1: expone banner, offline e hitos iniciales para anunciar al montar', () => {
+    localStorage.clear();
+    const saved = createInitialState();
+    saved.cps = 10;
+    saved.totalCoffee = 1200;
+    saved.cpsMilestones = 0;
+    saved.lastSeen = Date.now() - 2 * 60 * 60 * 1000;
+    localStorage.setItem('coffee-world-state', serializeState(saved));
+
+    const engine = injectEngine();
+    const initial = engine.initialAnnouncement().join('\n');
+
+    expect(initial).toContain('Autoguardado recargado');
+    expect(initial).toContain('Producción offline');
+    expect(initial).toContain('Hito');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('M1: cada lote de log emite un id nuevo aunque el texto se repita', () => {
+    localStorage.clear();
+    const engine = injectEngine();
+    engine.pushLog(['✅ Mismo mensaje.']);
+    const first = engine.announcement();
+    engine.pushLog(['✅ Mismo mensaje.']);
+    const second = engine.announcement();
+
+    expect(second?.text).toBe(first?.text);
+    expect(second?.id).toBeGreaterThan(first?.id ?? 0);
+    engine.stop();
+    localStorage.clear();
+  });
+});

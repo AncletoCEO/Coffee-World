@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TerminalComponent } from './terminal.component';
 import { GameEngineService } from '../game-engine/game-engine.service';
 import { GameStateService } from '../game-state.service';
+import { createInitialState, serializeState } from '../game-engine/game-engine';
 
 describe('TerminalComponent', () => {
   let fixture: ComponentFixture<TerminalComponent>;
@@ -15,6 +16,7 @@ describe('TerminalComponent', () => {
   const CLIENT_HEIGHT = 200;
 
   beforeEach(async () => {
+    globalThis.localStorage?.clear();
     await TestBed.configureTestingModule({ imports: [TerminalComponent] }).compileComponents();
     fixture = TestBed.createComponent(TerminalComponent);
     engine = TestBed.inject(GameEngineService);
@@ -306,9 +308,11 @@ describe('TerminalComponent', () => {
   });
 
   describe('comandos locales', () => {
-    it('clear vacía el log', async () => {
+    it('M2: clear vacía el scrollback y deja una confirmación visible', async () => {
       await submitCommand('clear');
-      expect(engine.log()).toEqual([]);
+      expect(engine.log()).toEqual(['🧹 Pantalla limpia. La partida sigue guardada.']);
+      const live = (fixture.nativeElement as HTMLElement).querySelector('.visually-hidden[aria-live="polite"]') as HTMLElement;
+      expect(live.textContent).toContain('Pantalla limpia');
     });
 
     it('history imprime el historial numerado sin listarse a sí mismo', async () => {
@@ -449,16 +453,19 @@ describe('TerminalComponent', () => {
       expect((fixture.nativeElement as HTMLElement).querySelector('.suggestions')).toBeNull();
     });
 
-    it('anuncia "1 sugerencia" en singular y "N sugerencias" en plural', () => {
-      type('ay');
-      fixture.detectChanges();
+    it('M4: agrupa el conteo de sugerencias y lo anuncia tras una pausa de tipeo', async () => {
       const live = () => (
         (fixture.nativeElement as HTMLElement).querySelector('.visually-hidden[aria-live="polite"]') as HTMLElement
       ).textContent ?? '';
+      const settle = () => new Promise(resolve => setTimeout(resolve, 450));
+
+      type('a');
+      type('ay');
+      await settle();
       expect(live()).toContain('1 sugerencia');
 
       type('c');
-      fixture.detectChanges();
+      await settle();
       expect(live()).toContain('sugerencias');
     });
 
@@ -703,6 +710,8 @@ describe('TerminalComponent', () => {
       const stateService = TestBed.inject(GameStateService);
       stateService.setState({ ...engine.state, thursdayModeUnlocked: true, thursdayTime: 36000 });
       fixture.detectChanges();
+      // B4: el HUD del Jueves ocupa esta vuelta; el comando se anuncia después.
+      await Promise.resolve();
 
       await submitCommand('jueves');
 
@@ -860,5 +869,160 @@ describe('TerminalComponent — O11 límite de entrada y O27 importar', () => {
     expect(engine.state.coffee).toBe(4321);
     fixture.destroy();
     globalThis.localStorage?.clear();
+  });
+});
+
+describe('TerminalComponent — a11y fase 2', () => {
+  const MARKERS = /[\u200B\u200C]/g;
+  let fixture: ComponentFixture<TerminalComponent>;
+  let engine: GameEngineService;
+
+  beforeEach(async () => {
+    globalThis.localStorage?.clear();
+    await TestBed.configureTestingModule({ imports: [TerminalComponent] }).compileComponents();
+    fixture = TestBed.createComponent(TerminalComponent);
+    engine = TestBed.inject(GameEngineService);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    globalThis.localStorage?.clear();
+  });
+
+  function politeTexts(): string[] {
+    return Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.visually-hidden[aria-live="polite"]')
+    ).map(node => node.textContent ?? '');
+  }
+
+  function mainText(): string {
+    return politeTexts()[0] ?? '';
+  }
+
+  async function typeAndSubmit(value: string): Promise<void> {
+    const element = fixture.nativeElement as HTMLElement;
+    const input = element.querySelector('.prompt-input') as HTMLInputElement;
+    const form = element.querySelector('.prompt') as HTMLFormElement;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+  }
+
+  async function mountWithSavedGame(configure: (state: ReturnType<typeof createInitialState>) => void): Promise<void> {
+    globalThis.localStorage?.clear();
+    const saved = createInitialState();
+    configure(saved);
+    globalThis.localStorage?.setItem('coffee-world-state', serializeState(saved));
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({ imports: [TerminalComponent] }).compileComponents();
+    fixture = TestBed.createComponent(TerminalComponent);
+    engine = TestBed.inject(GameEngineService);
+    fixture.detectChanges();
+  }
+
+  it('A1: anuncia el banner de partida recargada una sola vez al montar', async () => {
+    await mountWithSavedGame(state => {
+      state.coffee = 1234;
+      state.cps = 10;
+      state.totalCoffee = 4000;
+      state.defeatedBosses = ['Damián Rebelde'];
+      state.lastSeen = Date.now();
+    });
+
+    const announced = mainText();
+    expect(announced).toContain('Autoguardado recargado');
+    expect(announced).toContain('Café: 1234');
+    expect(announced.split('Autoguardado recargado').length - 1).toBe(1);
+
+    fixture.detectChanges();
+    expect(mainText().split('Autoguardado recargado').length - 1).toBe(1);
+  });
+
+  it('A1: anuncia offline e hitos iniciales al montar', async () => {
+    await mountWithSavedGame(state => {
+      state.cps = 10;
+      state.totalCoffee = 1200;
+      state.cpsMilestones = 0;
+      state.lastSeen = Date.now() - 2 * 60 * 60 * 1000;
+    });
+
+    const announced = mainText();
+    expect(announced).toContain('Producción offline');
+    expect(announced).toContain('Hito');
+  });
+
+  it('M1: reanuncia cuando el mismo mensaje se repite', async () => {
+    engine.pushLog(['✅ Mismo mensaje.']);
+    fixture.detectChanges();
+    const first = mainText();
+    await Promise.resolve();
+
+    engine.pushLog(['✅ Mismo mensaje.']);
+    fixture.detectChanges();
+    const second = mainText();
+
+    expect(second).not.toBe(first);
+    expect(second.replace(MARKERS, '')).toBe(first.replace(MARKERS, ''));
+  });
+
+  it('M3: anuncia cuando el trabajo vuelve a estar disponible', () => {
+    const stateService = TestBed.inject(GameStateService);
+    const component = fixture.componentInstance as unknown as {
+      refreshCooldownAnnouncements(): void;
+    };
+
+    stateService.setState({ ...engine.state, lastWorkTime: Date.now() - 1000 });
+    component.refreshCooldownAnnouncements();
+    stateService.setState({ ...engine.state, lastWorkTime: Date.now() - 6000 });
+    component.refreshCooldownAnnouncements();
+    fixture.detectChanges();
+
+    expect(mainText()).toContain('Trabajo listo');
+  });
+
+  it('B2: expone encabezados y landmarks sin cambiar el layout', () => {
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('main.terminal h1')?.classList.contains('sr-only')).toBe(true);
+    expect(element.querySelector('#log-heading')?.tagName).toBe('H2');
+    expect(element.querySelector('.scrollback')?.getAttribute('aria-labelledby')).toBe('log-heading');
+    expect(element.querySelector('.status-bar')?.getAttribute('aria-labelledby')).toBe('hud-heading');
+  });
+
+  it('B3: no fuerza autofocus en el input', () => {
+    const input = (fixture.nativeElement as HTMLElement).querySelector('.prompt-input') as HTMLInputElement;
+    expect(input.hasAttribute('autofocus')).toBe(false);
+  });
+
+  it('O20: la ayuda se agrupa en encabezados y listas manteniendo <pre>', async () => {
+    await typeAndSubmit('help');
+    const scrollback = (fixture.nativeElement as HTMLElement).querySelector('.scrollback') as HTMLElement;
+
+    const headings = Array.from(scrollback.querySelectorAll('[role="heading"]'))
+      .map(node => node.textContent ?? '');
+    expect(headings.join('\n')).toContain('EMPEZAR ACÁ');
+    expect(scrollback.querySelector('[role="list"]')).not.toBeNull();
+    expect(scrollback.querySelectorAll('[role="listitem"]').length).toBeGreaterThan(0);
+    expect(scrollback.querySelectorAll('pre').length).toBeGreaterThan(0);
+  });
+
+  it('O20: los créditos tienen título semántico', async () => {
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({
+      ...engine.state,
+      totalCoffee: 100000,
+      defeatedBosses: ['a', 'b', 'c', 'd', 'e', 'f']
+    });
+    await Promise.resolve();
+    fixture.detectChanges();
+    await typeAndSubmit('credits');
+
+    const heading = (fixture.nativeElement as HTMLElement)
+      .querySelector('.scrollback [role="heading"]');
+    expect(heading?.textContent).toContain("🏆 ANCLETO'S COFFEE WORLD");
   });
 });
