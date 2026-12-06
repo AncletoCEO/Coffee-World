@@ -245,18 +245,18 @@ describe('CLI commands (Fase 5)', () => {
     expect(text).toContain('30 minutos reales');
     expect(text).toContain('Arrancás con 20 de Favor de Oficina y el primer mail del jefe ya está en tu bandeja.');
     expect(text).toContain('Sobreviví las maldiciones');
-    expect(text).toContain('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m)');
-    expect(text).toContain('Buen Finde: 0/1000 puntos | Nivel 0');
+    expect(text).toContain('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m · ~30 min reales)');
+    expect(text).toContain('Buen Finde: 0/1000 puntos | Nivel 0 de Finde (0 Jueves completados)');
     expect(text).toContain('Favor de Oficina: 20/200 — se gana +10 por maldición superada, +15 al cerrar el jueves y +25 extra si llegás al Finde.');
     expect(text).toContain('Eventos activos:');
     expect(text).toContain('• Mail del Jefe (×2 cooldown de correo) — quedan 3 min 0 s · al terminar: +90 pts +10 FO');
     expect(text).not.toContain('Ninguno. Aprovechá para producir.');
     expect(text).toContain('📧 Mail del Jefe: cooldown de correo ×2 por 3 min.');
-    expect(text).toContain('Próximo hito: nivel 1 con 1000 puntos.');
+    expect(text).toContain('Próximo hito: nivel 1 (1 Jueves completado) con 1000 puntos.');
 
     const again = runCommand(state, 'jueves', ctx());
     expect(again.messages.join('\n')).not.toContain('FELIZ JUEVES MODE — 09:00');
-    expect(again.messages.join('\n')).toContain('Buen Finde: 0/1000 puntos | Nivel 0');
+    expect(again.messages.join('\n')).toContain('Buen Finde: 0/1000 puntos | Nivel 0 de Finde (0 Jueves completados)');
   });
 
   it('story lista los diálogos desbloqueados', () => {
@@ -476,7 +476,7 @@ describe('CLI commands (Fase 5)', () => {
     const out = runCommand(state, 'jueves', { devMode: false, now, random: () => 1 });
     expect(out.messages).toEqual([
       '🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan 09:59',
-      'Favor de Oficina: 30/200 | Nivel 2 de Finde',
+      'Favor de Oficina: 30/200 | Nivel 2 de Finde (2 Jueves completados)',
       'Al terminar volvés al jueves a las 09:00 con 0 puntos. El nivel 2 se conserva.'
     ]);
     expect(out.messages.join('\n')).not.toContain('Eventos activos:');
@@ -618,6 +618,19 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
     expect(text).not.toContain('=== GLOSARIO ===');
     expect(runCommand(createInitialState(), 'ayuda', fixed()).messages).toEqual(messages);
     expect(runCommand(createInitialState(), 'comandos', fixed()).messages).toEqual(messages);
+  });
+
+  it('O12: la ayuda corta descubre autoguardado, checkpoint, cargar y reiniciar', () => {
+    const text = runCommand(createInitialState(), 'ayuda', fixed()).messages.join('\n');
+    expect(text).toContain('autoguardado');
+    expect(text).toContain('"guardar" crea un checkpoint');
+    expect(text).toContain('"cargar" lo recupera');
+    expect(text).toContain('"reiniciar" pide confirmación');
+  });
+
+  it('O18: el glosario explica que el nivel de Finde son Jueves completados', () => {
+    const text = runCommand(createInitialState(), 'ayuda todo', fixed()).messages.join('\n');
+    expect(text).toContain('Nivel de Finde: cuántos Jueves completaste; el nivel 3 abre el roguelike.');
   });
 
   it('help <comando> resuelve alias y usa los textos breves de §9.3', () => {

@@ -358,14 +358,15 @@ describe('TerminalComponent', () => {
       expect(text).toContain('Donación activa: +25% CPS');
     });
 
-    it('el HUD muestra Campaña completa al derrotar a los 6 jefes', () => {
+    it('el HUD muestra el post-game al derrotar a los 6 jefes', () => {
       const stateService = TestBed.inject(GameStateService);
       const state = engine.state;
       stateService.setState({ ...state, defeatedBosses: state.bosses.map(boss => boss.name) });
       fixture.detectChanges();
 
       const text = (fixture.nativeElement as HTMLElement).querySelector('.status-bar')?.textContent ?? '';
-      expect(text).toContain('Campaña completa (100%)');
+      expect(text).toContain('Post-game · Nivel 0 de Finde');
+      expect(text).not.toContain('Campaña completa');
     });
 
     it('el HUD mobile muestra "❤️ Vida: x/y"', () => {

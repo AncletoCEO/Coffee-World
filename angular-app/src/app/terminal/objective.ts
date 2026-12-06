@@ -3,10 +3,16 @@
 import {
   getCurrentAct,
   getPlayerMaxHealth,
-  getUpgradeCost,
+  getRequiredFridayPoints,
+  isCampaignComplete,
+  isFridayActive,
+  isThursdayActive,
   type GameState
 } from '../game-engine/game-engine';
 import {
+  POST_GAME_COMPLETION_FRIDAY_LEVEL,
+  ROGUELIKE_UNLOCK_FRIDAY_LEVEL,
+  ROGUE_EVENTS,
   actByNumber,
   bossDisplayName,
   getDungeonAlias,
@@ -23,8 +29,13 @@ export interface ObjectiveView {
 /**
  * Devuelve el objetivo exacto del copy deck (§3) para desktop y mobile.
  * `label` se mantiene como alias del texto desktop.
+ *
+ * O7: el objetivo cambia con el modo real. Jueves activo apunta a juntar los
+ * puntos del Finde y al próximo nivel; Finde activo apunta al CPS ×3 y su
+ * temporizador; post-game apunta a la siguiente meta (100.000, roguelike o
+ * créditos) en vez de quedar congelado en "Campaña completa".
  */
-export function buildObjective(state: GameState): ObjectiveView {
+export function buildObjective(state: GameState, now = Date.now()): ObjectiveView {
   const act = getCurrentAct(state);
   const total = formatGoal(state.totalCoffee);
   const machine = state.upgrades['upgrade1'];
@@ -33,6 +44,7 @@ export function buildObjective(state: GameState): ObjectiveView {
   const worked = state.worked || state.lastWorkTime > 0;
 
   // Post-jefe: si el jefe de esta mazmorra ya cayó, lo prioritario es curarse.
+  // Se mantiene por encima de los modos para no romper mazmorra/combate.
   const dungeonBoss = state.currentDungeonKey
     ? state.bosses.find(boss => boss.dungeon === state.currentDungeonKey)
     : undefined;
@@ -43,8 +55,17 @@ export function buildObjective(state: GameState): ObjectiveView {
     return objective('🏆 Jefe derrotado · Salí para continuar');
   }
 
-  if (state.defeatedBosses.length >= state.bosses.length) {
-    return objective(`🏆 Campaña completa · Acto ${act}: ${actByNumber(act).name} (100%)`);
+  if (isFridayActive(state, now)) {
+    return objective(fridayObjective(state, now));
+  }
+
+  if (isThursdayActive(state)) {
+    return objective(thursdayObjective(state));
+  }
+
+  // Post-game: por encima de los actos, pero debajo de Jueves/Finde activos.
+  if (isCampaignComplete(state)) {
+    return objective(postGameObjective(state));
   }
 
   const machineName = machine?.name ?? 'Máquina Verde';
@@ -90,6 +111,48 @@ export function buildObjective(state: GameState): ObjectiveView {
     return objective(`🥅 Acto ${act}: derrotar a ${bossName} → "pelear"`);
   }
   return objective(`🥅 Acto ${act}: explorar ${dungeonName} → "explorar ${alias}"`);
+}
+
+function thursdayObjective(state: GameState): string {
+  const level = state.fridayLevel;
+  const required = getRequiredFridayPoints(state);
+  return `🥅 Jueves: sobreviví y juntá ${state.buenFindePoints}/${required} pts para el Finde (nivel ${level + 1})`;
+}
+
+function fridayObjective(state: GameState, now: number): string {
+  const remaining = Math.max(0, Math.ceil((state.fridayEndTime - now) / 1000));
+  const minutes = String(Math.floor(remaining / 60)).padStart(2, '0');
+  const seconds = String(remaining % 60).padStart(2, '0');
+  return `🍹 Finde ×3 CPS: aprovechá el temporizador (quedan ${minutes}:${seconds}) y producí`;
+}
+
+function postGameObjective(state: GameState): string {
+  // O8: el hueco real es post-campaña antes de los 100.000 que abren el Jueves.
+  if (state.totalCoffee < 100000) {
+    const total = formatGoal(state.totalCoffee);
+    return `🥅 Post-game: juntá 100.000 de café (${total}/100.000) → Feliz Jueves`;
+  }
+
+  const level = state.fridayLevel;
+
+  // Todavía no arrancó el Jueves Eterno: el siguiente paso es entrar.
+  if (state.thursdayTime === 0) {
+    return `⏰ Post-game: escribí "jueves" para entrar al Jueves Eterno (nivel ${level} de Finde)`;
+  }
+
+  if (state.roguelikeModeActive) {
+    const event = Math.min(state.roguelikeEventIndex + 1, ROGUE_EVENTS);
+    return `🎮 Roguelike: resolvé el evento ${event}/${ROGUE_EVENTS} → "risk" o "safe"`;
+  }
+
+  if (level >= ROGUELIKE_UNLOCK_FRIDAY_LEVEL) {
+    if (level >= POST_GAME_COMPLETION_FRIDAY_LEVEL) {
+      return `🏆 Post-game: nivel ${level} de Finde · "rogue" para el roguelike o "creditos" para el cierre`;
+    }
+    return `🎮 Post-game: escribí "rogue" para jugar el roguelike (nivel ${level} de Finde)`;
+  }
+
+  return `🥅 Post-game: subí al nivel ${ROGUELIKE_UNLOCK_FRIDAY_LEVEL} de Finde para abrir el roguelike (${level}/${ROGUELIKE_UNLOCK_FRIDAY_LEVEL})`;
 }
 
 function objective(text: string): ObjectiveView {

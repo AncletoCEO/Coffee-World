@@ -7,6 +7,7 @@ import {
   checkCpsMilestones,
   completeThursday,
   createInitialState,
+  describeFridayLevel,
   deserializeState,
   donate,
   emergencyCoffee,
@@ -16,6 +17,7 @@ import {
   exitDungeon,
   fightBoss,
   fightMonster,
+  formatRealMinutes,
   getActProgress,
   getActRange,
   getCpsMultiplier,
@@ -445,7 +447,7 @@ describe('Feliz Jueves (Fase 2)', () => {
     expect(state.buenFindePoints).toBe(THURSDAY_UPGRADE_POINTS_CAP * THURSDAY_UPGRADE_POINTS + 1410);
 
     const closing = closeThursday(state);
-    expect(closing.join('\n')).toContain('Cerraste el jueves con 5460 puntos (umbral 1000). Nivel 1 de Finde.');
+    expect(closing.join('\n')).toContain('Cerraste el jueves con 5460 puntos (umbral 1000). Nivel 1 de Finde (1 Jueves completado).');
     expect(state.fridayLevel).toBe(1);
     expect(state.buenFindePoints).toBe(0);
 
@@ -732,14 +734,14 @@ describe('Panel del jueves', () => {
     state.buenFindePoints = 250;
     state.favorOficina = 45;
     const report = getThursdayReport(state, 0);
-    expect(report[0]).toBe('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m)');
-    expect(report[1]).toBe('Buen Finde: 250/1000 puntos | Nivel 0');
+    expect(report[0]).toBe('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m · ~30 min reales)');
+    expect(report[1]).toBe('Buen Finde: 250/1000 puntos | Nivel 0 de Finde (0 Jueves completados)');
     expect(report[2]).toBe(
       `Favor de Oficina: 45/200 — se gana +${FO_PER_CURSE} por maldición superada, +${FO_PER_THURSDAY} al cerrar el jueves y +${FO_PER_FRIDAY} extra si llegás al Finde.`
     );
     expect(report).toContain('Eventos activos:');
     expect(report).toContain('Ninguno. Aprovechá para producir.');
-    expect(report[report.length - 1]).toBe('Próximo hito: nivel 1 con 1000 puntos.');
+    expect(report[report.length - 1]).toBe('Próximo hito: nivel 1 (1 Jueves completado) con 1000 puntos.');
   });
 
   it('muestra los eventos activos con su duración restante', () => {
@@ -783,7 +785,7 @@ describe('Panel del jueves', () => {
     const report = getThursdayReport(state, 0);
     expect(report).toEqual([
       '🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan 10:00',
-      'Favor de Oficina: 45/200 | Nivel 1 de Finde',
+      'Favor de Oficina: 45/200 | Nivel 1 de Finde (1 Jueves completado)',
       'Al terminar volvés al jueves a las 09:00 con 0 puntos. El nivel 1 se conserva.'
     ]);
     expect(report.join('\n')).not.toContain('Eventos activos:');
@@ -801,7 +803,7 @@ describe('Panel del jueves', () => {
     expect(isFridayActive(state, 999)).toBe(true);
     expect(isFridayActive(state, 1000)).toBe(false);
     const report = getThursdayReport(state, 1000);
-    expect(report[0]).toBe('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m)');
+    expect(report[0]).toBe('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m · ~30 min reales)');
     expect(report.join('\n')).not.toContain('BUEN FINDE ACTIVO');
   });
 
@@ -819,6 +821,23 @@ describe('Panel del jueves', () => {
     const report = getThursdayReport(state, 0);
     expect(report[0]).toBe('⏰ El Feliz Jueves se abre al derrotar a los 6 jefes y llegar a 100.000 de café total.');
     expect(report[1]).toBe('Te faltan 6 jefes y 100000 café.');
+  });
+
+  it('O17: agrega el equivalente en tiempo real del reloj del Jueves', () => {
+    expect(formatRealMinutes(15 * 3600)).toBe('~30 min reales');
+    expect(formatRealMinutes(3600)).toBe('~2 min reales');
+
+    const state = createInitialState();
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    const report = getThursdayReport(state, 0);
+    expect(report[0]).toBe('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m · ~30 min reales)');
+  });
+
+  it('O18: describe el nivel de Finde como Jueves completados', () => {
+    expect(describeFridayLevel(0)).toBe('0 Jueves completados');
+    expect(describeFridayLevel(1)).toBe('1 Jueves completado');
+    expect(describeFridayLevel(3)).toBe('3 Jueves completados');
   });
 });
 

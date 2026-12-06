@@ -89,7 +89,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     const progress = Math.floor(getActProgress(state) * 100);
     const campaignComplete = state.defeatedBosses.length >= state.bosses.length;
     const actLabel = campaignComplete
-      ? '🏆 Campaña completa (100%)'
+      ? `🏆 Post-game · Nivel ${state.fridayLevel} de Finde`
       : `Acto ${act}: ${actByNumber(act).name} · Jefe ${progress}%`;
     const donating = now < state.donateEndTime;
     const effectiveCps = calculateEffectiveCPS(state, now);

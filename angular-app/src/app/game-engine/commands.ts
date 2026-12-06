@@ -25,6 +25,7 @@ import {
   calculateEffectiveCPS,
   checkAchievements,
   checkThursdayUnlock,
+  describeFridayLevel,
   describeRogueEvent,
   donate,
   emergencyCoffee,
@@ -325,7 +326,8 @@ const HELP_START: readonly string[] = [
   '4. explorar sala de reuniones    — entrá a la primera mazmorra',
   '5. pelear                        — atacá al enemigo que tenés al lado',
   '6. ayuda <comando>               — explicación de un comando puntual',
-  '   Tip: "correo" suma desde 50 café cada 2 min; es el mejor ingreso temprano.'
+  '   Tip: "correo" suma desde 50 café cada 2 min; es el mejor ingreso temprano.',
+  '   Guardado: hay autoguardado; "guardar" crea un checkpoint y "cargar" lo recupera (o el más reciente). "reiniciar" pide confirmación.'
 ];
 
 const HELP_GLOSSARY: readonly string[] = [
@@ -335,6 +337,7 @@ const HELP_GLOSSARY: readonly string[] = [
   'Carisma: sube tu daño y tu vida máxima.',
   'Fuerza Cafetera: sube tu daño y tu vida máxima.',
   'Acto: etapa de la historia; avanza cuando derrotás al jefe.',
+  'Nivel de Finde: cuántos Jueves completaste; el nivel 3 abre el roguelike.',
   'café/punto: cuánto café cuesta cada punto de mejora (más bajo, mejor).',
   '★: la mejor relación café/punto de la lista.'
 ];
@@ -514,7 +517,7 @@ function status(state: GameState, now = Date.now()): CommandResult {
     lines.push(`☕ Donación activa: +25% CPS (${seconds}s restantes)`);
   }
   if (state.thursdayModeUnlocked) {
-    lines.push(`⏰ Jueves ${getThursdayClock(state)} | Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} | Finde nivel ${state.fridayLevel}`);
+    lines.push(`⏰ Jueves ${getThursdayClock(state)} | Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} | Finde nivel ${state.fridayLevel} (${describeFridayLevel(state.fridayLevel)})`);
   }
   return { messages: lines };
 }
