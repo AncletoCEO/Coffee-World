@@ -1572,11 +1572,12 @@ export function formatRealMinutes(gameSeconds: number): string {
   return `~${realMinutes} min reales`;
 }
 
-// O18: el nivel de Finde equivale a los Jueves completados. Un texto único
-// para el panel, el estado y los mensajes de desbloqueo.
+// O18: el nivel de Finde equivale a los Jueves exitosos (un Jueves fallido
+// suma thursdaysSurvived pero no sube el nivel). Un texto único para el panel,
+// el estado y los mensajes de desbloqueo.
 export function describeFridayLevel(level: number): string {
   const completed = Math.max(0, Math.floor(Number.isFinite(level) ? level : 0));
-  return `${completed} Jueves completado${completed === 1 ? '' : 's'}`;
+  return `${completed} Jueves exitoso${completed === 1 ? '' : 's'}`;
 }
 
 // Panel completo del Feliz Jueves (design §4.1). Copy exacto de Design.

@@ -447,7 +447,7 @@ describe('Feliz Jueves (Fase 2)', () => {
     expect(state.buenFindePoints).toBe(THURSDAY_UPGRADE_POINTS_CAP * THURSDAY_UPGRADE_POINTS + 1410);
 
     const closing = closeThursday(state);
-    expect(closing.join('\n')).toContain('Cerraste el jueves con 5460 puntos (umbral 1000). Nivel 1 de Finde (1 Jueves completado).');
+    expect(closing.join('\n')).toContain('Cerraste el jueves con 5460 puntos (umbral 1000). Nivel 1 de Finde (1 Jueves exitoso).');
     expect(state.fridayLevel).toBe(1);
     expect(state.buenFindePoints).toBe(0);
 
@@ -735,13 +735,13 @@ describe('Panel del jueves', () => {
     state.favorOficina = 45;
     const report = getThursdayReport(state, 0);
     expect(report[0]).toBe('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m · ~30 min reales)');
-    expect(report[1]).toBe('Buen Finde: 250/1000 puntos | Nivel 0 de Finde (0 Jueves completados)');
+    expect(report[1]).toBe('Buen Finde: 250/1000 puntos | Nivel 0 de Finde (0 Jueves exitosos)');
     expect(report[2]).toBe(
       `Favor de Oficina: 45/200 — se gana +${FO_PER_CURSE} por maldición superada, +${FO_PER_THURSDAY} al cerrar el jueves y +${FO_PER_FRIDAY} extra si llegás al Finde.`
     );
     expect(report).toContain('Eventos activos:');
     expect(report).toContain('Ninguno. Aprovechá para producir.');
-    expect(report[report.length - 1]).toBe('Próximo hito: nivel 1 (1 Jueves completado) con 1000 puntos.');
+    expect(report[report.length - 1]).toBe('Próximo hito: nivel 1 (1 Jueves exitoso) con 1000 puntos.');
   });
 
   it('muestra los eventos activos con su duración restante', () => {
@@ -785,7 +785,7 @@ describe('Panel del jueves', () => {
     const report = getThursdayReport(state, 0);
     expect(report).toEqual([
       '🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan 10:00',
-      'Favor de Oficina: 45/200 | Nivel 1 de Finde (1 Jueves completado)',
+      'Favor de Oficina: 45/200 | Nivel 1 de Finde (1 Jueves exitoso)',
       'Al terminar volvés al jueves a las 09:00 con 0 puntos. El nivel 1 se conserva.'
     ]);
     expect(report.join('\n')).not.toContain('Eventos activos:');
@@ -834,10 +834,10 @@ describe('Panel del jueves', () => {
     expect(report[0]).toBe('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m · ~30 min reales)');
   });
 
-  it('O18: describe el nivel de Finde como Jueves completados', () => {
-    expect(describeFridayLevel(0)).toBe('0 Jueves completados');
-    expect(describeFridayLevel(1)).toBe('1 Jueves completado');
-    expect(describeFridayLevel(3)).toBe('3 Jueves completados');
+  it('O18: describe el nivel de Finde como Jueves exitosos', () => {
+    expect(describeFridayLevel(0)).toBe('0 Jueves exitosos');
+    expect(describeFridayLevel(1)).toBe('1 Jueves exitoso');
+    expect(describeFridayLevel(3)).toBe('3 Jueves exitosos');
   });
 });
 
@@ -857,7 +857,7 @@ describe('Roguelike (design §3)', () => {
     const result = enterRoguelikeMode(locked, 0);
     expect(result.ok).toBe(false);
     expect(result.messages).toEqual([
-      '🎮 El roguelike se abre al llegar al nivel 3 de Finde (3 Jueves completados).'
+      '🎮 El roguelike se abre al llegar al nivel 3 de Finde (3 Jueves exitosos).'
     ]);
     expect(locked.roguelikeModeActive).toBe(false);
 

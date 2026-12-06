@@ -158,9 +158,23 @@ describe('Iteración 5 Fase 3: objetivo real por modo (O7/O8)', () => {
     const view = buildObjective(state);
 
     expect(view.desktop).toBe(
-      '🥅 Jueves: sobreviví y juntá 250/1800 pts para el Finde (nivel 2)'
+      '🥅 Jueves: sobreviví y juntá 250/1800 pts para el Finde (nivel 1 → 2)'
     );
     expect(view.desktop).not.toContain('Campaña completa');
+  });
+
+  it('O7: usa la misma base de nivel que status (nivel 0 → 1)', () => {
+    const state = campaignComplete(withMachine(initialState()));
+    state.totalCoffee = 100_000;
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.fridayLevel = 0;
+    state.buenFindePoints = 250;
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toContain('(nivel 0 → 1)');
+    expect(view.desktop).not.toContain('(nivel 1)');
   });
 
   it('O7: en Jueves con nivel 5 capea el nivel y muestra Finde de exhibición', () => {

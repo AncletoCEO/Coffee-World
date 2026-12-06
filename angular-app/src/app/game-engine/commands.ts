@@ -331,7 +331,9 @@ const HELP_START: readonly string[] = [
   '6. ayuda <comando>               — explicación de un comando puntual',
   '   Tip: "correo" suma desde 50 café cada 2 min; es el mejor ingreso temprano.',
   '   Guardado: hay autoguardado; "guardar" crea un checkpoint',
-  '   y "cargar" lo recupera (o el más reciente). "reiniciar" pide confirmación.'
+  '   y "cargar" lo recupera. "cargar auto" trae el autoguardado',
+  '   más reciente; "cargar checkpoint" trae el checkpoint.',
+  '   "reiniciar" pide confirmación.'
 ];
 
 const HELP_GLOSSARY: readonly string[] = [
@@ -341,7 +343,7 @@ const HELP_GLOSSARY: readonly string[] = [
   'Carisma: sube tu daño y tu vida máxima.',
   'Fuerza Cafetera: sube tu daño y tu vida máxima.',
   'Acto: etapa de la historia; avanza cuando derrotás al jefe.',
-  'Nivel de Finde: cuántos Jueves completaste; el nivel 3 abre el roguelike.',
+  'Nivel de Finde: cuántos Jueves exitosos tuviste; el nivel 3 abre el roguelike.',
   'café/punto: cuánto café cuesta cada punto de mejora (más bajo, mejor).',
   '★: la mejor relación café/punto de la lista.'
 ];
@@ -409,7 +411,7 @@ function groupBlocked(group: HelpGroup, state: GameState): boolean {
 
 function blockedCondition(group: HelpGroup): string {
   if (group === 'thursday') return '🔒 Feliz Jueves — al derrotar a los 6 jefes y juntar 100.000 café.';
-  if (group === 'roguelike') return '🔒 Roguelike — al llegar al nivel 3 de Finde (3 Jueves completados).';
+  if (group === 'roguelike') return '🔒 Roguelike — al llegar al nivel 3 de Finde (3 Jueves exitosos).';
   return '🔒 Créditos — al derrotar a los 6 jefes y llegar a 100.000 café.';
 }
 

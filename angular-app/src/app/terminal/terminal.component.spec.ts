@@ -365,7 +365,7 @@ describe('TerminalComponent', () => {
       fixture.detectChanges();
 
       const text = (fixture.nativeElement as HTMLElement).querySelector('.status-bar')?.textContent ?? '';
-      expect(text).toContain('Post-game · Nivel 0 de Finde');
+      expect(text).toContain('Post-game · Nivel 0 de Finde (0 Jueves exitosos)');
       expect(text).not.toContain('Campaña completa');
     });
 
@@ -812,7 +812,7 @@ describe('TerminalComponent', () => {
       fixture.detectChanges();
 
       const text = thursdayAnnouncement();
-      expect(text).toContain('Buen Finde · CPS ×3 · Nivel 2 de Finde');
+      expect(text).toContain('Buen Finde · CPS ×3 · Nivel 2 de Finde (2 Jueves exitosos)');
       expect(text).toContain('Favor de Oficina: 30/200');
       expect(text).not.toMatch(/\d{2}:\d{2}/);
     });

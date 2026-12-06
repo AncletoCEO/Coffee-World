@@ -246,17 +246,17 @@ describe('CLI commands (Fase 5)', () => {
     expect(text).toContain('Arrancás con 20 de Favor de Oficina y el primer mail del jefe ya está en tu bandeja.');
     expect(text).toContain('Sobreviví las maldiciones');
     expect(text).toContain('⏰ FELIZ JUEVES — 09:00 (faltan 15h 00m · ~30 min reales)');
-    expect(text).toContain('Buen Finde: 0/1000 puntos | Nivel 0 de Finde (0 Jueves completados)');
+    expect(text).toContain('Buen Finde: 0/1000 puntos | Nivel 0 de Finde (0 Jueves exitosos)');
     expect(text).toContain('Favor de Oficina: 20/200 — se gana +10 por maldición superada, +15 al cerrar el jueves y +25 extra si llegás al Finde.');
     expect(text).toContain('Eventos activos:');
     expect(text).toContain('• Mail del Jefe (×2 cooldown de correo) — quedan 3 min 0 s · al terminar: +90 pts +10 FO');
     expect(text).not.toContain('Ninguno. Aprovechá para producir.');
     expect(text).toContain('📧 Mail del Jefe: cooldown de correo ×2 por 3 min.');
-    expect(text).toContain('Próximo hito: nivel 1 (1 Jueves completado) con 1000 puntos.');
+    expect(text).toContain('Próximo hito: nivel 1 (1 Jueves exitoso) con 1000 puntos.');
 
     const again = runCommand(state, 'jueves', ctx());
     expect(again.messages.join('\n')).not.toContain('FELIZ JUEVES MODE — 09:00');
-    expect(again.messages.join('\n')).toContain('Buen Finde: 0/1000 puntos | Nivel 0 de Finde (0 Jueves completados)');
+    expect(again.messages.join('\n')).toContain('Buen Finde: 0/1000 puntos | Nivel 0 de Finde (0 Jueves exitosos)');
   });
 
   it('story lista los diálogos desbloqueados', () => {
@@ -476,7 +476,7 @@ describe('CLI commands (Fase 5)', () => {
     const out = runCommand(state, 'jueves', { devMode: false, now, random: () => 1 });
     expect(out.messages).toEqual([
       '🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan 09:59',
-      'Favor de Oficina: 30/200 | Nivel 2 de Finde (2 Jueves completados)',
+      'Favor de Oficina: 30/200 | Nivel 2 de Finde (2 Jueves exitosos)',
       'Al terminar volvés al jueves a las 09:00 con 0 puntos. El nivel 2 se conserva.'
     ]);
     expect(out.messages.join('\n')).not.toContain('Eventos activos:');
@@ -626,15 +626,20 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
     expect(text).toContain('autoguardado');
     expect(text).toContain('"guardar" crea un checkpoint');
     expect(text).toContain('"cargar" lo recupera');
+    expect(text).toContain('"cargar auto" trae el autoguardado');
+    expect(text).toContain('más reciente; "cargar checkpoint" trae el checkpoint.');
     expect(text).toContain('"reiniciar" pide confirmación');
-    const guardado = messages.filter(line => line.includes('Guardado:') || line.includes('"cargar"'));
-    expect(guardado).toHaveLength(2);
+    expect(text).not.toContain('"cargar" lo recupera (o el más reciente)');
+    const start = messages.findIndex(line => line.includes('Guardado:'));
+    const guardado = messages.slice(start, start + 4);
+    expect(guardado).toHaveLength(4);
+    expect(guardado.join(' ')).toContain('"reiniciar" pide confirmación');
     expect(guardado.every(line => line.length <= 80)).toBe(true);
   });
 
-  it('O18: el glosario explica que el nivel de Finde son Jueves completados', () => {
+  it('O18: el glosario explica que el nivel de Finde son Jueves exitosos', () => {
     const text = runCommand(createInitialState(), 'ayuda todo', fixed()).messages.join('\n');
-    expect(text).toContain('Nivel de Finde: cuántos Jueves completaste; el nivel 3 abre el roguelike.');
+    expect(text).toContain('Nivel de Finde: cuántos Jueves exitosos tuviste; el nivel 3 abre el roguelike.');
   });
 
   it('help <comando> resuelve alias y usa los textos breves de §9.3', () => {
@@ -898,7 +903,7 @@ describe('Iteración 2 quick wins', () => {
     state.thursdayStats.totalThursdayTime = 1;
     state.buenFindePoints = 250;
     const text = runCommand(state, 'status', ctx()).messages.join('\n');
-    expect(text).toContain('🥅 Jueves: sobreviví y juntá 250/1000 pts para el Finde (nivel 1)');
+    expect(text).toContain('🥅 Jueves: sobreviví y juntá 250/1000 pts para el Finde (nivel 0 → 1)');
     expect(text).not.toContain('🎯 ');
     expect(text).not.toContain('Campaña completa');
   });
