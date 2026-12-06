@@ -33,6 +33,7 @@ import {
   exitDungeon,
   fightBoss,
   fightMonster,
+  formatFridayLevel,
   getActProgress,
   getCpsMultiplier,
   getCurrentAct,
@@ -47,6 +48,8 @@ import {
   isBossDefeated,
   isCampaignComplete,
   isDungeonUnlocked,
+  isFridayActive,
+  isThursdayActive,
   isUpgradeLockedByAct,
   movePlayer,
   processRoguelikeEvent,
@@ -60,6 +63,7 @@ import {
   validateGameValues,
   work
 } from './game-engine';
+import { buildObjective } from '../terminal/objective';
 
 export interface CommandContext {
   devMode: boolean;
@@ -325,7 +329,11 @@ const HELP_START: readonly string[] = [
   '4. explorar sala de reuniones    — entrá a la primera mazmorra',
   '5. pelear                        — atacá al enemigo que tenés al lado',
   '6. ayuda <comando>               — explicación de un comando puntual',
-  '   Tip: "correo" suma desde 50 café cada 2 min; es el mejor ingreso temprano.'
+  '   Tip: "correo" suma desde 50 café cada 2 min; es el mejor ingreso temprano.',
+  '   Guardado: hay autoguardado; "guardar" crea un checkpoint',
+  '   y "cargar" lo recupera. "cargar auto" trae el autoguardado',
+  '   más reciente; "cargar checkpoint" trae el checkpoint.',
+  '   "reiniciar" pide confirmación.'
 ];
 
 const HELP_GLOSSARY: readonly string[] = [
@@ -335,6 +343,7 @@ const HELP_GLOSSARY: readonly string[] = [
   'Carisma: sube tu daño y tu vida máxima.',
   'Fuerza Cafetera: sube tu daño y tu vida máxima.',
   'Acto: etapa de la historia; avanza cuando derrotás al jefe.',
+  'Nivel de Finde: cuántos Jueves exitosos tuviste; el nivel 3 abre el roguelike.',
   'café/punto: cuánto café cuesta cada punto de mejora (más bajo, mejor).',
   '★: la mejor relación café/punto de la lista.'
 ];
@@ -402,7 +411,7 @@ function groupBlocked(group: HelpGroup, state: GameState): boolean {
 
 function blockedCondition(group: HelpGroup): string {
   if (group === 'thursday') return '🔒 Feliz Jueves — al derrotar a los 6 jefes y juntar 100.000 café.';
-  if (group === 'roguelike') return '🔒 Roguelike — al llegar al nivel 3 de Finde (3 Jueves completados).';
+  if (group === 'roguelike') return '🔒 Roguelike — al llegar al nivel 3 de Finde (3 Jueves exitosos).';
   return '🔒 Créditos — al derrotar a los 6 jefes y llegar a 100.000 café.';
 }
 
@@ -482,8 +491,12 @@ function status(state: GameState, now = Date.now()): CommandResult {
   const health = `❤️ Vida: ${state.playerHealth}/${maxHealth}`;
   const campaignComplete = isCampaignComplete(state);
   const actLine = campaignComplete
-    ? `🏆 Campaña completa (100%) · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`
+    ? `🏆 Post-game · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`
     : `Acto ${act}: ${actByNumber(act).name} · Jefe ${progress}% · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`;
+  // Fase 3 O7: el estado comparte el objetivo por modo con el HUD. En Jueves,
+  // Finde o post-game manda el próximo paso real, no el cierre de campaña.
+  const showModeObjective = campaignComplete || isThursdayActive(state) || isFridayActive(state, now);
+  const objectiveLine = showModeObjective ? buildObjective(state, now).label : null;
   const effectiveCps = calculateEffectiveCPS(state, now);
   const donating = now < state.donateEndTime;
   const cpsText = donating
@@ -498,6 +511,7 @@ function status(state: GameState, now = Date.now()): CommandResult {
       ? `${health} — te curás al entrar o salir.`
       : health,
     actLine,
+    ...(objectiveLine ? [objectiveLine] : []),
     `Logros: ${state.achievements.length}`
   ];
   if (state.currentBoss) {
@@ -514,7 +528,7 @@ function status(state: GameState, now = Date.now()): CommandResult {
     lines.push(`☕ Donación activa: +25% CPS (${seconds}s restantes)`);
   }
   if (state.thursdayModeUnlocked) {
-    lines.push(`⏰ Jueves ${getThursdayClock(state)} | Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} | Finde nivel ${state.fridayLevel}`);
+    lines.push(`⏰ Jueves ${getThursdayClock(state)} | Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} | ${formatFridayLevel(state.fridayLevel)}`);
   }
   return { messages: lines };
 }
@@ -750,7 +764,7 @@ function boss(state: GameState): CommandResult {
   }
   if (dungeonBossDefeated(state)) return { messages: ['🏆 Jefe derrotado. Salí para continuar.'] };
   if (state.defeatedBosses.length >= state.bosses.length) {
-    return { messages: ['🏆 Campaña completa. No quedan jefes.'] };
+    return { messages: ['🏆 No quedan jefes.', `Próximo objetivo: ${buildObjective(state).label}`] };
   }
 
   const pending = getPendingBoss(state);

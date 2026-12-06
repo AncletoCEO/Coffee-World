@@ -522,7 +522,7 @@ export function getActRange(act: number): { start: number; end: number } {
   return { start: def.start, end: def.end };
 }
 
-// Campaña completa = todos los jefes derrotados (post-game). En ese estado el
+// Campaña terminada = todos los jefes derrotados (post-game). En ese estado el
 // acto 6 ya no tiene un jefe pendiente que justifique cerrar las compras.
 export function isCampaignComplete(state: GameState): boolean {
   return state.defeatedBosses.length >= state.bosses.length;
@@ -1495,7 +1495,7 @@ export function unlockFriday(state: GameState, now = Date.now()): string[] {
   state.fridayEndTime = now + FRIDAY_DURATION_MS;
   const messages = [
     '🎉 ¡BUEN FINDE DESBLOQUEADO!',
-    `Cerraste el jueves con ${points} puntos (umbral ${required}). Nivel ${state.fridayLevel} de Finde.`,
+    `Cerraste el jueves con ${points} puntos (umbral ${required}). ${formatFridayLevel(state.fridayLevel)}.`,
     'Ahora sí: 10 minutos de ×3 CPS. Aprovechá.'
   ];
   // POS-2: el roguelike se abre al nivel 3 (una vez; el nivel solo sube de a uno).
@@ -1509,7 +1509,7 @@ export function unlockFriday(state: GameState, now = Date.now()): string[] {
 function checkPostGameCompletion(state: GameState): string[] {
   if (!state.postGameCompleted && state.fridayLevel >= POST_GAME_COMPLETION_FRIDAY_LEVEL) {
     state.postGameCompleted = true;
-    return ['🏆 ¡FELIZ JUEVES COMPLETADO! Nivel 5 de Finde. Desde acá, cada jueves extra es un Finde de exhibición.'];
+    return [`🏆 ¡FELIZ JUEVES COMPLETADO! ${formatFridayLevel(state.fridayLevel)}.`];
   }
   return [];
 }
@@ -1518,9 +1518,13 @@ export function endFriday(state: GameState): string[] {
   state.fridayUnlocked = false;
   state.fridayEndTime = 0;
   // §4.2: la línea "Café producido durante el finde" se omite (decisión de #41).
+  const display = getFridayLevelDisplay(state.fridayLevel);
+  const conserved = state.fridayLevel >= POST_GAME_COMPLETION_FRIDAY_LEVEL
+    ? `Nivel máximo (${display}) conservado`
+    : `El nivel ${display} se conserva`;
   const messages = [
     '⏰ Se terminó el Buen Finde. Vuelta al jueves.',
-    `Nivel ${state.fridayLevel} conservado.`
+    `${conserved}.`
   ];
   return [...messages, ...resetThursday(state)];
 }
@@ -1564,30 +1568,65 @@ function formatGameDuration(totalSeconds: number): string {
   return `${seconds}s`;
 }
 
+// O17: el reloj del Jueves avanza 30 s de juego por cada segundo real,
+// así que 1 h de juego = 2 min reales (15 h = 30 min). Redondea hacia arriba
+// para no prometer menos tiempo del que queda.
+export function formatRealMinutes(gameSeconds: number): string {
+  const realMinutes = Math.max(1, Math.ceil(Math.max(0, gameSeconds) / 30 / 60));
+  return `~${realMinutes} min reales`;
+}
+
+// O18: el nivel de Finde equivale a los Jueves exitosos (un Jueves fallido
+// suma thursdaysSurvived pero no sube el nivel). El nivel interno puede pasar
+// de 5: la visualización se topea sin tocar el conteo.
+export function getFridayLevelDisplay(level: number): number {
+  const numeric = Number.isFinite(level) ? Math.floor(level) : 0;
+  return Math.min(POST_GAME_COMPLETION_FRIDAY_LEVEL, Math.max(0, numeric));
+}
+
+export function describeFridayLevel(level: number): string {
+  const display = getFridayLevelDisplay(level);
+  return `${display} Jueves exitoso${display === 1 ? '' : 's'}`;
+}
+
+// Etiqueta única de nivel para objetivo, panel, estado y HUD.
+export function formatFridayLevel(level: number): string {
+  const display = getFridayLevelDisplay(level);
+  if (level >= POST_GAME_COMPLETION_FRIDAY_LEVEL) {
+    return `Nivel máximo (${display}) · Finde de exhibición`;
+  }
+  return `Nivel ${display} de Finde (${describeFridayLevel(display)})`;
+}
+
 // Panel completo del Feliz Jueves (design §4.1). Copy exacto de Design.
 export function getThursdayReport(state: GameState, now = Date.now()): string[] {
   if (!state.thursdayModeUnlocked) {
     return getThursdayLockedMessage(state);
   }
 
+  const displayLevel = getFridayLevelDisplay(state.fridayLevel);
+  const levelText = formatFridayLevel(state.fridayLevel);
   const fridayActive = isFridayActive(state, now);
   if (fridayActive) {
     // Design §4.1 (Finde activo): reloj pausado y sin eventos, panel de tres líneas.
     const remainingFriday = Math.max(0, Math.ceil((state.fridayEndTime - now) / 1000));
     const minutes = String(Math.floor(remainingFriday / 60)).padStart(2, '0');
     const seconds = String(remainingFriday % 60).padStart(2, '0');
+    const conserved = state.fridayLevel >= POST_GAME_COMPLETION_FRIDAY_LEVEL
+      ? `Nivel máximo (${displayLevel}) se conserva`
+      : `El nivel ${displayLevel} se conserva`;
     return [
       `🍹 BUEN FINDE ACTIVO — CPS ×3 | quedan ${minutes}:${seconds}`,
-      `Favor de Oficina: ${state.favorOficina}/${FO_MAX} | Nivel ${state.fridayLevel} de Finde`,
-      `Al terminar volvés al jueves a las 09:00 con 0 puntos. El nivel ${state.fridayLevel} se conserva.`
+      `Favor de Oficina: ${state.favorOficina}/${FO_MAX} | ${levelText}`,
+      `Al terminar volvés al jueves a las 09:00 con 0 puntos. ${conserved}.`
     ];
   }
 
   const required = getRequiredFridayPoints(state);
   const remainingThursday = THURSDAY_END - state.thursdayTime;
   const lines: string[] = [
-    `⏰ FELIZ JUEVES — ${getThursdayClock(state)} (faltan ${formatGameDuration(remainingThursday)})`,
-    `Buen Finde: ${state.buenFindePoints}/${required} puntos | Nivel ${state.fridayLevel}`,
+    `⏰ FELIZ JUEVES — ${getThursdayClock(state)} (faltan ${formatGameDuration(remainingThursday)} · ${formatRealMinutes(remainingThursday)})`,
+    `Buen Finde: ${state.buenFindePoints}/${required} puntos | ${levelText}`,
     `Favor de Oficina: ${state.favorOficina}/${FO_MAX} — se gana +${FO_PER_CURSE} por maldición superada, +${FO_PER_THURSDAY} al cerrar el jueves y +${FO_PER_FRIDAY} extra si llegás al Finde.`
   ];
 
@@ -1608,8 +1647,8 @@ export function getThursdayReport(state: GameState, now = Date.now()): string[] 
 
   lines.push(
     state.fridayLevel >= POST_GAME_COMPLETION_FRIDAY_LEVEL
-      ? 'Nivel máximo (5). Cada jueves extra es un Finde de exhibición.'
-      : `Próximo hito: nivel ${state.fridayLevel + 1} con ${required} puntos.`
+      ? 'Nivel máximo (5) · Finde de exhibición.'
+      : `Próximo hito: nivel ${displayLevel + 1} (${describeFridayLevel(displayLevel + 1)}) con ${required} puntos.`
   );
   return lines;
 }

@@ -579,7 +579,7 @@ export const ROGUE_EVENT_DEFS: RogueEventDef[] = [
 // `victory[1]`: `{bonus}` es el % realmente aplicado tras el tope (0 si ya está en +40%);
 // `{total}` es el acumulado con tope 40%.
 export const ROGUE_MESSAGES = {
-  locked: '🎮 El roguelike se abre al llegar al nivel 3 de Finde (3 Jueves completados).',
+  locked: '🎮 El roguelike se abre al llegar al nivel 3 de Finde (3 Jueves exitosos).',
   active: '🎮 Ya hay una partida en curso. Terminála o retirate con "endrun".',
   noRun: '🎮 No hay partida roguelike activa. Escribí "rogue" para empezar.',
   cooldown: '⏳ La próxima partida está disponible en {segundos}s.',
