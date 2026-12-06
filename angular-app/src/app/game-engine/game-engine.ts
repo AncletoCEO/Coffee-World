@@ -14,8 +14,11 @@ import {
   DONATE_COST,
   DONATE_CPS_BONUS,
   DONATE_DURATION_MS,
+  EMERGENCY_BASE_COFFEE,
   EMERGENCY_COOLDOWN_MS,
   EMERGENCY_COST_FO,
+  EMERGENCY_CPS_WINDOW_S,
+  EMERGENCY_MAX_THRESHOLD_RATIO,
   FIGHT_COOLDOWN_BOSS_MS,
   FIGHT_COOLDOWN_MONSTER_MS,
   FO_MAX,
@@ -795,6 +798,13 @@ export function applyOfflineProgress(state: GameState, now: number): string[] {
   state.lastSeen = now;
   if (Math.floor(rawElapsed / 1000) < OFFLINE_MIN_SECONDS) return [];
 
+  // O13: el Finde no se beneficia de la ausencia. Si el jugador se fue con el
+  // Finde activo, no se acredita café offline y el temporizador del Finde no se
+  // extiende (sigue siendo `fridayEndTime` absoluto, igual que el panel/HUD).
+  if (isFridayActive(state, lastSeen)) {
+    return ['🍹 La ausencia empezó durante el Buen Finde: no se acredita café offline en esta vuelta (el temporizador no se extiende).'];
+  }
+
   const credit = computeOfflineCredit(state, rawElapsed);
   state.coffee += credit.coffee;
   state.totalCoffee += credit.coffee;
@@ -813,6 +823,15 @@ export function applyOfflineProgress(state: GameState, now: number): string[] {
 // jitter del setInterval) y el tiempo nunca se descarta (O1/QA).
 export function applySuspendedCredit(state: GameState, absentMs: number, now: number): string[] {
   if (!Number.isFinite(absentMs) || absentMs <= 0 || !Number.isFinite(now)) return [];
+  // O13: una ausencia que arrancó con el Finde activo no acredita café offline.
+  // `lastSeen` igual se actualiza para no reacreditar más tarde y el reloj del
+  // Finde no se toca. Las derivas sub-segundo del tick se ignoran en silencio:
+  // si no, el aviso se repetiría en cada intervalo y llenaría el log/aria-live.
+  if (isFridayActive(state, now - absentMs)) {
+    state.lastSeen = now;
+    if (absentMs < 1000) return [];
+    return ['🍹 La ausencia empezó durante el Buen Finde: no se acredita café offline en esta vuelta (el temporizador no se extiende).'];
+  }
   const credit = computeOfflineCredit(state, absentMs, true);
   state.coffee += credit.coffee;
   state.totalCoffee += credit.coffee;
@@ -887,8 +906,8 @@ export function sendMail(state: GameState, now = Date.now()): ActionResult {
   const cooldown = getMailCooldown(state);
   const remaining = cooldown - (now - state.lastMailTime);
   if (remaining > 0) {
-    // §4.5 `cooldown`.
-    return { ok: false, messages: [`⏳ Correo disponible en ${Math.ceil(remaining / 1000)}s.`] };
+    // §4.5 `cooldown`: mm:ss, no segundos crudos.
+    return { ok: false, messages: [`⏳ Correo disponible en ${formatCooldownClock(remaining)}.`] };
   }
   const reward = 50 + Math.floor(state.cps * 30);
   state.coffee += reward;
@@ -921,7 +940,7 @@ export function work(state: GameState, now = Date.now()): ActionResult {
 // (sin buffs) y se avisa cuando el neto es negativo.
 export function donate(state: GameState, now = Date.now()): ActionResult {
   if (now - state.lastDonateTime < DONATE_COOLDOWN_MS) {
-    return { ok: false, messages: [`⏳ Donación disponible en ${Math.ceil((DONATE_COOLDOWN_MS - (now - state.lastDonateTime)) / 1000)}s.`] };
+    return { ok: false, messages: [`⏳ Donación disponible en ${formatCooldownClock(DONATE_COOLDOWN_MS - (now - state.lastDonateTime))}.`] };
   }
   if (state.coffee < DONATE_COST) {
     const faltan = Math.max(0, Math.ceil(DONATE_COST - state.coffee));
@@ -1072,6 +1091,14 @@ const NO_ADJACENT = '⚔️ No tenés ningún enemigo al lado. Caminá hacia un 
 
 function formatExact(value: number): string {
   return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+// O21: los cooldowns se muestran en mm:ss, no en segundos crudos.
+export function formatCooldownClock(totalMs: number): string {
+  const seconds = Math.max(0, Math.ceil(Number.isFinite(totalMs) ? totalMs / 1000 : 0));
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`;
 }
 
 function bossUnavailableMessage(boss: Boss, state: GameState): string {
@@ -1685,23 +1712,37 @@ export function useBlessing(state: GameState): ActionResult {
   };
 }
 
+// O19: tope de la emergencia. Es un rescate, no un atajo: nunca supera una
+// fracción fija del umbral actual. No se usa el café faltante para el jefe
+// porque la emergencia suma a `coffee`, no a `totalCoffee`, y cerca del jefe
+// dejaría migajas (p. ej. 1 café por 20 FO).
+function emergencyCreditCap(state: GameState): number {
+  const nextBoss = getNextUndefeatedBoss(state);
+  const threshold = nextBoss ? nextBoss.spawnAt : getActRange(getCurrentAct(state)).end;
+  return Math.max(0, Math.floor(threshold * EMERGENCY_MAX_THRESHOLD_RATIO));
+}
+
 export function emergencyCoffee(state: GameState, now = Date.now()): ActionResult {
   if (!isThursdayActive(state)) return { ok: false, messages: ['El Feliz Jueves Mode no está activo.'] };
   if (now < state.emergencyCooldownUntil) {
-    const remaining = Math.ceil((state.emergencyCooldownUntil - now) / 1000);
-    return { ok: false, messages: [`⏳ El café de emergencia está en enfriamiento: ${remaining}s.`] };
+    const remaining = state.emergencyCooldownUntil - now;
+    return { ok: false, messages: [`⏳ El café de emergencia está en enfriamiento: ${formatCooldownClock(remaining)}.`] };
   }
   if (state.favorOficina < EMERGENCY_COST_FO) {
     return { ok: false, messages: [`☕ Necesitás ${EMERGENCY_COST_FO} de Favor de Oficina (tenés ${state.favorOficina}).`] };
   }
   state.favorOficina -= EMERGENCY_COST_FO;
   state.emergencyCooldownUntil = now + EMERGENCY_COOLDOWN_MS;
-  const amount = 100 + Math.floor(state.cps * 60);
+  const baseAmount = EMERGENCY_BASE_COFFEE + Math.floor(state.cps * EMERGENCY_CPS_WINDOW_S);
+  const amount = Math.max(0, Math.min(baseAmount, emergencyCreditCap(state)));
+  const capped = amount < baseAmount;
   // Rescate, no progreso: suma a `coffee` pero nunca a `totalCoffee` (§2.5).
   state.coffee += amount;
   return {
     ok: true,
-    messages: [`☕ Café de emergencia: +${amount} café. Favor de Oficina: ${state.favorOficina}/${FO_MAX}.`]
+    messages: [
+      `☕ Café de emergencia: +${amount} café${capped ? ' (tope de rescate)' : ''}. Favor de Oficina: ${state.favorOficina}/${FO_MAX}.`
+    ]
   };
 }
 
@@ -1754,8 +1795,7 @@ export function enterRoguelikeMode(state: GameState, now = Date.now()): ActionRe
     return { ok: false, messages: [ROGUE_MESSAGES.active] };
   }
   if (now < state.roguelikeCooldownUntil) {
-    const seconds = Math.ceil((state.roguelikeCooldownUntil - now) / 1000);
-    return { ok: false, messages: [formatRogueText(ROGUE_MESSAGES.cooldown, { segundos: seconds })] };
+    return { ok: false, messages: [formatRogueText(ROGUE_MESSAGES.cooldown, { cooldown: formatCooldownClock(state.roguelikeCooldownUntil - now) })] };
   }
   // Entrar no paga bonus: solo incrementa `roguelikeRuns` (estadística) y abre la run (§3.3).
   state.roguelikeModeActive = true;

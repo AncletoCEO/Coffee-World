@@ -43,6 +43,8 @@ const PINNED_THRESHOLD = 8;
 const SUGGESTION_ANNOUNCE_DEBOUNCE_MS = 400;
 // O11: un paste gigante no debe congelar la UI ni mandar basura al motor.
 const MAX_INPUT_LENGTH = 2000;
+// O16: guía breve cuando el jugador lleva mucho tiempo sin escribir nada.
+const IDLE_GUIDE_MS = 60 * 60 * 1000;
 // O11×O27: importar recibe un JSON de save (>2.000 chars); solo se le pone
 // un techo de seguridad alto.
 const MAX_IMPORT_LENGTH = 1_000_000;
@@ -91,7 +93,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     const campaignComplete = state.defeatedBosses.length >= state.bosses.length;
     const actLabel = campaignComplete
       ? `🏆 Post-game · ${formatFridayLevel(state.fridayLevel)}`
-      : `Acto ${act}: ${actByNumber(act).name} · Jefe ${progress}%`;
+      : `Acto ${act}: ${actByNumber(act).name} · Progreso al jefe: ${progress}%`;
     const donating = now < state.donateEndTime;
     const effectiveCps = calculateEffectiveCPS(state, now);
     const multiplier = getCpsMultiplier(state) * (donating ? 1 + DONATE_CPS_BONUS : 1);
@@ -142,8 +144,8 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     }
     const clock = getThursdayClock(state);
     return this.isCompact()
-      ? `⏰ ${clock} · ${state.buenFindePoints}/${getRequiredFridayPoints(state)}`
-      : `⏰ Jueves ${clock} · Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)}`;
+      ? `⏰ ${clock} · ${state.buenFindePoints}/${getRequiredFridayPoints(state)} pts`
+      : `⏰ Jueves ${clock} · Puntos: ${state.buenFindePoints}/${getRequiredFridayPoints(state)} pts`;
   }
 
   protected readonly objective = computed(() => buildObjective(this.engine.state));
@@ -154,7 +156,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.isCompact() ? MOBILE_PLACEHOLDER : DESKTOP_PLACEHOLDER
   );
   protected readonly completionHint = computed(() =>
-    this.isTouch() || this.isCompact() ? 'Tocá para completar' : 'Tab completa'
+    this.isTouch() || this.isCompact() ? 'Tocá para ejecutar' : 'Tab completa'
   );
 
   protected readonly visibleLines = computed(() =>
@@ -228,6 +230,8 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   private suggestionTimer: ReturnType<typeof setTimeout> | null = null;
   private lastStatusKey = '';
   private lastAnnouncedId = 0;
+  private lastActivityAt = Date.now();
+  private idleGuideShown = false;
   private lastWorkAvailable: boolean | null = null;
   private lastFightAvailable: boolean | null = null;
   // M3: en combate el cooldown de 1 s vuelve a marcar "listo" tras cada ataque.
@@ -249,6 +253,23 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.lastStatusKey = key;
     const low = this.lowHealth() ? ' · ⚠️ Vida baja: salí/curate' : '';
     this.announcer.announceMain(`${this.stableObjective()}${low}`);
+  }
+
+  // O16: si el jugador lleva una hora sin escribir, se le recuerda el próximo
+  // paso (el objetivo ya visible). Se muestra una sola vez hasta que vuelva a
+  // interactuar; es una guía, no un modal ni una interrupción.
+  protected maybeGuideIdle(now = Date.now()): void {
+    if (this.idleGuideShown) return;
+    if (now - this.lastActivityAt < IDLE_GUIDE_MS) return;
+    this.idleGuideShown = true;
+    this.engine.pushLog([
+      `💡 Hace un rato que no jugás. Próximo paso: ${this.objectiveLabel()} (escribí "ayuda" si necesitás una mano).`
+    ]);
+  }
+
+  private registerActivity(): void {
+    this.lastActivityAt = Date.now();
+    this.idleGuideShown = false;
   }
 
   // B2: anuncia solo cambios significativos del Jueves/Finde (puntos, umbral, nivel,
@@ -349,7 +370,10 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     }
     this.refreshStatusAnnouncement();
     this.syncCooldownAvailability();
-    this.statusTimer = setInterval(() => this.refreshStatusAnnouncement(), 1500);
+    this.statusTimer = setInterval(() => {
+      this.refreshStatusAnnouncement();
+      this.maybeGuideIdle();
+    }, 1500);
     // B3: en touch/mobile no abrimos el teclado virtual al cargar.
     if (!this.isTouch()) this.focusInput();
     this.scrollToBottom();
@@ -517,6 +541,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
       return;
     }
     this.rememberCommand(value);
+    this.registerActivity();
     this.engine.pushLog([`> ${value}`]);
     this.runCommand(value);
     this.clockTick.update(value => value + 1);
@@ -534,6 +559,13 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.suggestionNavigation.set(null);
     this.showSuggestions.set(false);
     this.isPinned = true;
+    // O16: en mobile/touch un toque en la sugerencia ejecuta el comando; en
+    // escritorio el click solo completa el input y conserva Tab/flechas.
+    if (this.isTouch() || this.isCompact()) {
+      this.submit();
+      return;
+    }
+    this.registerActivity();
     this.focusInput();
     this.scrollToBottom();
   }
