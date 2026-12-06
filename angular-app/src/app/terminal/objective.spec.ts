@@ -163,6 +163,21 @@ describe('Iteración 5 Fase 3: objetivo real por modo (O7/O8)', () => {
     expect(view.desktop).not.toContain('Campaña completa');
   });
 
+  it('O7: en Jueves con nivel 5 capea el nivel y muestra Finde de exhibición', () => {
+    const state = campaignComplete(withMachine(initialState()));
+    state.totalCoffee = 100_000;
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.fridayLevel = 5;
+    state.buenFindePoints = 4200;
+
+    const view = buildObjective(state);
+
+    expect(view.desktop).toContain('Nivel máximo (5) · Finde de exhibición');
+    expect(view.desktop).not.toContain('nivel 6');
+    expect(view.desktop).not.toContain('6)');
+  });
+
   it('O7: durante el Finde apunta al CPS ×3 y al temporizador', () => {
     const state = campaignComplete(withMachine(initialState()));
     state.totalCoffee = 100_000;

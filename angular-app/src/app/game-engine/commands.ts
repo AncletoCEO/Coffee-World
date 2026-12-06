@@ -48,6 +48,8 @@ import {
   isBossDefeated,
   isCampaignComplete,
   isDungeonUnlocked,
+  isFridayActive,
+  isThursdayActive,
   isUpgradeLockedByAct,
   movePlayer,
   processRoguelikeEvent,
@@ -61,6 +63,7 @@ import {
   validateGameValues,
   work
 } from './game-engine';
+import { buildObjective } from '../terminal/objective';
 
 export interface CommandContext {
   devMode: boolean;
@@ -327,7 +330,8 @@ const HELP_START: readonly string[] = [
   '5. pelear                        — atacá al enemigo que tenés al lado',
   '6. ayuda <comando>               — explicación de un comando puntual',
   '   Tip: "correo" suma desde 50 café cada 2 min; es el mejor ingreso temprano.',
-  '   Guardado: hay autoguardado; "guardar" crea un checkpoint y "cargar" lo recupera (o el más reciente). "reiniciar" pide confirmación.'
+  '   Guardado: hay autoguardado; "guardar" crea un checkpoint',
+  '   y "cargar" lo recupera (o el más reciente). "reiniciar" pide confirmación.'
 ];
 
 const HELP_GLOSSARY: readonly string[] = [
@@ -485,8 +489,12 @@ function status(state: GameState, now = Date.now()): CommandResult {
   const health = `❤️ Vida: ${state.playerHealth}/${maxHealth}`;
   const campaignComplete = isCampaignComplete(state);
   const actLine = campaignComplete
-    ? `🏆 Campaña completa (100%) · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`
+    ? `🏆 Post-game · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`
     : `Acto ${act}: ${actByNumber(act).name} · Jefe ${progress}% · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`;
+  // Fase 3 O7: el estado comparte el objetivo por modo con el HUD. En Jueves,
+  // Finde o post-game no manda "Campaña completa": manda el próximo paso real.
+  const showModeObjective = campaignComplete || isThursdayActive(state) || isFridayActive(state, now);
+  const objectiveLine = showModeObjective ? `🎯 ${buildObjective(state, now).label}` : null;
   const effectiveCps = calculateEffectiveCPS(state, now);
   const donating = now < state.donateEndTime;
   const cpsText = donating
@@ -501,6 +509,7 @@ function status(state: GameState, now = Date.now()): CommandResult {
       ? `${health} — te curás al entrar o salir.`
       : health,
     actLine,
+    ...(objectiveLine ? [objectiveLine] : []),
     `Logros: ${state.achievements.length}`
   ];
   if (state.currentBoss) {

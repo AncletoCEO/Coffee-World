@@ -621,11 +621,15 @@ describe('Alias ES y help bilingüe (design §9.3)', () => {
   });
 
   it('O12: la ayuda corta descubre autoguardado, checkpoint, cargar y reiniciar', () => {
-    const text = runCommand(createInitialState(), 'ayuda', fixed()).messages.join('\n');
+    const messages = runCommand(createInitialState(), 'ayuda', fixed()).messages;
+    const text = messages.join('\n');
     expect(text).toContain('autoguardado');
     expect(text).toContain('"guardar" crea un checkpoint');
     expect(text).toContain('"cargar" lo recupera');
     expect(text).toContain('"reiniciar" pide confirmación');
+    const guardado = messages.filter(line => line.includes('Guardado:') || line.includes('"cargar"'));
+    expect(guardado).toHaveLength(2);
+    expect(guardado.every(line => line.length <= 80)).toBe(true);
   });
 
   it('O18: el glosario explica que el nivel de Finde son Jueves completados', () => {
@@ -874,12 +878,40 @@ describe('Iteración 1 QA: post-jefe sin saltar al próximo', () => {
 });
 
 describe('Iteración 2 quick wins', () => {
-  it('status muestra Campaña completa al derrotar a los 6 jefes', () => {
+  it('status en post-game apunta a la siguiente meta y no muestra Campaña completa', () => {
     const state = createInitialState();
     state.defeatedBosses = state.bosses.map(boss => boss.name);
     state.totalCoffee = 100000;
     const text = runCommand(state, 'status', ctx()).messages.join('\n');
-    expect(text).toContain('Campaña completa (100%)');
+    expect(text).toContain('Post-game · Jefes derrotados: 6/6');
+    expect(text).toContain('🎯 ⏰ Post-game: escribí "jueves"');
+    expect(text).not.toContain('Campaña completa');
+  });
+
+  it('status en Jueves activo usa el objetivo por modo, no Campaña completa', () => {
+    const state = createInitialState();
+    state.defeatedBosses = state.bosses.map(boss => boss.name);
+    state.totalCoffee = 100000;
+    state.thursdayModeUnlocked = true;
+    state.thursdayTime = 32400;
+    state.thursdayStats.totalThursdayTime = 1;
+    state.buenFindePoints = 250;
+    const text = runCommand(state, 'status', ctx()).messages.join('\n');
+    expect(text).toContain('🎯 🥅 Jueves: sobreviví y juntá 250/1000 pts para el Finde (nivel 1)');
+    expect(text).not.toContain('Campaña completa');
+  });
+
+  it('status en Finde activo usa el objetivo por modo, no Campaña completa', () => {
+    const state = createInitialState();
+    state.defeatedBosses = state.bosses.map(boss => boss.name);
+    state.totalCoffee = 100000;
+    state.thursdayModeUnlocked = true;
+    state.fridayUnlocked = true;
+    state.fridayLevel = 2;
+    state.fridayEndTime = Date.now() + 90000;
+    const text = runCommand(state, 'status', ctx()).messages.join('\n');
+    expect(text).toContain('🎯 🍹 Finde ×3 CPS');
+    expect(text).not.toContain('Campaña completa');
   });
 
   it('jefe sin jefe activo muestra el próximo jefe y cuánto falta', () => {

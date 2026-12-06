@@ -116,6 +116,9 @@ export function buildObjective(state: GameState, now = Date.now()): ObjectiveVie
 function thursdayObjective(state: GameState): string {
   const level = state.fridayLevel;
   const required = getRequiredFridayPoints(state);
+  if (level >= POST_GAME_COMPLETION_FRIDAY_LEVEL) {
+    return `🥅 Jueves: sobreviví y juntá ${state.buenFindePoints}/${required} pts · Nivel máximo (5) · Finde de exhibición`;
+  }
   return `🥅 Jueves: sobreviví y juntá ${state.buenFindePoints}/${required} pts para el Finde (nivel ${level + 1})`;
 }
 
