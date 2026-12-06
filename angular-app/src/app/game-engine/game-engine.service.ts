@@ -188,7 +188,7 @@ export class GameEngineService implements OnDestroy {
     this.releaseTabLock();
   }
 
-  pushLog(lines: string[]): void {
+  pushLog(lines: string[], options: { announce?: boolean } = {}): void {
     if (!lines.length) return;
     this.log.update(current => {
       const next = [...current, ...lines];
@@ -196,7 +196,7 @@ export class GameEngineService implements OnDestroy {
         ? next.slice(next.length - GameEngineService.MAX_LOG_LINES)
         : next;
     });
-    this.announce(lines);
+    if (options.announce !== false) this.announce(lines);
   }
 
   // A1/M1/M2: un único punto decide qué se anuncia. Filtra el eco `>` del
@@ -367,11 +367,21 @@ export class GameEngineService implements OnDestroy {
     }
     this.lastTickAt = now;
     if (absentMs <= 0) return;
+    const coffeeBefore = this.state.coffee;
     const messages = applySuspendedCredit(state, absentMs, now);
     if (!messages.length) return;
+    const coffeeGain = Math.max(0, Math.round(this.state.coffee - coffeeBefore));
     this.gameStateService.setState({ ...this.state });
-    this.pushLog(messages);
+    // A1: el bloque técnico queda solo en el scrollback; se anuncia un resumen
+    // breve. Si además hubo takeover, su aviso de recarga ya se anunció.
+    this.pushLog(messages, { announce: false });
     this.saveState(now);
+    const fragments: string[] = [];
+    if (coffeeGain > 0) {
+      fragments.push(`💾 Volviste: +${formatAnnouncementNumber(coffeeGain)} café.`);
+    }
+    if (!this.takeoverHappened) fragments.push('💾 Partida recargada.');
+    if (fragments.length) this.announce(fragments);
   }
 
   // §4.6: apertura de partida nueva con la primera línea accionable y el objetivo.

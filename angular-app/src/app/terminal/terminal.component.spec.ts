@@ -752,7 +752,8 @@ describe('TerminalComponent', () => {
       return texts.find(text => text.includes('Jueves · Puntos:') || text.includes('Buen Finde · CPS ×3 · Nivel')) ?? '';
     }
 
-    it('solo anuncia cambios significativos y no el countdown del reloj', () => {
+    it('solo anuncia cambios significativos y no el countdown del reloj', async () => {
+      const flushTask = () => new Promise(resolve => setTimeout(resolve, 0));
       const stateService = TestBed.inject(GameStateService);
       stateService.setState({
         ...engine.state,
@@ -773,22 +774,26 @@ describe('TerminalComponent', () => {
       // Solo avanza el reloj: el anuncio no cambia ni se repite.
       stateService.setState({ ...engine.state, thursdayTime: 36000 });
       fixture.detectChanges();
+      await flushTask();
       expect(thursdayAnnouncement()).toBe(initial);
 
       // Cambian los puntos: se anuncia.
       stateService.setState({ ...engine.state, buenFindePoints: 250 });
       fixture.detectChanges();
+      await flushTask();
       expect(thursdayAnnouncement()).toContain('Jueves · Puntos: 250/1000');
       expect(thursdayAnnouncement()).not.toBe(initial);
 
       // Cambia el FO: se anuncia.
       stateService.setState({ ...engine.state, favorOficina: 20 });
       fixture.detectChanges();
+      await flushTask();
       expect(thursdayAnnouncement()).toContain('Favor de Oficina: 20/200');
 
       // Cambia el nivel (y con él el umbral): se anuncia.
       stateService.setState({ ...engine.state, fridayLevel: 1 });
       fixture.detectChanges();
+      await flushTask();
       expect(thursdayAnnouncement()).toContain('Nivel 1');
       expect(thursdayAnnouncement()).toContain('Jueves · Puntos: 250/1800');
     });
@@ -1043,9 +1048,11 @@ describe('TerminalComponent — a11y fase 2', () => {
     await typeAndSubmit('help');
     const scrollback = (fixture.nativeElement as HTMLElement).querySelector('.scrollback') as HTMLElement;
 
-    const headings = Array.from(scrollback.querySelectorAll('[role="heading"]'))
-      .map(node => node.textContent ?? '');
-    expect(headings.join('\n')).toContain('EMPEZAR ACÁ');
+    const headings = Array.from(scrollback.querySelectorAll('[role="heading"]'));
+    expect(headings.map(node => node.textContent ?? '').join('\n')).toContain('EMPEZAR ACÁ');
+    // El `===` sigue en el texto visual, pero el nombre accesible va limpio.
+    expect(headings[0].textContent).toContain('===');
+    expect(headings[0].getAttribute('aria-label')).toBe('EMPEZAR ACÁ');
     expect(scrollback.querySelector('[role="list"]')).not.toBeNull();
     expect(scrollback.querySelectorAll('[role="listitem"]').length).toBeGreaterThan(0);
     expect(scrollback.querySelectorAll('pre').length).toBeGreaterThan(0);

@@ -7,6 +7,8 @@ export interface LogBlock {
   readonly kind: 'heading' | 'list' | 'line';
   readonly severity: LineSeverity;
   readonly text?: string;
+  // O20/B2: nombre accesible sin los `===` decorativos.
+  readonly label?: string;
   readonly level?: number;
   readonly items?: readonly string[];
 }
@@ -26,6 +28,14 @@ const LIST_ITEM_PATTERN = /^\s*(?:\d+[.)]\s+|•\s+|[-*]\s+)/;
 export function isHeadingLine(text: string): boolean {
   const trimmed = text.trim();
   return HEADING_PATTERNS.some(pattern => pattern.test(trimmed));
+}
+
+// Los encabezados con `===` son decoración visual: el nombre accesible va sin
+// los signos para que el lector de pantalla lea "COMANDOS", no "=== COMANDOS ===".
+function headingLabel(text: string): string | undefined {
+  const trimmed = text.trim();
+  if (!/^=+\s.*\s=+$/.test(trimmed)) return undefined;
+  return trimmed.replace(/^=+\s*/, '').replace(/\s*=+$/, '').trim();
 }
 
 export function isListItemLine(text: string): boolean {
@@ -55,7 +65,7 @@ export function buildLogBlocks(lines: readonly string[]): LogBlock[] {
     }
     flushList();
     if (isHeadingLine(text)) {
-      blocks.push({ kind: 'heading', severity, text, level: 3 });
+      blocks.push({ kind: 'heading', severity, text, label: headingLabel(text), level: 3 });
     } else {
       blocks.push({ kind: 'line', severity, text });
     }

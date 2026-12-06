@@ -41,6 +41,19 @@ describe('LiveAnnouncer', () => {
     expect(announcer.hud()).toContain('Jueves · Puntos: 250/1800');
   });
 
+  it('encola dos anuncios del mismo canal en el mismo tick, en orden', async () => {
+    const announcer = new LiveAnnouncer();
+    announcer.announceMain('✅ Trabajo listo');
+    announcer.announceMain('✅ Pelear listo');
+
+    // El segundo no pisa al primero: queda encolado para el próximo turno.
+    expect(announcer.main()).toBe('✅ Trabajo listo');
+
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(announcer.main()).toBe('✅ Pelear listo');
+  });
+
   it('clearHud deja la región del HUD vacía al bloquearse el Jueves', () => {
     const announcer = new LiveAnnouncer();
     announcer.announceHud('Jueves · Puntos: 0/1000');

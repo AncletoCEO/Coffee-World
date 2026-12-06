@@ -5,8 +5,8 @@
 //   agregar contenido audible.
 // - `hud` anuncia solo cambios significativos del Jueves/Finde (B2) y
 //   deduplica para no repetir el mismo estado en cada tick.
-// - Si ambas regiones cambian en el mismo tick se difiere la segunda (B4) para
-//   que los lectores de pantalla no se pisen.
+// - Los anuncios de un mismo tick se encolan y se entregan uno por macrotask,
+//   en orden, para que ninguno pise al anterior ni se solapen las regiones (B4).
 import { Signal, signal } from '@angular/core';
 
 export type AnnouncementChannel = 'main' | 'hud';
@@ -24,9 +24,8 @@ export class LiveAnnouncer {
   private mainMarker = 0;
   private lastHud = '';
   private taskOpen = false;
-  private taskChannel: AnnouncementChannel | null = null;
-  private pending: { channel: AnnouncementChannel; text: string } | null = null;
-  private pendingScheduled = false;
+  private readonly queue: Array<{ channel: AnnouncementChannel; text: string }> = [];
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
 
   announceMain(text: string): void {
     this.announce('main', text);
@@ -37,7 +36,11 @@ export class LiveAnnouncer {
   }
 
   clearHud(): void {
-    if (this.lastHud === '') return;
+    // Si había un HUD esperando turno, se descarta junto con el estado visible.
+    for (let index = this.queue.length - 1; index >= 0; index -= 1) {
+      if (this.queue[index].channel === 'hud') this.queue.splice(index, 1);
+    }
+    if (this.lastHud === '' && this.hudState() === '') return;
     this.lastHud = '';
     this.hudState.set('');
   }
@@ -47,39 +50,38 @@ export class LiveAnnouncer {
     if (!clean) return;
     // B2: el HUD deduplica antes de abrir un turno; así un estado sin cambios
     // no bloquea el siguiente anuncio de la salida del juego.
-    if (channel === 'hud' && clean === this.lastHud) return;
-    if (!this.taskOpen) {
-      this.openTask(channel);
-      this.write(channel, clean);
+    if (channel === 'hud' && clean === this.lastHud && this.queue.length === 0 && !this.taskOpen) {
       return;
     }
-    if (this.taskChannel === channel) {
+    // Primer anuncio del tick: se aplica de inmediato para no romper la lectura
+    // sincrónica. Todo lo que llegue después entra a la cola.
+    if (!this.taskOpen && this.queue.length === 0 && this.flushTimer === null) {
+      this.taskOpen = true;
       this.write(channel, clean);
+      this.closeTaskAfterCurrentTick();
       return;
     }
-    // B4: otra región en el mismo tick. Se aplica en el próximo macrotask,
-    // cuando la primera ya terminó de anunciarse.
-    this.pending = { channel, text: clean };
-    if (this.pendingScheduled) return;
-    this.pendingScheduled = true;
-    setTimeout(() => {
-      this.pendingScheduled = false;
-      this.taskOpen = false;
-      this.taskChannel = null;
-      const pending = this.pending;
-      this.pending = null;
-      if (pending) this.announce(pending.channel, pending.text);
-    }, 0);
+    this.queue.push({ channel, text: clean });
+    this.scheduleFlush();
   }
 
-  private openTask(channel: AnnouncementChannel): void {
-    this.taskOpen = true;
-    this.taskChannel = channel;
+  private closeTaskAfterCurrentTick(): void {
     queueMicrotask(() => {
-      if (this.pendingScheduled) return;
       this.taskOpen = false;
-      this.taskChannel = null;
+      if (this.queue.length) this.scheduleFlush();
     });
+  }
+
+  private scheduleFlush(): void {
+    if (this.flushTimer !== null) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      const next = this.queue.shift();
+      if (!next) return;
+      this.taskOpen = true;
+      this.write(next.channel, next.text);
+      this.closeTaskAfterCurrentTick();
+    }, 0);
   }
 
   private write(channel: AnnouncementChannel, clean: string): void {

@@ -18,6 +18,7 @@
           <pre
             role="heading"
             [attr.aria-level]="block.level ?? 3"
+            [attr.aria-label]="block.label"
             [class]="'line line-' + block.severity + ' log-heading'">{{ block.text }}</pre>
         }
         @case ('list') {

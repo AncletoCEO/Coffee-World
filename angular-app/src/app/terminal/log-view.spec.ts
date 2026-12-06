@@ -23,9 +23,19 @@ describe('buildLogBlocks', () => {
       'Ganaste 20 café.'
     ]);
 
-    expect(blocks[0]).toMatchObject({ kind: 'heading', text: '=== COMANDOS ===' });
+    expect(blocks[0]).toMatchObject({
+      kind: 'heading',
+      text: '=== COMANDOS ===',
+      label: 'COMANDOS'
+    });
     expect(blocks[1]).toMatchObject({ kind: 'list', items: ['1. trabajar (work)', '2. comprar maquina'] });
     expect(blocks[2]).toMatchObject({ kind: 'line', text: 'Ganaste 20 café.' });
+  });
+
+  it('el nombre accesible del encabezado no incluye los === decorativos', () => {
+    const [heading] = buildLogBlocks(['=== EMPEZAR ACÁ ===']);
+
+    expect(heading).toMatchObject({ kind: 'heading', text: '=== EMPEZAR ACÁ ===', label: 'EMPEZAR ACÁ' });
   });
 
   it('separa listas no consecutivas', () => {

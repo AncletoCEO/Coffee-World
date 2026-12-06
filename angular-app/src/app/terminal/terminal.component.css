@@ -95,10 +95,6 @@
   padding: 0;
 }
 
-.scrollback .log-heading {
-  font-weight: 700;
-}
-
 .scrollback pre {
   margin: 0 0 2px;
   white-space: pre-wrap;
