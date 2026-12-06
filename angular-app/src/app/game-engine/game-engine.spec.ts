@@ -1530,8 +1530,9 @@ describe('Progreso offline (O2)', () => {
     expect(getPendingBoss(state)?.name).toBe('Damián Rebelde');
     expect(messages[0]).toContain('+3.000 café');
     expect(messages[0]).not.toContain('50% del CPS)');
-    expect(messages[0]).toContain('faltaban 3.000 café para Damián Rebelde');
-    expect(messages.join('\n')).toContain('El crédito no saltea al jefe');
+    expect(messages[0]).toContain('el tope es lo que faltaba para el próximo jefe pendiente');
+    // El mismo número no se repite como crédito y como faltante.
+    expect(messages[0].match(/3\.000/g)?.length).toBe(1);
   });
 
   it('si ya pasó el umbral del jefe usa 50% × CPS × horas', () => {
@@ -1551,7 +1552,7 @@ describe('Progreso offline (O2)', () => {
     expect(OFFLINE_MAX_MS).toBe(8 * 3600 * 1000);
     expect(state.coffee).toBe(172800);
     expect(state.totalCoffee).toBe(3000 + 172800);
-    expect(messages[0]).toBe('💾 Volviste después de 8h 00m. Producción offline: +172.800 café — tope 8 h.');
+    expect(messages[0]).toBe('💾 Volviste después de 8h 00m. Producción offline: +172.800 café. Se aplicó el tope de 8 h.');
   });
 
   it('por debajo de 60 s no acredita nada ni muestra mensaje', () => {
@@ -2412,6 +2413,18 @@ describe('O26: migración de spawnAt legacy', () => {
     expect(state.bosses[0].spawnAt).toBe(2400);
     expect(isBossAvailable(state, state.bosses[0])).toBe(true);
     expect(getPendingBoss(state)?.name).toBe('Damián Rebelde');
+  });
+
+  it('un save v8 en la banda 2.400-2.999 conserva el gate de 3.000', () => {
+    const current = JSON.stringify({
+      saveVersion: SAVE_VERSION,
+      totalCoffee: 2500,
+      defeatedBosses: [],
+      bosses: INITIAL_BOSSES
+    });
+    const state = deserializeState(current);
+    expect(state.bosses[0].spawnAt).toBe(3000);
+    expect(getPendingBoss(state)).toBeUndefined();
   });
 
   it('por debajo del umbral legacy el jefe sigue esperando a 3.000', () => {

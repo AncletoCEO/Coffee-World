@@ -592,10 +592,11 @@ describe('GameEngineService — O6/O7 backup corrupto', () => {
     auto.totalCoffee = 77;
     auto.lastSeen = Date.now();
     localStorage.setItem('coffee-world-state', serializeState(auto));
-    localStorage.setItem('coffee-world-checkpoint', '{checkpoint roto');
 
     const engine = injectEngine();
-    expect(engine.log().join('\n')).not.toContain('dañado'); // el arranque usó el autosave sano
+    expect(engine.log().join('\n')).not.toContain('dañado');
+    // El checkpoint se corrompe después del arranque: la carga explícita avisa.
+    localStorage.setItem('coffee-world-checkpoint', '{checkpoint roto');
     const loaded = engine.execute('load');
     expect(loaded.join('\n')).toContain('dañado');
     expect(loaded.join('\n')).toContain('recuperó el autoguardado');
@@ -625,6 +626,96 @@ describe('GameEngineService — O1 gaps chicos de tick', () => {
     engine.tick(t0 + 5000);   // gap de 2 s: +10 + 5
     expect(engine.state.coffee).toBeCloseTo(50, 5);
     expect(engine.log().join('\n')).toContain('tiempo suspendido');
+    engine.stop();
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — O9/3 cargar el más reciente', () => {
+  function injectEngine(): GameEngineService {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    return TestBed.inject(GameEngineService);
+  }
+
+  function savedWith(coffee: number, lastSeen: number): string {
+    const state = createInitialState();
+    state.coffee = coffee;
+    state.totalCoffee = coffee;
+    state.lastSeen = lastSeen;
+    return serializeState(state);
+  }
+
+  it('cargar usa el autosave si es más nuevo que el checkpoint', () => {
+    localStorage.clear();
+    const now = Date.now();
+    localStorage.setItem('coffee-world-state', savedWith(111, now - 5000));
+    localStorage.setItem('coffee-world-checkpoint', savedWith(222, now - 10_000));
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const loaded = engine.execute('load');
+    expect(engine.state.coffee).toBe(111);
+    expect(loaded.join('\n')).toContain('Autoguardado recargado');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('cargar usa el checkpoint si es más nuevo que el autosave', () => {
+    localStorage.clear();
+    const now = Date.now();
+    localStorage.setItem('coffee-world-state', savedWith(111, now - 10_000));
+    localStorage.setItem('coffee-world-checkpoint', savedWith(222, now - 5000));
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+
+    stateService.setState({ ...engine.state, coffee: 1, totalCoffee: 1 });
+    const loaded = engine.execute('load');
+    expect(engine.state.coffee).toBe(222);
+    expect(loaded.join('\n')).toContain('Checkpoint recargado');
+    engine.stop();
+    localStorage.clear();
+  });
+});
+
+describe('GameEngineService — importar persistencia real', () => {
+  function injectEngine(): GameEngineService {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    return TestBed.inject(GameEngineService);
+  }
+
+  function payload(coffee: number): string {
+    const state = createInitialState();
+    state.coffee = coffee;
+    state.totalCoffee = coffee;
+    state.lastSeen = Date.now();
+    return serializeState(state);
+  }
+
+  it('si el lock es de otra pestaña no reporta guardada ni deja checkpoint', () => {
+    localStorage.clear();
+    localStorage.setItem('coffee-world-tab-lock', JSON.stringify({ id: 'otra-pestana', ts: Date.now() }));
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({ ...engine.state, coffee: 5, totalCoffee: 5 });
+
+    const messages = engine.execute(`importar ${payload(432)}`);
+    expect(engine.state.coffee).toBe(5);
+    expect(messages.join(' ')).toContain('No pude importar');
+    expect(messages.join(' ')).not.toContain('guardada');
+    expect(localStorage.getItem('coffee-world-checkpoint')).toBeNull();
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('importar exitoso alinea autosave y checkpoint', () => {
+    localStorage.clear();
+    const engine = injectEngine();
+    expect(engine.importState(payload(432))).toBe(true);
+    expect(JSON.parse(localStorage.getItem('coffee-world-state')!).coffee).toBe(432);
+    expect(JSON.parse(localStorage.getItem('coffee-world-checkpoint')!).coffee).toBe(432);
     engine.stop();
     localStorage.clear();
   });

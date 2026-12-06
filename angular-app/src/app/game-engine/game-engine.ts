@@ -264,6 +264,9 @@ export function createInitialState(): GameState {
 // Normaliza el estado y devuelve cuántos valores tuvo que corregir.
 export function validateGameValues(state: GameState): number {
   let fixes = 0;
+  // O26: la migración de spawnAt solo aplica a saves anteriores a v8. Un save
+  // v8 nuevo en la banda 2.400–2.999 debe conservar el gate de 3.000.
+  const incomingSaveVersion = normalizeInteger(state.saveVersion, 0);
   const scalarKeys = [
     'saveVersion', 'coffee', 'totalCoffee', 'cps', 'charisma', 'coffeeStrength',
     'lastMailTime', 'lastWorkTime', 'lastFightTime', 'donateEndTime', 'lastDonateTime',
@@ -375,7 +378,7 @@ export function validateGameValues(state: GameState): number {
   // se re-deriva `spawnAt` para que el save no quede trabado sin jefe.
   const nextPending = state.bosses.find(boss => !state.defeatedBosses.includes(boss.name));
   const legacySpawnAt = nextPending ? LEGACY_BOSS_SPAWN_AT[nextPending.name] : undefined;
-  if (nextPending && legacySpawnAt !== undefined && state.totalCoffee >= legacySpawnAt && state.totalCoffee < nextPending.spawnAt) {
+  if (incomingSaveVersion < 8 && nextPending && legacySpawnAt !== undefined && state.totalCoffee >= legacySpawnAt && state.totalCoffee < nextPending.spawnAt) {
     nextPending.spawnAt = legacySpawnAt;
     fixes += 1;
   }
@@ -676,11 +679,13 @@ function computeOfflineCredit(state: GameState, elapsedMs: number, precise = fal
   const nextBoss = getNextUndefeatedBoss(state);
   let cappedByBoss = false;
   let missingForBoss = 0;
-  if (nextBoss) {
+  // O2/5: si el próximo jefe ya está disponible (totalCoffee >= umbral), el
+  // tope por jefe no bloquea: se aplica la tasa normal 50% / 8 h. El tope por
+  // jefe solo existe cuando todavía falta café para que aparezca.
+  const bossAlreadyAvailable = nextBoss ? state.totalCoffee >= nextBoss.spawnAt : false;
+  if (nextBoss && !bossAlreadyAvailable) {
     missingForBoss = Math.max(0, nextBoss.spawnAt - state.totalCoffee);
-    // Si el jugador ya pasó el umbral del jefe, no hay tope de jefe: se usa la
-    // tasa completa (siempre topada por tiempo).
-    if (missingForBoss > 0 && coffee > missingForBoss) {
+    if (coffee > missingForBoss) {
       coffee = Math.floor(missingForBoss);
       cappedByBoss = true;
     }
@@ -693,13 +698,15 @@ function formatThousands(value: number): string {
 }
 
 function offlineMessage(credit: OfflineCredit, intro: string): string {
-  const caps: string[] = [];
-  if (credit.cappedByTime) caps.push(`tope ${OFFLINE_RULES.maxHours} h`);
-  if (credit.cappedByBoss && credit.nextBoss) {
-    caps.push(`faltaban ${formatThousands(credit.missingForBoss)} café para ${bossDisplayName(credit.nextBoss)}`);
+  const lines: string[] = [];
+  if (credit.cappedByBoss) {
+    lines.push(`${intro} +${formatThousands(credit.coffee)} café: el tope es lo que faltaba para el próximo jefe pendiente, así que no se acreditó más.`);
+    if (credit.cappedByTime) lines.push(`También aplicó el tope de tiempo de ${OFFLINE_RULES.maxHours} h.`);
+  } else {
+    lines.push(`${intro} +${formatThousands(credit.coffee)} café.`);
+    if (credit.cappedByTime) lines.push(`Se aplicó el tope de ${OFFLINE_RULES.maxHours} h.`);
   }
-  const suffix = caps.length ? ` — ${caps.join('; ')}` : '';
-  return `${intro} +${formatThousands(credit.coffee)} café${suffix}.`;
+  return lines.join(' ');
 }
 
 function formatOfflineCps(value: number): string {
@@ -733,9 +740,6 @@ export function applyOfflineProgress(state: GameState, now: number): string[] {
     offlineMessage(credit, `💾 Volviste después de ${formatGameDuration(credit.seconds)}. Producción offline:`),
     `CPS offline: ${formatOfflineCps(credit.offlineCps)}/s (${Math.round(OFFLINE_RATE * 100)}% del CPS base + bonus permanente; sin buffs temporales).`
   ];
-  if (credit.cappedByBoss && credit.nextBoss) {
-    messages.push(`🎯 El crédito no saltea al jefe: ${bossDisplayName(credit.nextBoss)} aparece a los ${nextBossSpawn(credit.nextBoss)} de café total.`);
-  }
   if (state.thursdayModeUnlocked) {
     messages.push('El reloj del Jueves quedó en pausa: no hay puntos de Finde offline.');
   }
@@ -759,17 +763,10 @@ export function applySuspendedCredit(state: GameState, absentMs: number, now: nu
     offlineMessage(credit, `💾 Recuperaste ${formatGameDuration(credit.seconds)} de tiempo suspendido:`),
     `CPS offline: ${formatOfflineCps(credit.offlineCps)}/s (${Math.round(OFFLINE_RATE * 100)}% del CPS base + bonus permanente; sin buffs temporales).`
   ];
-  if (credit.cappedByBoss && credit.nextBoss) {
-    messages.push(`🎯 El crédito no saltea al jefe: ${bossDisplayName(credit.nextBoss)} aparece a los ${nextBossSpawn(credit.nextBoss)} de café total.`);
-  }
   if (state.thursdayModeUnlocked) {
     messages.push('El reloj del Jueves quedó en pausa: no hay puntos de Finde offline.');
   }
   return messages;
-}
-
-function nextBossSpawn(boss: Boss): string {
-  return Math.round(boss.spawnAt).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
 // ── Narrativa / logros ────────────────────────────────────────────────

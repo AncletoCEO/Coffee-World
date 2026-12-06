@@ -357,15 +357,28 @@ export class GameEngineService implements OnDestroy {
   }
 
   importState(json: string): boolean {
+    let imported: GameState;
     try {
-      const state = deserializeState(json);
-      this.gameStateService.setState(state);
-      this.lastTickAt = Date.now();
-      this.saveState();
-      return true;
+      imported = deserializeState(json);
     } catch {
       return false;
     }
+    const previous = this.state;
+    const previousTickAt = this.lastTickAt;
+    this.gameStateService.setState(imported);
+    this.lastTickAt = Date.now();
+    // Reflejá la persistencia real: si el lock es de otra pestaña, el import
+    // falla y no se deja un checkpoint de la partida anterior.
+    const saved = this.saveState();
+    if (!saved) {
+      this.gameStateService.setState(previous);
+      this.lastTickAt = previousTickAt;
+      return false;
+    }
+    // El checkpoint se alinea con el save importado para que `cargar` no vuelva
+    // a una partida vieja.
+    this.saveCheckpoint();
+    return true;
   }
 
   private attachLifecycle(): void {
@@ -423,33 +436,54 @@ export class GameEngineService implements OnDestroy {
     this.lastLoadSource = null;
     const auto = this.saveLoadService.load();
     const checkpoint = this.saveLoadService.loadCheckpoint();
-    const candidates: Array<{ slot: SaveSlot; raw: string | null }> = preferCheckpoint
-      ? [{ slot: 'checkpoint', raw: checkpoint }, { slot: 'auto', raw: auto }]
-      : [{ slot: 'auto', raw: auto }, { slot: 'checkpoint', raw: checkpoint }];
+    const candidates: Array<{ slot: SaveSlot; raw: string | null }> = [
+      { slot: 'auto', raw: auto },
+      { slot: 'checkpoint', raw: checkpoint }
+    ];
+    const valid: Array<{ slot: SaveSlot; state: GameState; savedAt: number }> = [];
     const corrupt: Array<{ slot: SaveSlot; raw: string }> = [];
     for (const candidate of candidates) {
       if (candidate.raw === null) continue;
       try {
-        this.gameStateService.setState(deserializeState(candidate.raw));
-        // Una carga explícita no debe volver a cobrar offline si la pestaña se
-        // recarga antes del próximo autosave.
-        if (preferCheckpoint) this.state.lastSeen = Date.now();
-        this.lastTickAt = Date.now();
-        this.lastLoadSource = candidate.slot;
-        if (corrupt.length) {
-          this.reportCorrupt(corrupt, candidate.slot);
-          // El slot dañado se limpia: si no, el próximo arranque volvería a
-          // respaldarlo. Queda solo el backup rotado.
-          for (const bad of corrupt) {
-            if (bad.slot === 'auto') this.saveLoadService.clearAuto();
-            else this.saveLoadService.clearCheckpoint();
-          }
-        }
-        return 'loaded';
+        const parsed = deserializeState(candidate.raw);
+        const savedAt = typeof parsed.lastSeen === 'number' && Number.isFinite(parsed.lastSeen) && parsed.lastSeen > 0
+          ? parsed.lastSeen
+          : 0;
+        valid.push({ slot: candidate.slot, state: parsed, savedAt });
       } catch {
         corrupt.push({ slot: candidate.slot, raw: candidate.raw });
       }
     }
+
+    if (valid.length) {
+      // O9/3: nunca hacer rollback silencioso; se carga el más reciente por
+      // timestamp. En empate explícito se respeta el slot pedido.
+      let chosen = valid[0];
+      for (const candidate of valid.slice(1)) {
+        if (candidate.savedAt > chosen.savedAt) chosen = candidate;
+        else if (candidate.savedAt === chosen.savedAt) {
+          if (preferCheckpoint && candidate.slot === 'checkpoint') chosen = candidate;
+          if (!preferCheckpoint && candidate.slot === 'auto') chosen = candidate;
+        }
+      }
+      this.gameStateService.setState(chosen.state);
+      // Una carga explícita no debe volver a cobrar offline si la pestaña se
+      // recarga antes del próximo autosave.
+      if (preferCheckpoint) this.state.lastSeen = Date.now();
+      this.lastTickAt = Date.now();
+      this.lastLoadSource = chosen.slot;
+      if (corrupt.length) {
+        this.reportCorrupt(corrupt, chosen.slot);
+        // El slot dañado se limpia: si no, el próximo arranque volvería a
+        // respaldarlo. Queda solo el backup rotado.
+        for (const bad of corrupt) {
+          if (bad.slot === 'auto') this.saveLoadService.clearAuto();
+          else this.saveLoadService.clearCheckpoint();
+        }
+      }
+      return 'loaded';
+    }
+
     if (corrupt.length) {
       this.reportCorrupt(corrupt, null);
       this.saveLoadService.clear();

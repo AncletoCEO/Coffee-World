@@ -198,7 +198,7 @@ export function runCommand(state: GameState, rawInput: string, ctx: CommandConte
     return {
       messages: [imported
         ? '📥 Partida importada y guardada.'
-        : '❌ No pude importar: el texto no es un save válido.']
+        : '❌ No pude importar: el save no es válido o no se pudo guardar (¿otra pestaña tiene el guardado?).']
     };
   }
 
