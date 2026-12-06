@@ -32,6 +32,11 @@ export class GameEngineService implements OnDestroy {
   public readonly log = signal<string[]>([]);
   public readonly devMode = signal(false);
   public readonly milestone = signal<string | null>(null);
+  // A1: la hidratación ocurre antes de que la terminal se suscriba. Este par de
+  // señales permite anunciar una sola vez lo que ya estaba en el log inicial.
+  public readonly announcement = signal<{ id: number; text: string } | null>(null);
+  public readonly initialAnnouncement = signal<string[]>([]);
+  private announcementCounter = 0;
 
   private interval: ReturnType<typeof setInterval> | null = null;
   private ticksSinceSave = 0;
@@ -112,6 +117,8 @@ export class GameEngineService implements OnDestroy {
     private readonly gameStateService: GameStateService
   ) {
     const loadStatus = this.loadState('newest', false);
+    const coffeeBefore = this.state.coffee;
+    const cpsBefore = this.state.cps;
     this.lastTickAt = Date.now();
     this.ensureTabLock(this.lastTickAt);
     const milestoneMessages = checkCpsMilestones(this.state);
@@ -121,9 +128,12 @@ export class GameEngineService implements OnDestroy {
       this.milestone.set(milestoneMessages[milestoneMessages.length - 1]);
       this.pushLog(milestoneMessages);
     }
-    this.catchUpOffline();
-    if (this.pendingLoadMessages.length) {
-      this.pushLog(this.pendingLoadMessages);
+    const offlineMessages = this.catchUpOffline();
+    const coffeeGain = Math.max(0, Math.round(this.state.coffee - coffeeBefore));
+    const cpsGain = Math.max(0, Math.round(this.state.cps - cpsBefore));
+    const loadWarnings = this.pendingLoadMessages;
+    if (loadWarnings.length) {
+      this.pushLog(loadWarnings);
       this.pendingLoadMessages = [];
     }
     this.syncNarrationTrackers();
@@ -132,10 +142,30 @@ export class GameEngineService implements OnDestroy {
     } else {
       this.narrateOpening();
     }
+    // A1: el anuncio inicial es breve; el detalle técnico (CPS offline, café,
+    // acto) queda solo en el scrollback visual. Los avisos de save dañado sí
+    // se anuncian porque requieren acción del jugador.
+    const initialAnnouncement: string[] = [];
+    if (loadWarnings.length) initialAnnouncement.push(...loadWarnings);
+    if (offlineMessages.length && coffeeGain > 0) {
+      initialAnnouncement.push(`💾 Volviste: +${formatAnnouncementNumber(coffeeGain)} café.`);
+    }
+    if (milestoneMessages.length && cpsGain > 0) {
+      initialAnnouncement.push(`🎁 Hitos iniciales: +${cpsGain} CPS.`);
+    }
+    if (loadStatus === 'loaded') initialAnnouncement.push('💾 Partida recargada.');
+    this.initialAnnouncement.set(initialAnnouncement);
   }
 
   get state(): GameState {
     return this.gameStateService.state();
+  }
+
+  // A1: entrega el anuncio inicial una sola vez; un remount no lo repite.
+  consumeInitialAnnouncement(): string[] {
+    const lines = this.initialAnnouncement();
+    if (lines.length) this.initialAnnouncement.set([]);
+    return lines;
   }
 
   ngOnDestroy(): void {
@@ -158,7 +188,7 @@ export class GameEngineService implements OnDestroy {
     this.releaseTabLock();
   }
 
-  pushLog(lines: string[]): void {
+  pushLog(lines: string[], options: { announce?: boolean } = {}): void {
     if (!lines.length) return;
     this.log.update(current => {
       const next = [...current, ...lines];
@@ -166,6 +196,20 @@ export class GameEngineService implements OnDestroy {
         ? next.slice(next.length - GameEngineService.MAX_LOG_LINES)
         : next;
     });
+    if (options.announce !== false) this.announce(lines);
+  }
+
+  // A1/M1/M2: un único punto decide qué se anuncia. Filtra el eco `>` del
+  // comando y entrega un id nuevo en cada lote para forzar el reanuncio aunque
+  // el texto se repita (p. ej. dos `limpiar` seguidos).
+  private announce(lines: readonly string[]): void {
+    const text = lines
+      .filter(line => !line.startsWith('>'))
+      .join('\n')
+      .trim();
+    if (!text) return;
+    this.announcementCounter += 1;
+    this.announcement.set({ id: this.announcementCounter, text });
   }
 
   // `history` lo pasa la terminal para `history`/`historial` (§9.3).
@@ -210,7 +254,10 @@ export class GameEngineService implements OnDestroy {
       messages = ['⚠️ No se guardó el checkpoint: otra pestaña está jugando y tiene el guardado. Cerrá la otra pestaña; si querés guardar desde acá, recargá esta.'];
     }
     if (result.clearLog) {
+      // M2: `limpiar` vacía el scrollback pero deja una confirmación visible y
+      // anunciada; si no, el jugador no tiene evidencia de que funcionó.
       this.log.set([]);
+      this.pushLog(messages);
     } else if (!result.reset) {
       this.pushLog(messages);
     }
@@ -293,12 +340,13 @@ export class GameEngineService implements OnDestroy {
   }
 
   // §9.2: al arrancar se acredita la producción del tiempo ausente (tope 8 h).
-  private catchUpOffline(): void {
+  private catchUpOffline(): string[] {
     const messages = applyOfflineProgress(this.state, Date.now());
-    if (!messages.length) return;
+    if (!messages.length) return [];
     this.gameStateService.setState({ ...this.state });
     this.pushLog(messages);
     this.saveState();
+    return messages;
   }
 
   // O1 + O10: al volver a la pestaña se recarga el save más nuevo (takeover)
@@ -319,11 +367,21 @@ export class GameEngineService implements OnDestroy {
     }
     this.lastTickAt = now;
     if (absentMs <= 0) return;
+    const coffeeBefore = this.state.coffee;
     const messages = applySuspendedCredit(state, absentMs, now);
     if (!messages.length) return;
+    const coffeeGain = Math.max(0, Math.round(this.state.coffee - coffeeBefore));
     this.gameStateService.setState({ ...this.state });
-    this.pushLog(messages);
+    // A1: el bloque técnico queda solo en el scrollback; se anuncia un resumen
+    // breve. Si además hubo takeover, su aviso de recarga ya se anunció.
+    this.pushLog(messages, { announce: false });
     this.saveState(now);
+    const fragments: string[] = [];
+    if (coffeeGain > 0) {
+      fragments.push(`💾 Volviste: +${formatAnnouncementNumber(coffeeGain)} café.`);
+    }
+    if (!this.takeoverHappened) fragments.push('💾 Partida recargada.');
+    if (fragments.length) this.announce(fragments);
   }
 
   // §4.6: apertura de partida nueva con la primera línea accionable y el objetivo.
@@ -636,4 +694,9 @@ export class GameEngineService implements OnDestroy {
       '⚠️ Otra pestaña de Coffee World está jugando y tiene el guardado. Esta pestaña no va a autoguardar para no pisar la partida. Cerrá la otra pestaña; si querés seguir guardando desde acá, recargá esta.'
     ]);
   }
+}
+
+// Separador de miles estable, sin depender del locale del navegador.
+function formatAnnouncementNumber(value: number): string {
+  return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }

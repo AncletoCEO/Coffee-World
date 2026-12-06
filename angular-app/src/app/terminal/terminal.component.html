@@ -1,15 +1,37 @@
-<section class="terminal" aria-label="Terminal de Coffee World">
-  <div class="status-bar" role="status" aria-live="off" [class.low-health]="lowHealth()">
+<main class="terminal" aria-labelledby="terminal-heading">
+  <h1 id="terminal-heading" class="sr-only">Ancleto's Coffee World — terminal del juego</h1>
+  <h2 id="hud-heading" class="sr-only">Estado de la partida</h2>
+  <div class="status-bar" role="status" aria-live="off" aria-labelledby="hud-heading" [class.low-health]="lowHealth()">
     @for (line of hudLines(); track $index) {
       <div class="hud-line" [class.cps-flash]="cpsFlash() && line.includes('CPS')">{{ line }}</div>
     }
   </div>
-  <div class="objective" aria-live="off">{{ objectiveLabel() }}</div>
+  <h2 id="objective-heading" class="sr-only">Objetivo actual</h2>
+  <div class="objective" aria-live="off" aria-labelledby="objective-heading">{{ objectiveLabel() }}</div>
   <p class="visually-hidden" aria-live="polite" aria-atomic="true">{{ liveMessage() }}</p>
   <p class="visually-hidden" aria-live="polite" aria-atomic="true">{{ thursdayHudMessage() }}</p>
-  <div #scrollback class="scrollback" role="log" aria-live="off" (scroll)="onScroll()">
-    @for (line of visibleLines(); track $index) {
-      <pre [class]="'line line-' + classifyLine(line)">{{ line }}</pre>
+  <h2 id="log-heading" class="sr-only">Registro de la terminal</h2>
+  <div #scrollback class="scrollback" role="log" aria-live="off" aria-labelledby="log-heading" (scroll)="onScroll()">
+    @for (block of visibleBlocks(); track $index) {
+      @switch (block.kind) {
+        @case ('heading') {
+          <pre
+            role="heading"
+            [attr.aria-level]="block.level ?? 3"
+            [attr.aria-label]="block.label"
+            [class]="'line line-' + block.severity + ' log-heading'">{{ block.text }}</pre>
+        }
+        @case ('list') {
+          <div class="log-list" role="list">
+            @for (item of block.items ?? []; track $index) {
+              <pre role="listitem" [class]="'line line-' + block.severity">{{ item }}</pre>
+            }
+          </div>
+        }
+        @default {
+          <pre [class]="'line line-' + block.severity">{{ block.text }}</pre>
+        }
+      }
     }
   </div>
   @if (suggestions().length) {
@@ -55,7 +77,6 @@
       [ngModel]="command()"
       (ngModelChange)="onCommandChange($event)"
       autocomplete="off"
-      autofocus
       (keydown)="onKeydown($event)"
       (focus)="onFocus()"
       [placeholder]="placeholder()">
@@ -64,4 +85,4 @@
   @if (toast()) {
     <div class="milestone-toast" aria-hidden="true">{{ toast() }}</div>
   }
-</section>
+</main>

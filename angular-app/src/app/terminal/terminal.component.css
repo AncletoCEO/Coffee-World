@@ -13,7 +13,11 @@
   height: 100%;
   padding: 12px;
   box-sizing: border-box;
-  overflow: hidden;
+  /* A2: si el alto disponible no alcanza (400 % de zoom, teclado virtual),
+     la propia terminal scrollea en vez de recortar la salida. */
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 
 .status-bar {
@@ -77,11 +81,18 @@
 }
 
 .scrollback {
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 auto;
+  /* A2: nunca 0 px; con poco alto se garantiza una ventana leíble y el resto
+     de la terminal scrollea. */
+  min-height: 8rem;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 8px;
+}
+
+.log-list {
+  margin: 0;
+  padding: 0;
 }
 
 .scrollback pre {
@@ -257,6 +268,50 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* B2: encabezados y landmarks accesibles sin alterar el layout. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* B1: respeta la preferencia de movimiento reducido. */
+@media (prefers-reduced-motion: reduce) {
+  .hud-line.cps-flash {
+    animation: none;
+  }
+}
+
+/* A2: a 400 % de zoom (320×200) o con teclado virtual, se colapsan los
+   indicadores no esenciales para que el scrollback sea alcanzable. */
+@media (max-height: 420px) {
+  .terminal {
+    padding: 6px;
+  }
+
+  .status-bar,
+  .objective {
+    font-size: 11px;
+    line-height: 1.25;
+    padding-bottom: 4px;
+    margin-bottom: 4px;
+  }
+
+  .prompt-hint-row {
+    display: none;
+  }
+
+  .scrollback {
+    min-height: 10rem;
+  }
 }
 
 @media (max-width: 639px) {

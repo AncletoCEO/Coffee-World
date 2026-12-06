@@ -842,3 +842,68 @@ describe('GameEngineService — importar persistencia real', () => {
     localStorage.clear();
   });
 });
+
+describe('GameEngineService — anuncios (A1/M1)', () => {
+  function injectEngine(): GameEngineService {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [GameEngineService] });
+    return TestBed.inject(GameEngineService);
+  }
+
+  it('A1: expone un anuncio inicial breve con offline e hitos', () => {
+    localStorage.clear();
+    const saved = createInitialState();
+    saved.cps = 10;
+    saved.totalCoffee = 1200;
+    saved.cpsMilestones = 0;
+    saved.lastSeen = Date.now() - 2 * 60 * 60 * 1000;
+    localStorage.setItem('coffee-world-state', serializeState(saved));
+
+    const engine = injectEngine();
+    const initial = engine.initialAnnouncement().join('\n');
+
+    expect(initial).toContain('Volviste');
+    expect(initial).toContain('Hitos iniciales');
+    expect(initial).toContain('Partida recargada');
+    // El detalle técnico queda solo en el scrollback visual.
+    expect(initial).not.toContain('CPS offline');
+    expect(engine.initialAnnouncement().length).toBeLessThanOrEqual(3);
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('A1: al volver a la pestaña anuncia un resumen breve y deja el detalle técnico en el log', () => {
+    localStorage.clear();
+    const engine = injectEngine();
+    const stateService = TestBed.inject(GameStateService);
+    stateService.setState({ ...engine.state, cps: 10, totalCoffee: 3000, cpsMilestones: 4 });
+    engine.tick(100_000);
+    const beforeLog = engine.log().length;
+
+    (engine as unknown as { catchUpSuspended(now: number): void }).catchUpSuspended(160_000);
+
+    const announced = engine.announcement()?.text ?? '';
+    expect(announced).toContain('Volviste: +');
+    expect(announced).toContain('Partida recargada');
+    expect(announced).not.toContain('CPS offline');
+    expect(announced.split('Partida recargada').length - 1).toBe(1);
+    // El detalle técnico sigue disponible en el scrollback.
+    expect(engine.log().slice(beforeLog).join('\n')).toContain('CPS offline');
+    engine.stop();
+    localStorage.clear();
+  });
+
+  it('M1: cada lote de log emite un id nuevo aunque el texto se repita', () => {
+    localStorage.clear();
+    const engine = injectEngine();
+    engine.pushLog(['✅ Mismo mensaje.']);
+    const first = engine.announcement();
+    engine.pushLog(['✅ Mismo mensaje.']);
+    const second = engine.announcement();
+
+    expect(second?.text).toBe(first?.text);
+    expect(second?.id).toBeGreaterThan(first?.id ?? 0);
+    engine.stop();
+    localStorage.clear();
+  });
+});

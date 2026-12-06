@@ -32,11 +32,14 @@ import {
 } from '../game-engine/content';
 import { Suggestion, suggestCommands, suggestCommandsWithOverflow } from './completions';
 import { formatEffective, formatMultiplier, formatNumber } from './format';
-import { classifyLine } from './line-format';
+import { buildLogBlocks } from './log-view';
+import { LiveAnnouncer } from './announcer';
 import { buildObjective } from './objective';
 
 const VISIBLE_LOG_LIMIT = 1000;
 const PINNED_THRESHOLD = 8;
+// M4: agrupa el conteo de sugerencias mientras se tipea; un anuncio por pausa.
+const SUGGESTION_ANNOUNCE_DEBOUNCE_MS = 400;
 // O11: un paste gigante no debe congelar la UI ni mandar basura al motor.
 const MAX_INPUT_LENGTH = 2000;
 // O11×O27: importar recibe un JSON de save (>2.000 chars); solo se le pone
@@ -62,7 +65,10 @@ interface SuggestionNavigation {
 })
 export class TerminalComponent implements AfterViewInit, OnDestroy {
   protected readonly engine = inject(GameEngineService);
-  protected readonly classifyLine = classifyLine;
+  // A11Y: coordina las dos regiones polite (M1, B2, B4).
+  private readonly announcer = new LiveAnnouncer();
+  protected readonly liveMessage = this.announcer.main;
+  protected readonly thursdayHudMessage = this.announcer.hud;
   protected readonly command = signal('');
   protected readonly inputLimitNotice = signal<string | null>(null);
   private readonly compactMedia = compactMediaQuery();
@@ -154,14 +160,9 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     this.engine.log().slice(-VISIBLE_LOG_LIMIT)
   );
 
-  // A11Y-01 / B1: la región viva anuncia la salida completa de varios renglones
-  // (rogue, créditos, panel del Jueves), nunca el eco `>` del comando.
-  private announcementFor(added: readonly string[]): string {
-    return added
-      .filter(line => !line.startsWith('>'))
-      .join('\n')
-      .trim();
-  }
+  // O20: la misma salida se agrupa en encabezados y listas semánticas, sin
+  // perder el `<pre>` que conserva el formato visual de la terminal.
+  protected readonly visibleBlocks = computed(() => buildLogBlocks(this.visibleLines()));
 
   // UX-06 / CD-02/03/07/08: indicadores vivos junto al prompt.
   protected readonly cooldownHints = computed(() => {
@@ -217,18 +218,21 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     return count === 0 ? '' : count === 1 ? '1 sugerencia' : `${count} sugerencias`;
   });
 
-  // A11Y: una sola región polite; solo cambios significativos (paso/acto/vida baja).
-  protected readonly liveMessage = signal('');
-  // B2: el HUD del Jueves (reloj/puntos/FO) se anuncia cuando cambia.
-  protected readonly thursdayHudMessage = signal('');
-  private lastThursdayHud = '';
   // Hitos de CPS: toast no modal ~3s + flash del CPS ~800ms.
   protected readonly toast = signal<string | null>(null);
   protected readonly cpsFlash = signal(false);
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private flashTimer: ReturnType<typeof setTimeout> | null = null;
   private statusTimer: ReturnType<typeof setInterval> | null = null;
+  private suggestionTimer: ReturnType<typeof setTimeout> | null = null;
   private lastStatusKey = '';
+  private lastAnnouncedId = 0;
+  private lastWorkAvailable: boolean | null = null;
+  private lastFightAvailable: boolean | null = null;
+  // M3: en combate el cooldown de 1 s vuelve a marcar "listo" tras cada ataque.
+  // Se anuncia una sola vez por enemigo, no en cada ciclo.
+  private fightEngagementKey: string | null = null;
+  private fightReadyAnnounced = false;
 
   private stableObjective(): string {
     return this.objectiveLabel().replace(/\s*\([\d.,]+\/[\d.,]+\)/g, '');
@@ -243,7 +247,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
     if (key === this.lastStatusKey) return;
     this.lastStatusKey = key;
     const low = this.lowHealth() ? ' · ⚠️ Vida baja: salí/curate' : '';
-    this.liveMessage.set(`${this.stableObjective()}${low}`);
+    this.announcer.announceMain(`${this.stableObjective()}${low}`);
   }
 
   // B2: anuncia solo cambios significativos del Jueves/Finde (puntos, umbral, nivel,
@@ -260,16 +264,10 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   private refreshThursdayHud(): void {
     const state = this.engine.state;
     if (!state.thursdayModeUnlocked) {
-      if (this.lastThursdayHud !== '') {
-        this.lastThursdayHud = '';
-        this.thursdayHudMessage.set('');
-      }
+      this.announcer.clearHud();
       return;
     }
-    const message = this.thursdayHudAnnouncement(state, Date.now());
-    if (message === this.lastThursdayHud) return;
-    this.lastThursdayHud = message;
-    this.thursdayHudMessage.set(message);
+    this.announcer.announceHud(this.thursdayHudAnnouncement(state, Date.now()));
   }
 
   protected readonly lowHealth = computed(() => {
@@ -283,7 +281,6 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
 
   private readonly clockTick = signal(0);
   private clockTimer: ReturnType<typeof setInterval> | null = null;
-  private lastLogLength = 0;
   private readonly history: string[] = [];
   private historyIndex = -1;
   private draft = '';
@@ -292,23 +289,35 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   constructor() {
     this.compactMedia?.addEventListener('change', this.onCompactChange);
     this.touchMedia?.addEventListener('change', this.onTouchChange);
-    this.lastLogLength = this.engine.log().length;
+    // A1: la hidratación del motor ya ocurrió; ignoramos su último lote en el
+    // efecto de runtime para no duplicar el anuncio inicial.
+    this.lastAnnouncedId = this.engine.announcement()?.id ?? 0;
     effect(() => {
-      const lines = this.engine.log();
-      if (lines.length !== this.lastLogLength) {
-        const previous = this.lastLogLength;
-        const grew = lines.length > previous;
-        this.lastLogLength = lines.length;
-        if (grew) {
-          const announcement = this.announcementFor(lines.slice(previous));
-          if (announcement) this.liveMessage.set(announcement);
-        }
-      }
+      const announcement = this.engine.announcement();
+      if (!announcement || announcement.id <= this.lastAnnouncedId) return;
+      this.lastAnnouncedId = announcement.id;
+      this.announcer.announceMain(announcement.text);
+    });
+    effect(() => {
+      // La lectura del log mantiene el autoscroll reactivo.
+      this.engine.log();
       if (this.isPinned) this.scrollToBottom();
     });
     effect(() => {
+      // M4: se agrupa el conteo de sugerencias; solo se anuncia la última
+      // pausa de tipeo, no cada tecla.
       const announcement = this.suggestionAnnouncement();
-      if (announcement) this.liveMessage.set(announcement);
+      if (this.suggestionTimer !== null) {
+        clearTimeout(this.suggestionTimer);
+        this.suggestionTimer = null;
+      }
+      if (!announcement) return;
+      this.suggestionTimer = setTimeout(() => {
+        this.suggestionTimer = null;
+        if (this.showSuggestions() && this.suggestions().length) {
+          this.announcer.announceMain(announcement);
+        }
+      }, SUGGESTION_ANNOUNCE_DEBOUNCE_MS);
     });
     effect(() => this.refreshThursdayHud());
     effect(() => {
@@ -326,9 +335,22 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
   ngAfterViewInit(): void {
     this.engine.start();
     // UX-06: los indicadores ⏳/✅ se refrescan varias veces por segundo, no al tick de 1 s.
-    this.clockTimer = setInterval(() => this.clockTick.update(value => value + 1), 250);
+    this.clockTimer = setInterval(() => {
+      this.clockTick.update(value => value + 1);
+      this.refreshCooldownAnnouncements();
+    }, 250);
+    // A1: anuncia una sola vez lo que ya estaba hidratado (banner de carga,
+    // offline y hitos). Se consume antes del objetivo para no pisarlo.
+    const initial = this.engine.consumeInitialAnnouncement().join('\n').trim();
+    if (initial) {
+      this.lastStatusKey = this.statusKey();
+      this.announcer.announceMain(initial);
+    }
     this.refreshStatusAnnouncement();
+    this.syncCooldownAvailability();
     this.statusTimer = setInterval(() => this.refreshStatusAnnouncement(), 1500);
+    // B3: en touch/mobile no abrimos el teclado virtual al cargar.
+    if (!this.isTouch()) this.focusInput();
     this.scrollToBottom();
   }
 
@@ -349,9 +371,75 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
       clearTimeout(this.flashTimer);
       this.flashTimer = null;
     }
+    if (this.suggestionTimer !== null) {
+      clearTimeout(this.suggestionTimer);
+      this.suggestionTimer = null;
+    }
     this.compactMedia?.removeEventListener('change', this.onCompactChange);
     this.touchMedia?.removeEventListener('change', this.onTouchChange);
     this.engine.stop();
+  }
+
+  // M3: el cooldown era solo visual; se anuncia cuando la acción vuelve a estar
+  // disponible. Se inicializa con el estado actual para no hablar al montar.
+  private syncCooldownAvailability(): void {
+    const state = this.engine.state;
+    const now = Date.now();
+    this.lastWorkAvailable = now - state.lastWorkTime >= WORK_COOLDOWN_MS;
+    this.fightEngagementKey = this.fightEnemyKey(state);
+    this.lastFightAvailable = this.fightAvailable(state, now);
+    this.fightReadyAnnounced = false;
+  }
+
+  private fightEnemyKey(state: GameState): string | null {
+    if (state.currentBoss) return `boss:${state.currentBoss.name}`;
+    if (state.currentMonster) {
+      const dungeon = state.currentDungeonKey ?? '';
+      const { x, y, name } = state.currentMonster;
+      return `monster:${dungeon}:${x},${y}:${name}`;
+    }
+    return null;
+  }
+
+  private fightAvailable(state: GameState, now: number): boolean | null {
+    if (!state.currentMonster && !state.currentBoss) return null;
+    const cooldown = state.currentBoss ? FIGHT_COOLDOWN_BOSS_MS : FIGHT_COOLDOWN_MONSTER_MS;
+    return now - state.lastFightTime >= cooldown;
+  }
+
+  private refreshCooldownAnnouncements(): void {
+    const state = this.engine.state;
+    const now = Date.now();
+    const workAvailable = now - state.lastWorkTime >= WORK_COOLDOWN_MS;
+    if (this.lastWorkAvailable !== null && workAvailable && !this.lastWorkAvailable) {
+      this.announcer.announceMain('✅ Trabajo listo');
+    }
+    this.lastWorkAvailable = workAvailable;
+
+    const key = this.fightEnemyKey(state);
+    if (key === null) {
+      // Fuera de combate se olvida el enemigo: el próximo encuentro sí avisa.
+      this.fightEngagementKey = null;
+      this.lastFightAvailable = null;
+      this.fightReadyAnnounced = false;
+      return;
+    }
+
+    const fightAvailable = this.fightAvailable(state, now) ?? false;
+    if (key !== this.fightEngagementKey) {
+      // Nuevo enemigo: se registra el estado sin anunciar; solo la transición
+      // posterior a listo se anuncia.
+      this.fightEngagementKey = key;
+      this.lastFightAvailable = fightAvailable;
+      this.fightReadyAnnounced = false;
+      return;
+    }
+
+    if (fightAvailable && !this.lastFightAvailable && !this.fightReadyAnnounced) {
+      this.announcer.announceMain('✅ Pelear listo');
+      this.fightReadyAnnounced = true;
+    }
+    this.lastFightAvailable = fightAvailable;
   }
 
   protected onScroll(): void {
