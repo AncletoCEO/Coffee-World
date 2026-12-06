@@ -884,7 +884,8 @@ describe('Iteración 2 quick wins', () => {
     state.totalCoffee = 100000;
     const text = runCommand(state, 'status', ctx()).messages.join('\n');
     expect(text).toContain('Post-game · Jefes derrotados: 6/6');
-    expect(text).toContain('🎯 ⏰ Post-game: escribí "jueves"');
+    expect(text).toContain('⏰ Post-game: escribí "jueves"');
+    expect(text).not.toContain('🎯 ');
     expect(text).not.toContain('Campaña completa');
   });
 
@@ -897,7 +898,8 @@ describe('Iteración 2 quick wins', () => {
     state.thursdayStats.totalThursdayTime = 1;
     state.buenFindePoints = 250;
     const text = runCommand(state, 'status', ctx()).messages.join('\n');
-    expect(text).toContain('🎯 🥅 Jueves: sobreviví y juntá 250/1000 pts para el Finde (nivel 1)');
+    expect(text).toContain('🥅 Jueves: sobreviví y juntá 250/1000 pts para el Finde (nivel 1)');
+    expect(text).not.toContain('🎯 ');
     expect(text).not.toContain('Campaña completa');
   });
 
@@ -910,7 +912,19 @@ describe('Iteración 2 quick wins', () => {
     state.fridayLevel = 2;
     state.fridayEndTime = Date.now() + 90000;
     const text = runCommand(state, 'status', ctx()).messages.join('\n');
-    expect(text).toContain('🎯 🍹 Finde ×3 CPS');
+    expect(text).toContain('🍹 Finde ×3 CPS');
+    expect(text).not.toContain('🎯 ');
+    expect(text).not.toContain('Campaña completa');
+  });
+
+  it('jefe en post-game dice que no quedan jefes y apunta al objetivo de post-game', () => {
+    const state = createInitialState();
+    state.defeatedBosses = state.bosses.map(boss => boss.name);
+    state.totalCoffee = 70000;
+    const text = runCommand(state, 'jefe', ctx()).messages.join('\n');
+    expect(text).toContain('No quedan jefes');
+    expect(text).toContain('100.000');
+    expect(text).toContain('Feliz Jueves');
     expect(text).not.toContain('Campaña completa');
   });
 

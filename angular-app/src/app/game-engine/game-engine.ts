@@ -522,7 +522,7 @@ export function getActRange(act: number): { start: number; end: number } {
   return { start: def.start, end: def.end };
 }
 
-// Campaña completa = todos los jefes derrotados (post-game). En ese estado el
+// Campaña terminada = todos los jefes derrotados (post-game). En ese estado el
 // acto 6 ya no tiene un jefe pendiente que justifique cerrar las compras.
 export function isCampaignComplete(state: GameState): boolean {
   return state.defeatedBosses.length >= state.bosses.length;

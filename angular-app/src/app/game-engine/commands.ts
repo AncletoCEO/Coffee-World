@@ -492,9 +492,9 @@ function status(state: GameState, now = Date.now()): CommandResult {
     ? `🏆 Post-game · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`
     : `Acto ${act}: ${actByNumber(act).name} · Jefe ${progress}% · Jefes derrotados: ${state.defeatedBosses.length}/${state.bosses.length}`;
   // Fase 3 O7: el estado comparte el objetivo por modo con el HUD. En Jueves,
-  // Finde o post-game no manda "Campaña completa": manda el próximo paso real.
+  // Finde o post-game manda el próximo paso real, no el cierre de campaña.
   const showModeObjective = campaignComplete || isThursdayActive(state) || isFridayActive(state, now);
-  const objectiveLine = showModeObjective ? `🎯 ${buildObjective(state, now).label}` : null;
+  const objectiveLine = showModeObjective ? buildObjective(state, now).label : null;
   const effectiveCps = calculateEffectiveCPS(state, now);
   const donating = now < state.donateEndTime;
   const cpsText = donating
@@ -762,7 +762,7 @@ function boss(state: GameState): CommandResult {
   }
   if (dungeonBossDefeated(state)) return { messages: ['🏆 Jefe derrotado. Salí para continuar.'] };
   if (state.defeatedBosses.length >= state.bosses.length) {
-    return { messages: ['🏆 Campaña completa. No quedan jefes.'] };
+    return { messages: ['🏆 No quedan jefes.', `Próximo objetivo: ${buildObjective(state).label}`] };
   }
 
   const pending = getPendingBoss(state);

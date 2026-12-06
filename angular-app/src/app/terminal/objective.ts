@@ -33,7 +33,7 @@ export interface ObjectiveView {
  * O7: el objetivo cambia con el modo real. Jueves activo apunta a juntar los
  * puntos del Finde y al próximo nivel; Finde activo apunta al CPS ×3 y su
  * temporizador; post-game apunta a la siguiente meta (100.000, roguelike o
- * créditos) en vez de quedar congelado en "Campaña completa".
+ * créditos) en vez de quedar congelado en el cierre de campaña.
  */
 export function buildObjective(state: GameState, now = Date.now()): ObjectiveView {
   const act = getCurrentAct(state);
