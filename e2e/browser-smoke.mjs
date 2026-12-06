@@ -402,7 +402,7 @@ try {
       ['cubrir', 'PARTIDA GANADA'],
       ['creditos', "ANCLETO'S COFFEE WORLD"],
       ['lista logros', 'Leyenda Cafetera'],
-      ['guardar', 'Guardado. El autoguardado'],
+      ['guardar', 'Checkpoint guardado'],
       ['cargar', 'Partida recargada'],
       ['historial', 'ayuda'],
       ['reiniciar', 'reiniciar confirmar'],
